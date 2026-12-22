@@ -1,0 +1,22 @@
+{
+  "MyPage": {
+    "requests": 96,
+    "marker": "使用条款确认",
+    "nativeImages": 1
+  },
+  "MainQuest": {
+    "requests": 85,
+    "marker": "浅梦的黎明",
+    "nativeImages": 6
+  },
+  "GachaTop": {
+    "requests": 79,
+    "marker": "单抽扭蛋",
+    "nativeImages": 6
+  },
+  "CharaListTop": {
+    "requests": 164,
+    "marker": "筛选",
+    "nativeImages": 66
+  }
+}

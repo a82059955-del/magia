@@ -1,0 +1,32 @@
+{
+  "bgm": {
+    "unique": 238,
+    "matched": 233,
+    "unresolved": 5
+  },
+  "voice": {
+    "unique": 12868,
+    "matched": 12681,
+    "unresolved": 187
+  },
+  "movie": {
+    "unique": 32,
+    "matched": 32,
+    "unresolved": 0
+  },
+  "voiceFull": {
+    "unique": 28779,
+    "matched": 28754,
+    "unresolved": 25
+  },
+  "se": {
+    "unique": 132,
+    "matched": 130,
+    "unresolved": 2
+  },
+  "voiceFullAuto": {
+    "unique": 50084,
+    "matched": 50078,
+    "unresolved": 6
+  }
+}

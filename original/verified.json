@@ -1,0 +1,146 @@
+[
+  {
+    "name": "cn_scenario_update.zip",
+    "sha256": "f268c6e4791b778984db2de934f6bc5e0b0b155b217e198663ec3c34d64ffa6c",
+    "bytes": 192928598,
+    "files": 14233,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_js_update_v2.zip",
+    "sha256": "26a5c951bcda0261ef4211888abdd7a2d719fe12cd77fb523ae293e7a2a641ec",
+    "bytes": 311866748,
+    "files": 3249,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_base_00_db.zip",
+    "sha256": "1a7f06accd3471f3cc2a434bd55406ad270ba4682d2f03faadf8096a7abb8a26",
+    "bytes": 7437513,
+    "files": 1,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_base_01_json.zip",
+    "sha256": "cf3acebc7c207843d7aaf9701cae0922fb3df83498fa4d6e892589fe590ee866",
+    "bytes": 5749047,
+    "files": 7,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_base_02.zip",
+    "sha256": "310495d71bd90cda15a9891cacd7fc53ffa8e9f2c8c9e0471ee38aae263f8391",
+    "bytes": 957669887,
+    "files": 9065,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_base_03.zip",
+    "sha256": "3feca234ed824a26f27906d3108c9e83312015603f384dba23729cb73d923930",
+    "bytes": 1422289288,
+    "files": 11400,
+    "hca": 0,
+    "usm": 44
+  },
+  {
+    "name": "cn_base_04.zip",
+    "sha256": "3f5b12cc976a526b55721d5c1ad70e43af003ca6f8b99e02c9c909380d50362b",
+    "bytes": 790972163,
+    "files": 4182,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_base_05.zip",
+    "sha256": "2fa1305b92502b5ab86affb51d36f7f5e1063ebc6d9078151f92fec75125fd43",
+    "bytes": 915609476,
+    "files": 23645,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_base_06.zip",
+    "sha256": "06222b97088eed93f316ec8040280bbccef1015918d37e58d139133ae8c70bd2",
+    "bytes": 1135265479,
+    "files": 3028,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_magica_resource.zip",
+    "sha256": "a613d1e7ac8faf669a5c2cfd14fad57457b3b069796be7cafffdbb45c314ccd8",
+    "bytes": 398763022,
+    "files": 8874,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_scenario_img.zip",
+    "sha256": "a0ced9fbbaec00f496d745b05123c73b4d78648cb10b02151fcefa7f44c30eaa",
+    "bytes": 517376952,
+    "files": 4240,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_voice_01.zip",
+    "sha256": "c93d2926b9a9a5d24833173e896fd565f0d495aa984c467e649a993b8aa19980",
+    "bytes": 1985163011,
+    "files": 40640,
+    "hca": 40640,
+    "usm": 0
+  },
+  {
+    "name": "cn_voice_02_done.zip",
+    "sha256": "b9ce4f858727a274c7124663975864089f5b72a5eb6285643172319d70d2fff0",
+    "bytes": 1801181697,
+    "files": 69688,
+    "hca": 69680,
+    "usm": 0
+  },
+  {
+    "name": "movie.zip",
+    "sha256": "42f0bcf09cbf8de6d3ccff84807461ba7a681437dd876271f17482d29eda6ecd",
+    "bytes": 1423520951,
+    "files": 262,
+    "hca": 0,
+    "usm": 262
+  },
+  {
+    "name": "movie2.zip",
+    "sha256": "f671f584b8890b1122f73af0cf5811f8732bbb6a6e5b40741b1120f165486bb4",
+    "bytes": 1400241490,
+    "files": 254,
+    "hca": 0,
+    "usm": 254
+  },
+  {
+    "name": "magia-1.8.0-b1713001077-JS101-import.zip",
+    "sha256": "b2f3dba8ea3a3ca93d8bb3260779de81c5ae62b17dd49eddd625cc06b9e11faf",
+    "bytes": 224792963,
+    "files": 3,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "cn_offline_update.zip",
+    "sha256": "7842b59d00d46854ac01638c254fd3f24d4d2e0eb6cb610ceaf7e0d5242393f6",
+    "bytes": 487855839,
+    "files": 7094,
+    "hca": 0,
+    "usm": 0
+  },
+  {
+    "name": "magia-1.8.0-b1713001077-Pack68-import.zip",
+    "sha256": "78a1d1915153544a352324c5d9f355369298e274c60d9e2515ad9a793c7ff579",
+    "bytes": 104188879,
+    "files": 3,
+    "hca": 0,
+    "usm": 0
+  }
+]
