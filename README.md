@@ -1,6 +1,8 @@
-# 神滨手记 0.3.1
+# 神滨手记 0.3.2
 
 [打开 iOS 自动构建](https://github.com/a82059955-del/magia/actions/workflows/ios.yml)
+
+安装和桌面名称为 Magia，应用内仍显示「神滨手记」。
 
 ## 获取安装包
 
