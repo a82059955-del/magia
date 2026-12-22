@@ -22,3 +22,17 @@ python original/probe.py
 probe.py 在回环地址提供资源，按发布顺序覆盖补丁，从源码恢复缺少的横幅。浏览器阻止外部请求。session.cjs 通过原项目 session.dispatch 处理页面与好友搜索，使用内存中的 progress 测试档，退出即丢弃。bridge.js 处理无待领取奖励回调、原生图片请求和静态背景。测试分别打开四个地址，检查页面文字、接口和请求错误，在本地生成截图。主页止于条款确认，脚本不会代为同意。
 
 probe-report.json 记录一次测试，异步图片数量会变化。未验证连续导航、战斗、抽卡操作、存档持久化、Live2D、动态场景和音视频播放。正式接入 iOS 时需保留 WebKit 原有消息处理器，替换测试用的 window.webkit 模拟对象，并将离线会话移入设备端。
+
+## 0.6.0 iOS 测试版
+
+ios 目录新增独立的 iPhone 测试程序，根目录的 0.5 不变。手机端使用包内只读资源、仅监听 127.0.0.1 的静态文件服务及 WebView 内的原项目会话，无需电脑提供接口。主页上方的“页面测试”可以切换四个首屏，每次切换会重新载入测试档。此次没有接入真实存档，也没有包含完整影音、战斗、动态场景与模型。
+
+复用上文中的资源和 Python 环境，在仓库根目录执行以下命令。准备脚本会启动临时服务，让 Chromium 加载各首屏以收集用到的资源。构建结果位于 original/ios/build。macOS 使用 Xcode 的 iPhoneOS SDK，Linux 交叉编译需要将 ZIG 指向 Zig 0.14.1 安装目录内的 zig 可执行文件。
+
+```sh
+python original/check.py
+python original/prepare.py
+bash original/ios/ios.sh
+```
+
+本次使用 Linux 交叉编译。另将 server.c 用 gcc -D_GNU_SOURCE -DHOST_TEST -pthread 编译后，以应用内 www 路径为参数运行，使用 python original/smoke.py 加服务输出的本机地址测试了触屏导航。未在真实 iOS 设备验证。使用原来的 Bundle ID，安装前请留存原版本。
