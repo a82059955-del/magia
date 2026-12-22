@@ -27,6 +27,6 @@ def include(dest,scenario,bg,web):
  f=dest/'js/quest/puellaHistoria/Top.js'
  s=f.read_text()
  old='localStorage.setItem("watchPuellaHistoriaPrologue","true");c();setTimeout(function(){b.removeClass(b.ready.target,"fadeout")},500)'
- new='localStorage.setItem("watchPuellaHistoriaPrologue","true");location.hash="#/MyPage";'
+ new='localStorage.setItem("watchPuellaHistoriaPrologue","true");window.rememberIntro?.();location.hash="#/MyPage";'
  assert old in s or new in s
  f.write_text(s.replace(old,new))

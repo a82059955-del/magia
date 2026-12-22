@@ -37,11 +37,12 @@ for k in ('LICENSE','LICENSE.additional-terms','THIRD-PARTY-NOTICES.md'):
  (folder.parent/k).write_bytes(src.read(k))
 (dest/'master.bin').write_bytes(apk.read('assets/magia/offline/catalog.json'))
 html=apk.read(base+'index.html').decode()
+home=(root/"ios/home.js").read_text()
 bridge=(root/'bridge.js').read_text().replace('window.webkit={messageHandlers:{gameCommand:{postMessage:gameCommand}}}',"""if(!window.webkit)window.webkit={}
 if(!window.webkit.messageHandlers)window.webkit.messageHandlers={}
 window.webkit.messageHandlers.gameCommand={postMessage:gameCommand}""")
-(dest/'entry.js').write_text(bridge+'\nwindow.clientHTML='+json.dumps(html,ensure_ascii=False))
-(dest/'index.html').write_text('''<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width"><body style="background:#271934;color:white;text-align:center;padding:12vh 0;font:16px system-ui">正在加载离线数据…<script src="intro.js"></script><script src="entry.js"></script><script src="engine.js"></script>''')
+(dest/'entry.js').write_text(bridge+'\n'+home+'\nwindow.clientHTML='+json.dumps(html,ensure_ascii=False))
+(dest/'index.html').write_text('''<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width"><body style="background:#271934;color:white;text-align:center;padding:12vh 0;font:16px system-ui">正在加载离线数据…<script src="home/vendor/core.js"></script><script src="home/vendor/pixi.js"></script><script src="home/vendor/display.js"></script><script src="home/models.js"></script><script src="intro.js"></script><script src="entry.js"></script><script src="engine.js"></script>''')
 def write(p):
  f=folder/p.lstrip('/')
  if f.is_file():return
@@ -54,6 +55,8 @@ for p in routes:
 from ios.prologue import include
 paths=packs()
 include(dest,paths[0],paths[6],paths[9])
+from ios.home import include_home
+include_home(dest,paths[7],paths[4])
 class Handler(BaseHTTPRequestHandler):
  def log_message(*a):pass
  def do_GET(self):

@@ -1,6 +1,7 @@
 window.calls=[]
 function gameCommand(c){
   calls.push(String(c).slice(0,130))
+  if(c.startsWith('game:311,'))return window.homeCharacter?.(JSON.parse(c.slice(9)))
   if(c.startsWith('game:261,'))return showStory(JSON.parse(c.slice(9)))
   if(c==='game:520,configCallback')return setTimeout(()=>window.configCallback({ap:0}),0)
   if(c==='game:70,nativeCallback')setTimeout(()=>nativeCallback(''),10)
