@@ -1,0 +1,162 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>神滨手记</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#422f53;background:radial-gradient(ellipse at top right,#ecdffd,transparent 58%),linear-gradient(145deg,#fff4f4,#f5f4ff);background-attachment:fixed;font:15px/1.6 system-ui;min-height:100vh}main,header,nav{max-width:840px;margin:auto;padding:16px}header{display:flex;align-items:center;justify-content:space-between;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:0}main{padding-bottom:calc(98px + env(safe-area-inset-bottom))}nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fffc;backdrop-filter:blur(16px);border-radius:24px 24px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:5px;z-index:3}nav button{flex:1;background:transparent;padding:10px 0}
+h1,h2{font-family:serif;margin:0 0 8px;letter-spacing:1px}small{color:#81688c}button,input,select{font:inherit;color:inherit;border:0;padding:10px 14px;border-radius:16px;background:#ffffffbf;touch-action:manipulation}button{cursor:pointer}button:active{opacity:.74}button:disabled{opacity:.46}input{width:100%;margin:10px 0}.on,.primary{background:#69488d;color:white}.primary{background:linear-gradient(105deg,#9f4d81,#684897);font-weight:bold}.wide{width:100%;margin:8px 0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:10px}.card{position:relative;min-width:0;padding:5px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card img{display:block;width:100%;aspect-ratio:8/11;object-fit:contain}.badge{position:absolute;top:7px;right:6px;background:#763c71;color:white;padding:0 6px;border-radius:9px}.panel,.row{background:#ffffffc4;border-radius:20px;padding:16px;margin:10px 0;box-shadow:0 6px 26px #6433690c}.row{display:flex;text-align:left;width:100%;align-items:center;gap:13px;margin:6px 0}.row div{flex:1;min-width:0}.row p{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.flex,.team{display:flex;align-items:center;gap:8px}.team>*{flex:1}.flex{flex-wrap:wrap}.hero{background:linear-gradient(125deg,#402658,#8c5386);color:#fff;position:relative;overflow:hidden;padding:22px;border-radius:24px;margin-bottom:16px}.hero:before{content:'✧';position:absolute;right:-30px;top:-122px;font:354px serif;color:#fff1;pointer-events:none}.hero small{color:#fbd8f2;letter-spacing:2px}.panel img{width:42%;max-width:160px}.hero img{width:39%;max-width:160px}.line{font:20px/1.75 serif;text-align:left;white-space:pre-line;overflow-wrap:anywhere;min-height:96px;display:block;width:100%;background:transparent;color:white;padding:12px 0}.track{height:8px;background:#decde6;border-radius:8px;overflow:hidden;margin:8px 0}.track i{display:block;height:100%;background:linear-gradient(90deg,#da78a6,#9864cf)}.disc{width:18%;padding:8px 0;min-width:0;font-size:12px;overflow:hidden;white-space:nowrap}.disc b{display:block;font-size:24px}.disc img{width:80%}.picked{outline:3px solid #ae538d}.quote{border-bottom:1px solid #eadaea;padding:10px 0}.muted{font-size:13px;color:#795e86}#warning{background:#ffefbc;text-align:center}
+.cover{border-radius:24px;overflow:hidden;min-height:clamp(340px,50vh,480px);background:linear-gradient(0deg,#291537ef,transparent 57%),var(--bg) 25% 36%/cover;display:flex;flex-direction:column;justify-content:space-between;padding:16px;color:white;margin-bottom:14px}.cover small{color:#ffe8c7}.toolbar{display:flex;gap:8px;justify-content:flex-end}.toolbar img{height:22px;vertical-align:middle}.toolbar button{padding:6px 10px;font-size:13px;color:#553060;background:#fffd}.caption{text-shadow:0 1px 5px #271436}.caption button{margin-top:10px;background:#fff;color:#65315a}.hero .stage{width:100%;padding:0;background:#191326;display:block}.hero .stage img,dialog img{width:100%;max-width:100%;max-height:45vh;object-fit:contain;display:block}.hero .wide{color:#422f53}dialog{padding:0;border:0;background:#171021;color:white;text-align:center;width:100vw;max-width:100vw}dialog img{max-height:85vh}dialog::backdrop{background:#171021fa}.panel input{font-size:13px}input{font-size:16px}
+</style>
+<div id="warning"></div><header><b>✧　神滨手记</b><small>MAGIA　/　0.3.1</small></header><main></main><nav></nav>
+<!--PARTS--><script>
+const [C,S,M,stats]=/*DATA*/;
+const all=Object.values(C),main=document.querySelector('main'),nav=document.querySelector('nav'),byN={};
+for(const c of all)byN[c.n]=c;
+let state={team:['1001','1002','1003'].map(n=>byN[n].id),fav:[],read:{},last:0,wins:0};
+try{
+ const now=localStorage.getItem('magia02');
+ if(now)Object.assign(state,JSON.parse(now));
+ else{
+ const old=JSON.parse(localStorage.getItem('magia1')||'{}');
+ if(Array.isArray(old.team)&&old.team.length<=3&&old.team.every(k=>C[k]))state.team=old.team;
+ if(Array.isArray(old.fav))state.fav=old.fav.filter(k=>C[k]);
+ if(Number.isInteger(old.wins))state.wins=old.wins;
+ }
+}catch{}
+function save(){try{localStorage.setItem('magia02',JSON.stringify(state))}catch{document.querySelector('#warning').textContent='当前浏览器无法保存进度'}}
+const esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const clean=t=>esc(String(t).replaceAll('＠','@').replace(/\[[^\]]*:[^\]]*\]/g,'').replaceAll('@','\n'));
+const pic=c=>c?'<img loading="lazy" alt="'+esc(c.name)+'" src="data:image/png;base64,'+c.pic+'">':'';
+const btn=(label,action,cls='')=>'<button class="'+cls+'" onclick="'+esc(action)+'">'+label+'</button>';
+const bar=(x,y)=>'<div class="track"><i style="width:'+Math.max(0,100*x/y)+'%"></i></div>';
+let page=0,q='',sq='',fav=false,limit=36,lastY=0;
+function card(c){let i=state.team.indexOf(c.id);return btn(pic(c)+esc(c.name)+(i>=0?'<span class="badge">队 '+(i+1)+'</span>':state.fav.includes(c.id)?'<span class="badge">♥</span>':''),'detail('+c.id+')','card')}
+function go(i){releaseArt();token++;stopReader();page=i;nav.innerHTML=['手记','图鉴','剧情','练习战'].map((t,j)=>btn(t,'go('+j+')',i===j?'on':'')).join('');[home,book,stories,arena][i]();scrollTo(0,0)}
+const [news,wall,noticeIcon,paths,pictures,archiveSize]=/*EXTRAS*/;
+let archive=null, artURL='', filterNews='', startNews=0, showCG=false
+const table=Array.from({length:256},(_,v)=>{for(let i=0;i<8;i++)v=(v>>>1)^((v&1)?0xedb88320:0);return v})
+async function extract(file,id){
+ const [path,offset,len,size,method,crc]=paths[id]
+ if(file.size!==archiveSize)throw Error('请选择未改动的 cn_scenario_img.zip')
+ let raw=file.slice(offset,offset+len)
+ if(method===8){
+  let ds
+  try{ds=new DecompressionStream('deflate-raw')}catch{throw Error('当前系统不支持 ZIP 解压，请使用新版浏览器')}
+  const reader=raw.stream().pipeThrough(ds).getReader(),chunks=[];let total=0
+  while(true){const {done,value}=await reader.read();if(done)break
+   if((total+=value.byteLength)>size){await reader.cancel();throw Error('图片大小不符')}
+   chunks.push(value)}
+  raw=new Blob(chunks)
+ }
+ if(raw.size!==size)throw Error('图片长度不符')
+ const bytes=new Uint8Array(await raw.arrayBuffer());let v=-1
+ for(const b of bytes)v=(v>>>8)^table[(v^b)&255]
+ if(((~v)>>>0)!==crc)throw Error('图片校验失败，请重新选择原包')
+ return new Blob([bytes],{type:path.endsWith('.png')?'image/png':'image/jpeg'})
+}
+function releaseArt(){if(artURL)URL.revokeObjectURL(artURL);artURL=''}
+async function mount(file){
+ if(!file)return
+ const status=document.querySelector('#status')
+ status.textContent='正在校验图片包…'
+ try{await extract(file,0);await extract(file,paths.length-1);archive=file;status.textContent='已连接 '+paths.length+' 张图片，本次打开期间有效。'}
+ catch(e){status.textContent=e.message}
+}
+function resources(){
+ token++;stopReader();releaseArt()
+ main.innerHTML=btn('‹ 手记','go(0)')+'<h2>剧情插图</h2><div class="panel">已内置 '+stats.embedded+' 张序章和主线等插图。选择第 11 项原始压缩包，可在阅读时按需加载其余匹配插图。文件只在本机读取。<input type="file" accept=".zip,application/zip" onchange="mount(this.files[0])"><b id="status">'+(archive?'已连接图片包':'请选择 cn_scenario_img.zip')+'</b><p>关闭或刷新后需重新选择。未匹配到图片的台词会保留文字或显示角色卡。</p></div>'+btn('从序章开始','read(0,0)','wide primary')+btn('浏览有插图的剧情','section=sq="";showCG=true;recents=false;offset=0;go(2)','wide')
+ scrollTo(0,0)
+}
+function slot(id,c){
+ if(id==null)return pic(byN[c])
+ if(!pictures[id]&&!archive)return pic(byN[c])+btn('连接插图包','resources()','wide')
+ return '<button class="stage" onclick="zoomArt()"><img id="scene" alt="剧情插图" '+(pictures[id]?'src="'+pictures[id]+'"':'')+'></button><small id="fail"></small>'
+}
+async function loadArt(id){
+ if(id==null||pictures[id]||!archive)return
+ const el=document.querySelector('#scene')
+ try{const blob=await extract(archive,id);if(el.isConnected){releaseArt();el.src=artURL=URL.createObjectURL(blob)}}
+ catch(e){if(el.isConnected)document.querySelector('#fail').textContent=e.message}
+}
+function zoomArt(){
+ stopReader();const d=document.createElement('dialog');d.innerHTML='<img alt="插图"><p>轻触关闭</p>';d.querySelector('img').src=document.querySelector('#scene').src
+ d.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.appendChild(d);d.showModal()
+}
+function home(){
+ const i=state.last,l=state.read[i]||0,a=lines(i)[l]
+ main.innerHTML='<div class="cover"><div class="toolbar">'+btn('<img src="'+noticeIcon+'" alt=""> 公告','bulletin()')+btn('换背景','state.wall=state.wall?0:1;save();home()')+'</div><div class="caption"><small>KAMIHAMA　 /　'+(l+1)+' · '+S[i][4]+'</small><h2>'+title(i)+'</h2><div>'+esc(a[0])+'　'+clean(a[1]).slice(0,55)+'</div>'+btn(state.read[i]==null?'开始阅读　›':'继续阅读　›','read('+i+','+l+')','primary')+'</div></div><div class="team">'+btn('主线 · 小丘比','read(7,state.read[7]||0)')+btn('剧情插图','resources()')+'</div><br><div class="flex"><h2 style="flex:1">我的编队</h2>'+btn('调整编队','go(1)')+'</div><div class="team">'+state.team.map(k=>card(C[k])).join('')+'</div>'+btn('进入练习战　→','go(3)','wide primary')+'<small>已读完 '+S.filter((s,j)=>state.read[j]===s[4]-1).length+' 组　收藏 '+state.fav.length+' 张　胜利 '+state.wins+' 次</small>'
+ main.querySelector?.('.cover')?.style.setProperty('--bg','url('+wall[state.wall||0]+')')
+}
+function bulletin(){
+ main.innerHTML=btn('‹ 手记','go(0)')+'<h2>历史公告</h2><small>2017 – 2024　·　离线文字存档</small><input placeholder="搜索标题、日期、正文" value="'+esc(filterNews)+'" oninput="filterNews=this.value;startNews=0;listNews()"><div id="bulletins"></div>';listNews();scrollTo(0,0)
+}
+function listNews(){
+ const hits=[];news.forEach((r,i)=>{if(r.some(t=>t.includes(filterNews.trim())))hits.push(i)})
+ document.querySelector('#bulletins').innerHTML='<small>共 '+hits.length+' 条</small>'+hits.slice(startNews,startNews+20).map(i=>btn('<div><small>'+esc(news[i][0])+'</small><br>'+esc(news[i][1])+'</div> ›','article('+i+')','row')).join('')+(startNews?btn('上一页','startNews-=20;bulletin()'):'')+(startNews+20<hits.length?btn('下一页','startNews+=20;bulletin()'):'')
+}
+function article(i){
+ let [date,name,body]=news[i];main.innerHTML=btn('‹ 公告目录','bulletin()')+'<div class="panel" style="overflow-wrap:anywhere"><small>'+esc(date)+'</small><h2>'+esc(name)+'</h2><div style="white-space:pre-line">'+esc(body||'此条仅保留了标题')+'</div></div>';scrollTo(0,0)
+}
+function book(){main.innerHTML='<h2>角色图鉴</h2><small>点开卡片可编队，每名角色限一张</small><input placeholder="搜索中文名、日文名或卡号" value="'+esc(q)+'" oninput="q=this.value;limit=36;filterCards()"><div id="results"></div>';filterCards()}
+function filterCards(){let cs=all.filter(c=>(!fav||state.fav.includes(c.id))&&(c.name+c.jp+c.id).replaceAll(' ','').includes(q.trim().replaceAll(' ','')));document.querySelector('#results').innerHTML='<div class="flex">'+btn('♥ 收藏','fav=!fav;filterCards()',fav?'on':'')+'<small>'+cs.length+' 张 · 已编队 '+state.team.length+'/3</small></div><br><div class="grid">'+cs.slice(0,limit).map(card).join('')+'</div>'+(cs.length>limit?btn('显示更多','limit+=36;filterCards()','wide'):'')}
+function detail(id,refresh=false){if(!refresh)lastY=scrollY;let c=C[id],team=state.team,active=team.includes(c.id),same=team.find(k=>C[k].n===c.n),msgs=M[c.n]||[];
+main.innerHTML=btn('‹ 返回','go(page);scrollTo(0,lastY)')+'<div class="panel"><div class="flex">'+pic(c)+'<div style="flex:1;min-width:106px"><small>#'+id+'　'+esc(c.attr)+'</small><h2>'+esc(c.name)+'</h2>'+esc(c.jp)+'<br>'+esc(c.school)+'<br>★ '+c.id.slice(-1)+'　HP '+c.hp+'<br>攻 '+c.atk+'　防 '+c.defense+'</div></div><div class="flex">'+btn(state.fav.includes(c.id)?'♥ 已收藏':'♡ 收藏','star('+id+')')+btn(active?'离队':same?'替换同角色':team.length<3?'加入队伍':'选择替换位置','join('+id+')','primary')+'</div><div id="swap"></div></div><section class="panel"><small>CV　'+esc(c.voiceActor)+'　 /　设计　'+esc(c.designer)+'</small><p>'+esc(c.description).replaceAll("＠","<br>")+'</p>'+btn("查找相关剧情","sq=C["+id+"].name.slice(-2);section=\'\';recents=false;offset=0;go(2)")+'</section><h2>角色台词 · '+msgs.length+'</h2>'+msgs.map(t=>'<div class="quote">'+clean(t)+'</div>').join('');scrollTo(0,0)}
+function star(id){let k=String(id);state.fav=state.fav.includes(k)?state.fav.filter(x=>x!==k):state.fav.concat(k);save();detail(id,true)}
+function join(id,i){let t=state.team,k=String(id),j=t.findIndex(x=>C[x].n===C[k].n);if(t.includes(k))t.splice(j,1);else if(j>=0)t[j]=k;else if(t.length<3)t.push(k);else if(i!=null)t[i]=k;else{document.querySelector('#swap').innerHTML=t.map((x,j)=>btn('换下 '+esc(C[x].name),'join('+id+','+j+')')).join('');return}save();detail(id,true)}
+const labels=['序章','主线','另一篇章','角色故事','系列 4','活动','系列 6','系列 7','系列 8','特别篇']
+let section='',offset=0,cache=-1,data,token=0,recents=false
+function chunk(n){
+ if(n!==cache){data=JSON.parse(document.getElementById('p'+n).textContent);cache=n}
+ return data
+}
+function lines(i){return chunk(S[i][5])[S[i][6]]}
+function title(i){let m=S[i];return esc(m[3]||labels[m[0]])+'　'+esc(m[1])+(m[2]==='1'?'':' · '+esc(m[2]))}
+function stories(){
+ main.innerHTML='<h2>剧情手记</h2><small>'+S.length.toLocaleString()+' 组 · '+stats.lines.toLocaleString()+' 条对白及旁白</small><input placeholder="输入标题、编号、人物或台词" value="'+esc(sq)+'" oninput="sq=this.value;offset=0;findStory()"><div class="flex"><select id="section" onchange="section=this.value;offset=0;findStory()"><option value="">全部系列</option>'+labels.map((t,i)=>'<option value="'+i+'" '+(section===String(i)?'selected':'')+'>'+t+'</option>').join('')+'</select>'+btn('插图','showCG=!showCG;offset=0;stories()',showCG?'on':'')+btn('全文检索','fullSearch()')+btn('已读','recents=!recents;offset=0;findStory()',recents?'on':'')+'</div><p id="summary" class="muted"></p><div id="list"></div><div id="pages" class="team"></div>';findStory()
+}
+function eligible(i){return (!showCG||S[i][11])&&(section===''||S[i][0]===section)&&(!recents||state.read[i]!=null)}
+let results=[]
+function findStory(){token++;let word=sq.trim();results=[];S.forEach((m,i)=>{if(eligible(i)&&(!word||[m[1],m[3],...m[8],m[9]].join(' ').includes(word)))results.push([i,state.read[i]||0])});showPage()}
+function showPage(){
+ let n=results.length
+ if(offset>=n)offset=0
+ document.querySelector('#summary').textContent=n?('共 '+n+' 组　'+(offset+1)+'–'+Math.min(offset+24,n)):'没有匹配结果，可试试全文检索'
+ document.querySelector('#list').innerHTML=results.slice(offset,offset+24).map(([i,j])=>{
+ let m=S[i],a=lines(i)[j]
+ return btn('<div><small>'+title(i)+'</small><p>'+esc(a[0])+'　'+clean(a[1])+'</p><small>'+esc(m[9]||labels[m[0]])+'　'+(j+1)+' / '+m[4]+'</small>'+bar((state.read[i]??-1)+1,m[4])+'</div> ›','read('+i+','+j+')','row')
+ }).join('')
+ document.querySelector('#pages').innerHTML=(offset?btn('上一页','offset-=24;showPage();scrollTo(0,0)'):'')+(offset+24<n?btn('下一页','offset+=24;showPage();scrollTo(0,0)'):'')
+}
+async function fullSearch(){
+ const word=sq.trim();if(!word)return findStory()
+ const id=++token;let hits=[]
+ for(let i=0;i<S.length;i++){
+ if(i%384===0){document.querySelector('#summary').textContent='正在检索 '+i+' / '+S.length;await new Promise(resolve=>setTimeout(resolve,0));if(token!==id)return}
+ if(!eligible(i))continue
+ let j=lines(i).findIndex(a=>a[1].includes(word));if(j>=0)hits.push([i,j])
+ }
+ results=hits;offset=0;showPage()
+}
+let timer,playing=false
+function stopReader(){clearTimeout(timer);playing=false}
+function read(i,j){
+ releaseArt();token++;clearTimeout(timer)
+ const m=S[i],a=lines(i);j=Math.max(0,Math.min(j,a.length-1))
+ state.last=i;state.read[i]=j;save()
+ const [n,t,c,v]=a[j],end=j===a.length-1
+ const next=!end?'read('+i+','+(j+1)+')':i+1<S.length?'read('+(i+1)+',0)':'go(2)'
+ if(end)playing=false
+ main.innerHTML='<div class="flex">'+btn('‹ 目录','go(2)')+btn('上一组','read('+Math.max(0,i-1)+',0)')+btn(playing?'暂停':'自动','playing=!playing;read('+i+','+j+')',playing?'on':'')+'</div><p>'+title(i)+'</p><section class="hero"><small>'+esc(m[9]||labels[m[0]])+'　'+(j+1)+' / '+a.length+'</small>'+bar(j+1,a.length)+slot(a[j][4],c)+'<h2>'+esc(n)+'</h2>'+btn(clean(t),next,'line')+'</section><div class="team">'+btn('上一句','read('+i+','+(j-1)+')')+btn('重读','read('+i+',0)')+btn(end?(i+1<S.length?'下一组':'目录'):'下一句',next,'primary')+'</div><input aria-label="阅读进度" type="range" min="0" max="'+(a.length-1)+'" value="'+j+'" onchange="read('+i+',Number(this.value))"><details><summary>本组对话记录</summary>'+a.map(([who,line],x)=>btn('<div><small>'+(x+1)+'　'+esc(who)+'</small><br>'+clean(line)+'</div>','read('+i+','+x+')','row')).join('')+'</details>'
+ loadArt(a[j][4]);scrollTo(0,0);if(playing)timer=setTimeout(()=>read(i,j+1),Math.max(2300,900+t.length*135))
+}
+let b;
+function arena(){main.innerHTML='<h2>镜层练习战</h2><div class="team">'+state.team.map(x=>card(C[x])).join('')+'</div><p>每回合按顺序选三枚指令盘。全队共用生命和魔力，连续三枚同角色盘可提升伤害。</p><div class="panel">A　Accele　积累魔力<br>B　Blast　强力攻击<br>C　Charge　强化下一次 A 或 B<br>魔力满 100 可额外释放一次 Magia。</div><small>独立练习规则 · 取卡片初始数值 · 离开战斗即结束本局</small>'+btn(state.team.length===3?'开始战斗':'前往图鉴补齐三人',state.team.length===3?'fight()':'go(1)','wide primary')}
+function fight(){let team=state.team.map(k=>C[k]),max=team.reduce((s,c)=>s+c.hp,0);b={team,max,hp:max,enemy:26000,mp:0,ch:0,turn:1,log:'结界展开，选择三枚指令盘。'};deal()}
+function deal(){b.discs=Array.from({length:5},()=>[b.team[Math.floor(Math.random()*3)],'ABC'[Math.floor(Math.random()*3)]]);b.pick=[];battle()}
+function battle(){let end=b.hp<=0||b.enemy<=0;
+main.innerHTML='<div class="hero"><small>TURN　'+b.turn+'</small><h2>'+(b.enemy<=0?'战斗胜利':b.hp<=0?'战斗失败':'镜层守卫')+'</h2>HP '+Math.max(0,b.enemy)+' / 26000'+bar(b.enemy,26000)+'</div><div class="panel">我方 HP '+Math.max(0,b.hp)+' / '+b.max+bar(b.hp,b.max)+'魔力 '+b.mp+' / 100　蓄力 × '+b.ch+'<p>'+b.log+'</p></div>'+(end?btn('再战','fight()','wide primary')+btn('返回手记','go(0)','wide'):'<div style="display:flex;justify-content:space-between">'+b.discs.map(([c,d],i)=>btn(pic(c)+'<b>'+d+'</b>'+(b.pick.includes(i)?'第 '+(b.pick.indexOf(i)+1)+' 枚':esc(c.name.slice(0,3))),'pick('+i+')','disc '+(b.pick.includes(i)?'picked':''))).join('')+'</div>'+(b.mp===100?btn('释放 Magia','magic()','wide'):'')+btn('攻击　'+b.pick.length+' / 3','attack()','wide primary'))}
+function pick(i){if(b.pick.includes(i))b.pick=b.pick.filter(x=>x!==i);else if(b.pick.length<3)b.pick.push(i);battle()}
+function finish(){if(b.enemy<=0){state.wins++;save()}battle()}
+function magic(){if(b.mp!==100||b.enemy<=0)return;b.mp=0;b.enemy-=6500;b.log='Magia 造成 6500 点伤害。';finish()}
+function attack(){if(b.pick.length!==3||b.enemy<=0||b.hp<=0)return;let ds=b.pick.map(i=>b.discs[i]),combo=new Set(ds.map(x=>x[0].id)).size===1,dmg=0;
+for(let [c,d] of ds){dmg+=Math.round(c.atk*({A:1,B:1.55,C:.85}[d])*(d==='C'?1:1+.35*b.ch)*(combo?1.35:1));b.ch=d==='C'?b.ch+1:0;b.mp=Math.min(100,b.mp+(d==='A'?28:8))}
+b.enemy-=dmg;b.log=(combo?'连携！':'')+'造成 '+dmg+' 点伤害。';if(b.enemy<=0)return finish();let hit=Math.max(600,2200+240*b.turn-Math.floor(b.team.reduce((s,c)=>s+c.defense,0)*.22));b.hp-=hit;b.log+='受到 '+hit+' 点反击。';if(b.hp<=0)return finish();b.turn++;deal()}
+go(0)
+</script></html>

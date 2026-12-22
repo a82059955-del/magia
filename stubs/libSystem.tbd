@@ -1,0 +1,8 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-ios ]
+install-name: '/usr/lib/libSystem.B.dylib'
+exports:
+  - targets: [ arm64-ios ]
+    symbols: [ dyld_stub_binder, __NSConcreteStackBlock, ___stack_chk_guard, ___stack_chk_fail, _memcpy, _memset ]
+...

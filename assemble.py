@@ -1,0 +1,8 @@
+import json
+from pathlib import Path
+base=Path('base.tmp').read_text()
+pages=[]
+for n in range((len(json.loads(base)[1])+47)//48):
+ text=Path(f'parts/p{n}.js').read_text().split(',',1)[1][:-2]
+ pages.append(f'<script type="application/json" id="p{n}">'+text+'</script>')
+Path('index.html').write_text(Path('template.html').read_text().replace('<!--PARTS-->',''.join(pages)).replace('/*DATA*/',base).replace('/*EXTRAS*/',Path('extras.tmp').read_text()))
