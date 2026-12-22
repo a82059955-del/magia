@@ -40,3 +40,11 @@ if(process.argv[2]){
  console.log('CRC OK',await verify(blob))
  })
 }
+additional(`
+assert(positions.every((p,i)=>p.length===S[i][4]))
+for(const [i,options] of Object.entries(routes))for(const [label,dest] of options)assert(S[dest]&&Number(i)!==dest)
+read(36,999);assert(main.innerHTML.includes('选择分支'));jump(38);assert(nextGroup(38)===39)
+jump(39);assert(main.innerHTML.includes('绝交'));previous(39);assert(state.last===38)
+bookmark(38,0);assert(state.bookmarks[38]===0);assert(nextGroup(103)===105)
+console.log('Reader navigation OK')
+`)
