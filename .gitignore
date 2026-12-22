@@ -1,0 +1,11 @@
+build/
+__pycache__/
+*.tmp
+parts/
+*.ipa
+*.apk
+.env
+*.p12
+*.mobileprovision
+.DS_Store
+index.html
