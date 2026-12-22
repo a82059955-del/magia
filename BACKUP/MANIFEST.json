@@ -1,0 +1,614 @@
+{
+  "version": "0.6.4",
+  "date_jst": "2026-12-23",
+  "repository": "a82059955-del/magia",
+  "source_commit": "eb218da4837210601f63bd9e70b63bcd050726ba",
+  "source_tree": "5fd0f8d0bd404c4c9712538e67ee889635705572",
+  "native_host_commit": "42187e925ee6557c8ddcd65e4e82e08300bedd85",
+  "actions_run": 51148536473,
+  "ipa": {
+    "name": "Magia-0.6.4-unsigned.ipa",
+    "bytes": 298983822,
+    "sha256": "19b408b33d253078fe0da41f842119f5f07ca58029795f02f1e2ece0ee4995a1",
+    "included": false
+  },
+  "apk": {
+    "name": "magireco-legacy-client-1.8.5-b1713001087.apk",
+    "sha256": "923c36b41c545b218a06a33918f4c7c47e231488460a550969d1aab0c4179e44",
+    "included": false
+  },
+  "source_zip": "MAGIA-1.8.5-b1713001087-current-source-75f7c800.zip",
+  "packs_manifest": "original/verified.json",
+  "packs": 18,
+  "pack_bytes": 14082873003,
+  "files": [
+    {
+      "path": ".github/workflows/ios.yml",
+      "git_blob": "8fa8b46ab05249bf9546594644ec4e1c15355aa5",
+      "size": 988,
+      "mode": "100644"
+    },
+    {
+      "path": ".gitignore",
+      "git_blob": "6a5518d465af10a64b5882334a7f51417f06b7a2",
+      "size": 95,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-000.bin",
+      "git_blob": "4b5554d23eee6658becb69d15df547b3693cefea",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-001.bin",
+      "git_blob": "4a78567d570f5489e1fe6218036b49b159abd9de",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-002.bin",
+      "git_blob": "bfde558ba2977821317ecc97bfcc02c0cc4022ee",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-003.bin",
+      "git_blob": "2b769b145748315b73b8fcc562bf8d09c89afc83",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-004.bin",
+      "git_blob": "2bdea8497f6a92f9cada734e4fc3cac8e323962b",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-005.bin",
+      "git_blob": "6e36475ba5d2b1677764508f1d1dc96f742266aa",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-006.bin",
+      "git_blob": "a6cf4c56d6266fec9edfb28b37c53d42d722d574",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-007.bin",
+      "git_blob": "029d46f97dd7c0003a01071e0dab4dda83d88d1b",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-008.bin",
+      "git_blob": "1d4ef19db6b1025314f7a18cd690c3fde73a93f3",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-009.bin",
+      "git_blob": "c520b10f5a4378733bfa58b5037e5ac33f2c2ef1",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-010.bin",
+      "git_blob": "fa096e333ff77d29cab5659bd955904514a15c90",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-011.bin",
+      "git_blob": "ecb4f7113eb1963aff49eb318d6cb42ece84c26c",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-012.bin",
+      "git_blob": "626ca0cb51c9030649ec0f550dd56ad5f23b59af",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-013.bin",
+      "git_blob": "2757ac8ae601e54c1bf044c77ec6e64fb4a37cae",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-014.bin",
+      "git_blob": "8d187a0cf739bd47c2f196cd79cb414f039d7086",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-015.bin",
+      "git_blob": "70ef218433dcac9bdf958b394cdb45522820e630",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-016.bin",
+      "git_blob": "fb36c6ff87400978dc0eb67432ebc75da6e021d0",
+      "size": 2097152,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/data-017.bin",
+      "git_blob": "038810c0e0a84699b1b142c3864b0f3130b074c5",
+      "size": 741481,
+      "mode": "100644"
+    },
+    {
+      "path": "Assets/sha256.txt",
+      "git_blob": "9fa9b31c0f2aa720a89db4a278968d757bad83fe",
+      "size": 65,
+      "mode": "100644"
+    },
+    {
+      "path": "Interfaces.h",
+      "git_blob": "c8e5e40638933d0241b98e4527fc8c0ddb83d75f",
+      "size": 1829,
+      "mode": "100644"
+    },
+    {
+      "path": "Main.m",
+      "git_blob": "9e96cd8c45e13dea60c973104b16098d83878593",
+      "size": 1873,
+      "mode": "100644"
+    },
+    {
+      "path": "Packs.h",
+      "git_blob": "5f4c19875f5f2d57b74df3d98b9d82fddb69d2aa",
+      "size": 4805,
+      "mode": "100644"
+    },
+    {
+      "path": "README.md",
+      "git_blob": "cc490e61d9a32ae5e744aded27be074fa17db65d",
+      "size": 8805,
+      "mode": "100644"
+    },
+    {
+      "path": "Vendor/DISPLAY-LICENSE.txt",
+      "git_blob": "dbc2166d21b6a33224e40c41714f58974b9e40bc",
+      "size": 1061,
+      "mode": "100644"
+    },
+    {
+      "path": "Vendor/PIXI-LICENSE.txt",
+      "git_blob": "d9de9938676bf8a312ed851d492a515f9d84d8f5",
+      "size": 1092,
+      "mode": "100644"
+    },
+    {
+      "path": "Vendor/core.js",
+      "git_blob": "d225300ecbe93495868d52e0e12e3baf27d5d7d1",
+      "size": 207155,
+      "mode": "100644"
+    },
+    {
+      "path": "Vendor/display.js",
+      "git_blob": "f0e4a50aa00fd8117ce622e1e47f0682c24db974",
+      "size": 119922,
+      "mode": "100644"
+    },
+    {
+      "path": "Vendor/pixi.js",
+      "git_blob": "02f7b62bf35541f7ede969328e12a268afb91d35",
+      "size": 460333,
+      "mode": "100644"
+    },
+    {
+      "path": "assemble.py",
+      "git_blob": "5f012997c1475f4b672fb3ae6401ff12888ae7f8",
+      "size": 960,
+      "mode": "100644"
+    },
+    {
+      "path": "build.py",
+      "git_blob": "1332201868bd1d2a83ded033da352d4078f79864",
+      "size": 4614,
+      "mode": "100644"
+    },
+    {
+      "path": "check.cjs",
+      "git_blob": "51cbe2ecad6eed3e227a9095d6534fb24353412d",
+      "size": 3029,
+      "mode": "100644"
+    },
+    {
+      "path": "cues.gz",
+      "git_blob": "2332785dc8f344f9ad5fa087ea7725b8dafc831b",
+      "size": 1380640,
+      "mode": "100644"
+    },
+    {
+      "path": "cues.py",
+      "git_blob": "5f2234a94f54dc5a3ee9e7552624adc8d5ead3f6",
+      "size": 1226,
+      "mode": "100644"
+    },
+    {
+      "path": "extras.py",
+      "git_blob": "705d789bdfc8bcccdda4da160f9d1865088344af",
+      "size": 2317,
+      "mode": "100644"
+    },
+    {
+      "path": "freeze.py",
+      "git_blob": "59c229deb05a93bdee5b6b1c261597ef4ca0ec1c",
+      "size": 584,
+      "mode": "100644"
+    },
+    {
+      "path": "ios.sh",
+      "git_blob": "f90f6f8128bd1186764e8ea79d01f8997b4484d6",
+      "size": 666,
+      "mode": "100755"
+    },
+    {
+      "path": "live.js",
+      "git_blob": "b0a6989fd57cbe4557b607ec2e1d613a524b9ba8",
+      "size": 5669,
+      "mode": "100644"
+    },
+    {
+      "path": "live_test.py",
+      "git_blob": "4b9a8148cd27889b93de57bc03cf6ff148ba986f",
+      "size": 2209,
+      "mode": "100644"
+    },
+    {
+      "path": "lobby.css",
+      "git_blob": "f287cd2f18cf7b8d65ae462f08ce560151d78250",
+      "size": 2584,
+      "mode": "100644"
+    },
+    {
+      "path": "lobby.js",
+      "git_blob": "9eae7996acfd98f4d49986022488b3e315e28bb8",
+      "size": 3080,
+      "mode": "100644"
+    },
+    {
+      "path": "original/README.md",
+      "git_blob": "3914164d7f8a921ad1c07e7fefd0a69e0d8ee2f2",
+      "size": 7004,
+      "mode": "100644"
+    },
+    {
+      "path": "original/bridge.js",
+      "git_blob": "6a3504d2f2bd209d894e1dd810ca28b7d58338f4",
+      "size": 4111,
+      "mode": "100644"
+    },
+    {
+      "path": "original/check.py",
+      "git_blob": "295c36ba858654cb441dfcfa57016d2efeaf941f",
+      "size": 1404,
+      "mode": "100644"
+    },
+    {
+      "path": "original/fetch.py",
+      "git_blob": "e3d82e4855fac7a85dc8fb46e5225c4c7e9d5079",
+      "size": 1016,
+      "mode": "100644"
+    },
+    {
+      "path": "original/hashes.json",
+      "git_blob": "6af4d1684413ec29b2fdf4dd46a3d3c623dda345",
+      "size": 1263,
+      "mode": "100644"
+    },
+    {
+      "path": "original/home_test.py",
+      "git_blob": "42fb900449d391d6211ec32225c18eee9dabf6c0",
+      "size": 4458,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/Interfaces.h",
+      "git_blob": "47e95e35401da0ed21a3567418157e680a6e3c47",
+      "size": 2300,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/Main.m",
+      "git_blob": "a3d91080cdd88ad4b676d1e8700bab11a945bb4f",
+      "size": 3935,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/Packs.h",
+      "git_blob": "5f4c19875f5f2d57b74df3d98b9d82fddb69d2aa",
+      "size": 4805,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/Saves.h",
+      "git_blob": "bf4511e8db5d82e36e183e3a6f366a9a4b10c4b6",
+      "size": 2161,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/engine.py",
+      "git_blob": "d53d440104257a65799b3850e0b90ac16af3637c",
+      "size": 1205,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/home.js",
+      "git_blob": "b6de11b080549b97219115f5cc4f45921cb1ff94",
+      "size": 4969,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/home.py",
+      "git_blob": "dba9643afc7eb673b8699b976a1e987938f47781",
+      "size": 1902,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/index.html",
+      "git_blob": "2b1c2f7e0cd67a2d3289b3528e3284b9639f0356",
+      "size": 1216,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/ios.sh",
+      "git_blob": "923477232be7969a57acc3d5eb3aacb1bac099cd",
+      "size": 341,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/package_ios.py",
+      "git_blob": "84fd0eca292d2cb2027553c2e304548f9569aff7",
+      "size": 3109,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/picker.js",
+      "git_blob": "51b60ab9ae3e92025cd39fa73a585e0b7068ec3c",
+      "size": 4896,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/prologue.py",
+      "git_blob": "695e9edd453cd293c2d782236a60f81ed791d804",
+      "size": 1639,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/roster.py",
+      "git_blob": "5b74b137de5152fb6dab23ee45b427b9e50785d6",
+      "size": 2731,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/saves.js",
+      "git_blob": "ea5fec3fdb9a956037d413f7644402d5d6233b7c",
+      "size": 3921,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/server.c",
+      "git_blob": "2532549eec5be7b8d576baea4f08f085d9953f50",
+      "size": 3379,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/start.js",
+      "git_blob": "4f206b9b88404a308b4b18a96c490f11fb11087e",
+      "size": 3217,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/stubs/libCoreFoundation.tbd",
+      "git_blob": "1699a85cdae69571a9d17dfdc1116abf28fe0a74",
+      "size": 228,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/stubs/libFoundation.tbd",
+      "git_blob": "eaa917ad6c9a7eb99db474adf9abf9fb9e5fab5d",
+      "size": 288,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/stubs/libSystem.tbd",
+      "git_blob": "50dedac7e81d0393cafcd59a4511aff180f76905",
+      "size": 507,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/stubs/libUIKit.tbd",
+      "git_blob": "088cb883691f926ade7437500cbc0fdd76151831",
+      "size": 343,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/stubs/libWebKit.tbd",
+      "git_blob": "81cc9e0a3af42ecde5ae7048924a670423fc3d15",
+      "size": 242,
+      "mode": "100644"
+    },
+    {
+      "path": "original/ios/stubs/libobjc.tbd",
+      "git_blob": "d019c0e2acc17bea2243d5a9a24abd0b7565bdf3",
+      "size": 447,
+      "mode": "100644"
+    },
+    {
+      "path": "original/media-report.json",
+      "git_blob": "029edcd5ff8f8124b5393572d3a7884ab0433598",
+      "size": 484,
+      "mode": "100644"
+    },
+    {
+      "path": "original/media.py",
+      "git_blob": "f1a8f475cf7e37ba4b150e0a0119343cab368bbf",
+      "size": 1712,
+      "mode": "100644"
+    },
+    {
+      "path": "original/prepare.py",
+      "git_blob": "d7de21c66d03725ec2c05d00863cec460bf27d5c",
+      "size": 4534,
+      "mode": "100644"
+    },
+    {
+      "path": "original/probe-report.json",
+      "git_blob": "7d0365a7d2f66021e0fcd6c32984ea68e2af9527",
+      "size": 382,
+      "mode": "100644"
+    },
+    {
+      "path": "original/probe.py",
+      "git_blob": "b9f692c1237ec73b4f4f01cfcea52b6bb28bfb0e",
+      "size": 4411,
+      "mode": "100644"
+    },
+    {
+      "path": "original/prologue_test.py",
+      "git_blob": "0f554ebe102b5f3d5abaa3571ee1c879fe5acf56",
+      "size": 2308,
+      "mode": "100644"
+    },
+    {
+      "path": "original/roster_test.py",
+      "git_blob": "f8cf0270b394675c10b9bebac64d1e151e4651b6",
+      "size": 4406,
+      "mode": "100644"
+    },
+    {
+      "path": "original/session.cjs",
+      "git_blob": "e6099fb244506af658db76f7ca5d96734d00e238",
+      "size": 795,
+      "mode": "100644"
+    },
+    {
+      "path": "original/smoke.py",
+      "git_blob": "96fa3dd6abe208117f27f21a35556164298ec8f5",
+      "size": 1484,
+      "mode": "100644"
+    },
+    {
+      "path": "original/verified.json",
+      "git_blob": "72c0a9dbcfade13e39753a624ec7f535206e5b83",
+      "size": 3538,
+      "mode": "100644"
+    },
+    {
+      "path": "package_ios.py",
+      "git_blob": "c83558635af39aad76d48408b3f66650e0f1872b",
+      "size": 2669,
+      "mode": "100644"
+    },
+    {
+      "path": "packs.js",
+      "git_blob": "097cb836a66cdea142dae71095a0f3f1f8a97d59",
+      "size": 4559,
+      "mode": "100644"
+    },
+    {
+      "path": "reader.css",
+      "git_blob": "380e2a54b77b01c7b636cbae1bf51812785695d0",
+      "size": 3474,
+      "mode": "100644"
+    },
+    {
+      "path": "reader.js",
+      "git_blob": "30ada9bb4b7d5c5bcb1b5aefd8ee5c7f0f825fdb",
+      "size": 3392,
+      "mode": "100644"
+    },
+    {
+      "path": "reader_test.py",
+      "git_blob": "b62eb389c30972fcbe29637a170b34043d75af18",
+      "size": 1878,
+      "mode": "100644"
+    },
+    {
+      "path": "restore.py",
+      "git_blob": "f0ffb85fb4440c0b5832e263bff49fc339e0b594",
+      "size": 579,
+      "mode": "100644"
+    },
+    {
+      "path": "routes.json",
+      "git_blob": "1072aa9edac5ec14ea289aaf0ac7080ab29d3a2b",
+      "size": 558110,
+      "mode": "100644"
+    },
+    {
+      "path": "routes.py",
+      "git_blob": "baba2e279733edee13685b244640f4a844ae6e06",
+      "size": 1550,
+      "mode": "100644"
+    },
+    {
+      "path": "stats.json",
+      "git_blob": "3a7723be131dfa6da04ad2255be7b84c2b054977",
+      "size": 177,
+      "mode": "100644"
+    },
+    {
+      "path": "storage.js",
+      "git_blob": "89ff1fe594fea10937a12360a92ef5f645864309",
+      "size": 2517,
+      "mode": "100644"
+    },
+    {
+      "path": "stubs/libCoreFoundation.tbd",
+      "git_blob": "1699a85cdae69571a9d17dfdc1116abf28fe0a74",
+      "size": 228,
+      "mode": "100644"
+    },
+    {
+      "path": "stubs/libFoundation.tbd",
+      "git_blob": "68aea32fe212602e57b49b562c04697582874949",
+      "size": 209,
+      "mode": "100644"
+    },
+    {
+      "path": "stubs/libSystem.tbd",
+      "git_blob": "6860107233742292a5ecc7723cc2e74cbce1c3af",
+      "size": 250,
+      "mode": "100644"
+    },
+    {
+      "path": "stubs/libUIKit.tbd",
+      "git_blob": "088cb883691f926ade7437500cbc0fdd76151831",
+      "size": 343,
+      "mode": "100644"
+    },
+    {
+      "path": "stubs/libWebKit.tbd",
+      "git_blob": "81cc9e0a3af42ecde5ae7048924a670423fc3d15",
+      "size": 242,
+      "mode": "100644"
+    },
+    {
+      "path": "stubs/libobjc.tbd",
+      "git_blob": "d019c0e2acc17bea2243d5a9a24abd0b7565bdf3",
+      "size": 447,
+      "mode": "100644"
+    },
+    {
+      "path": "template.html",
+      "git_blob": "4357ee9ffd0ae99293c7d3876b61ff5e4a52138e",
+      "size": 19658,
+      "mode": "100644"
+    },
+    {
+      "path": "test.py",
+      "git_blob": "93a12bb3e2bd8393b0070ee9f769fb37ddd5cb59",
+      "size": 1485,
+      "mode": "100644"
+    }
+  ]
+}
