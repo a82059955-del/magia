@@ -79,7 +79,7 @@ static int startHost(const char *path){
  if(listener<0||bind(listener,(void*)&addr,len)||getsockname(listener,(void*)&addr,&len)||listen(listener,48))return 0;
  int port=ntohs(addr.sin_port);
  snprintf(host,sizeof(host),"\r\nHost: 127.0.0.1:%d\r\n",port);
- for(int i=0;i<6;i++){pthread_t t;if(pthread_create(&t,NULL,worker,NULL))return 0;pthread_detach(t);}
+ for(int i=0;i<3;i++){pthread_t t;if(pthread_create(&t,NULL,worker,NULL))return 0;pthread_detach(t);}
  return port;
 }
 #ifdef HOST_TEST

@@ -36,3 +36,9 @@ bash original/ios/ios.sh
 ```
 
 本次使用 Linux 交叉编译。另将 server.c 用 gcc -D_GNU_SOURCE -DHOST_TEST -pthread 编译后，以应用内 www 路径为参数运行，使用 python original/smoke.py 加服务输出的本机地址测试了触屏导航。未在真实 iOS 设备验证。使用原来的 Bundle ID，安装前请留存原版本。
+
+## 0.6.1 启动修复测试
+
+本版取代上面的 Linux 交叉编译步骤。使用 macOS 和 Xcode 的 iPhoneOS SDK 运行 bash original/ios/ios.sh。准备资源时仍在仓库根目录执行 python original/prepare.py。供 0.5 与 0.6 共用的 Apple SDK 主程序在检测到 www/magica/index.html 时先显示本地启动页，收到用户点击后才开启仅限回环地址的静态文件服务。Web 内容进程终止时回到启动页，避免反复自动加载。尚无设备崩溃日志，闪退原因待真机确认。
+
+本次发布的主程序来自 main 提交 8130289b2c58150dbe102865c5b6b6d0512c1c0a 的 Actions 运行 51143485108。CI 默认产物是书籍版。最终 0.6.1 测试包使用其中的 Apple SDK 主程序和 original-client 的资源、启动页及 Info.plist 重新打包。
