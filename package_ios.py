@@ -16,17 +16,20 @@ for _ in range(n):
  if cmd==12:libs.append(raw[pos+24:pos+length].split(b'\0')[0].decode())
  pos+=length
 assert ios and entry and all(any(s.endswith('/'+k) for s in libs) for k in ('UIKit','Foundation','WebKit'))
-info=dict(CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.4.0',CFBundleVersion='6',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
+info=dict(CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.5.0',CFBundleVersion='7',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
 for suffix,names in [('', ['AppIcon60']),('~ipad',['AppIcon76','AppIcon83.5'])]:
  info['CFBundleIcons'+suffix]={'CFBundlePrimaryIcon':{'CFBundleIconFiles':names}}
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 for p in [Path('index.html'),*Path('Icons').glob('*.png')]:shutil.copyfile(p,app/p.name)
+shutil.copytree("Vendor",app/"Vendor",dirs_exist_ok=True)
 out=Path('build/Magia-unsigned.ipa')
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
- for p in [exe,app/'Info.plist',app/'index.html',*sorted(app.glob('AppIcon*.png'))]:
+ for p in [exe,app/'Info.plist',app/'index.html',*sorted(app.glob('AppIcon*.png')),*sorted((app/'Vendor').glob('*'))]:
   z.write(p,p.relative_to('build').as_posix())
 with zipfile.ZipFile(out) as z:
  assert not z.testzip()
+ for js in ['pixi.js','core.js','display.js']:
+  assert z.getinfo('Payload/Magia.app/Vendor/'+js).file_size>100000
  packaged=plistlib.loads(z.read('Payload/Magia.app/Info.plist'))
  # SideStore uses the display name when registering appIdName.
  for field in ('CFBundleDisplayName','CFBundleName','CFBundleExecutable'):

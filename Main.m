@@ -1,6 +1,7 @@
 #if __has_include(<UIKit/UIKit.h>)
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#import "Packs.h"
 #else
 #import "Interfaces.h"
 #endif
@@ -20,7 +21,11 @@
     CGRect screen = [[UIScreen mainScreen] bounds];
     self.window = [[UIWindow alloc] initWithFrame:screen];
     UIViewController *controller = [[UIViewController alloc] init];
-    WKWebView *web = [[WKWebView alloc] initWithFrame:screen configuration:[[WKWebViewConfiguration alloc] init]];
+    WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
+#if __has_include(<UIKit/UIKit.h>)
+    [cfg.userContentController addScriptMessageHandlerWithReply:[[MagiaPacks alloc] init] contentWorld:WKContentWorld.pageWorld name:@"magiaPacks"];
+#endif
+    WKWebView *web = [[WKWebView alloc] initWithFrame:screen configuration:cfg];
     [[web scrollView] setContentInsetAdjustmentBehavior:UIScrollViewContentInsetAdjustmentNever];
     [web setNavigationDelegate:self];
     [controller setView:web];

@@ -1,0 +1,26 @@
+.lobby{position:relative;height:clamp(414px,59dvh,680px);background:var(--bg) center/cover;border-radius:22px;isolation:isolate;overflow:hidden;color:white;margin-bottom:12px}
+.lobby:before{position:absolute;content:"";inset:0;background:linear-gradient(0deg,#2d163ad9,transparent 55%,#211b421f);pointer-events:none}
+.lobby .toolbar{position:absolute;top:12px;right:12px;z-index:3}
+#guide{position:absolute;inset:0 0 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#guide>img{height:51%;margin-bottom:20%;filter:drop-shadow(0 6px 15px #32133688)}
+.switcher{position:absolute;left:14px;bottom:160px;display:flex;gap:6px}
+.switcher button{font-size:13px;color:#542452;padding:7px 12px;background:#fffd}
+.journal{position:absolute;inset:auto 12px 10px;background:linear-gradient(115deg,#291734e8,#62436ada);border:1px solid #ffe5cf80;border-radius:20px;padding:10px 16px;backdrop-filter:blur(10px)}
+.journal small{color:#efd3ba}.journal h2{font-size:17px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.journal p{margin:2px 0 7px;font-size:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.journal button{color:#53214d;background:#ffeff5;padding:6px 18px;font-weight:500;font-size:14px}
+.squad{margin:15px 0 10px}.modelFail{position:absolute;top:60px;background:#fff;padding:6px;border-radius:12px}
+.visual:has(canvas){height:42vh;overflow:hidden}
+.visual canvas,#guide canvas{display:block;flex:none}
+@media (orientation:landscape) and (max-height:620px){
+ body:has(.lobby) header,body:has(.lobby) .squad,body:has(.lobby) .scores,body:has(.lobby) .train,body:has(.lobby) .members{display:none}
+ body:has(.lobby) main{padding:0;max-width:none}
+ .lobby{height:100dvh;border-radius:0;margin:0}
+ .lobby .toolbar{right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))}
+ #guide{right:37%}#guide>img{height:66%;margin:0}
+ .journal{left:auto;right:max(14px,env(safe-area-inset-right));bottom:32%;width:35%}
+ .switcher{left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom))}
+ body:has(.lobby) nav{left:auto;right:max(14px,env(safe-area-inset-right));width:46%;padding:4px;bottom:max(6px,env(safe-area-inset-bottom));border-radius:20px}
+ body:has(.lobby) nav button{font-size:14px;padding:6px 0}
+ .shortcuts{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:20%;width:35%}.shortcuts button{font-size:13px;padding:6px 0}
+ .visual:has(canvas){height:100%;width:74%;margin:auto}.visual.posL:has(canvas){margin-left:0}.visual.posR:has(canvas){margin-right:0}
+}

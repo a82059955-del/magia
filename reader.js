@@ -61,6 +61,6 @@ function read(i,j){
  const visual=slot(id,c)
  const bottom=btn(j?'上一句':'上一组',j?'read('+i+','+(j-1)+')':'previous('+i+')')+btn('重读','read('+i+',0)')+(choices?btn('选择分支',"toggleChoices()",'primary'):btn(end?(target<0?'目录':'下一组'):'下一句',next,'primary'))
  main.innerHTML='<div class="reader"><div class="controls">'+tools+'</div><div class="where">'+title(i)+'　'+(j+1)+' / '+a.length+'</div><section class="canvas '+(hasPic?'illustrated':'')+'"><div class="visual pos'+positions[i][j]+'">'+visual+'</div><div class="dialogue"><b>'+esc(n)+'</b>'+btn(clean(t),choices?"toggleChoices()":next,'words')+'</div>'+options+'</section><div class="foot"><input aria-label="阅读进度" type="range" min="0" max="'+(a.length-1)+'" value="'+j+'" onchange="read('+i+',Number(this.value))"><div class="team">'+bottom+'</div></div></div>'
- loadArt(id);scrollTo(0,0)
+ storyScene(i,j);loadArt(id);scrollTo(0,0)
  if(playing)timer=setTimeout(()=>read(i,j+1),Math.max(2300,900+t.length*135)/state.speed)
 }
