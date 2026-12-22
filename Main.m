@@ -2,12 +2,14 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import "Packs.h"
+#import "Saves.h"
 #include "server.c"
 #else
 #import "Interfaces.h"
 #endif
 @interface MagiaDelegate : UIResponder <UIApplicationDelegate,WKNavigationDelegate>
 @property(nonatomic,strong) UIWindow *window;
+@property(nonatomic,strong) MagiaSaves *saves;
 @end
 @implementation MagiaDelegate
 #if __has_include(<UIKit/UIKit.h>)
@@ -22,6 +24,7 @@
         [web loadHTMLString:@"<meta charset=utf-8><h2>无法启动本地服务，请重启 Magia</h2>" baseURL:nil];
         return;
     }
+    self.saves.port=port;
     NSString *url=[NSString stringWithFormat:@"http://127.0.0.1:%d/magica/index.html",port];
     [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];
 }
@@ -57,6 +60,10 @@
     WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
 #if __has_include(<UIKit/UIKit.h>)
     if (![self hasClient]) [cfg.userContentController addScriptMessageHandlerWithReply:[[MagiaPacks alloc] init] contentWorld:WKContentWorld.pageWorld name:@"magiaPacks"];
+    else {
+        self.saves=[MagiaSaves new];
+        [cfg.userContentController addScriptMessageHandlerWithReply:self.saves contentWorld:WKContentWorld.pageWorld name:@"magiaSaves"];
+    }
 #endif
     WKWebView *web = [[WKWebView alloc] initWithFrame:screen configuration:cfg];
     [[web scrollView] setContentInsetAdjustmentBehavior:UIScrollViewContentInsetAdjustmentNever];
