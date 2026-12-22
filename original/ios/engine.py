@@ -16,5 +16,5 @@ def bundle(dest,source=Path(".")):
   out.write('(function(){const factories={}, cache={};\n')
   for n,code in modules.items():
    out.write('factories["./'+n+'"]=function(module,exports,require){\n'+code+'\n};\n')
-  out.write(reader+'\n'+Path(__file__).with_name('start.js').read_text()+'\n})();')
+  out.write(Path(__file__).with_name('saves.js').read_text()+'\n'+reader+'\n'+Path(__file__).with_name('start.js').read_text()+'\n})();')
  print(len(modules),dest.stat().st_size)

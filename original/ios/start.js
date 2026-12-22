@@ -11,11 +11,7 @@ async function run(){
  if(!resp.ok)throw Error('资源目录读取失败')
  const catalog=decode(await resp.arrayBuffer())
  const P=require('./profiles'),S=require('./session'),transport=require('./offline-transport')
- const data=new Map()
- const store=P.createStore({get:k=>data.get(k)??null,set(k,v){data.set(k,v);return true},list:()=>JSON.stringify([...data.keys()])})
- store.save('progress',P.createInitial(catalog,'progress',Date.now()),0)
- store.select('progress')
- const session=S.create({store,catalogs:{progress:catalog},now:()=>Date.now()})
+ const session=await setupGame(P,S,catalog)
  window.CNOfflineHost={active:()=>true}
  transport.install(window,{session})
  if(!location.hash)location.hash='/MyPage'
@@ -33,7 +29,7 @@ function addRoutes(){
  panel.id='ios-probe-menu'
  panel.style.cssText='position:fixed;top:3px;left:44%;z-index:2147483647;font:15px system-ui;display:flex;align-items:center;gap:4px;pointer-events:auto'
  const menu=document.createElement('button')
- menu.textContent='页面测试'
+ menu.textContent='离线菜单'
  menu.style.cssText='border:1px solid #fff9;background:#352341df;color:white;border-radius:18px;padding:6px 14px;font:16px system-ui'
  const choices=document.createElement('div')
  choices.style.cssText='position:absolute;top:40px;left:-36px;display:none;width:170px;max-height:78vh;overflow:auto;padding:8px;border-radius:16px;background:#271934f7;box-shadow:0 4px 30px #0004'
@@ -51,12 +47,17 @@ function addRoutes(){
  for(const [hash,title] of Object.entries({MyPage:'主页',MainQuest:'主线章节',GachaTop:'扭蛋',CharaListTop:'角色列表'})){
   const el=menu.cloneNode(false);el.textContent=title
   el.style.cssText='display:block;width:100%;padding:12px 0;color:white;background:transparent;border:0;font:18px system-ui'
-  bind(el,()=>location.replace('/magica/index.html?view='+Date.now()+'#/'+hash))
+  bind(el,()=>window.iosGame.flush().then(()=>location.replace('/magica/index.html?view='+Date.now()+'#/'+hash)).catch(()=>{}))
   choices.append(el)
  }
  for(const [title,action] of [['切换服装',window.changeOutfit],['默认服装',window.resetOutfit]]){
   const el=choices.firstChild.cloneNode(false);el.textContent=title;el.dataset.home='1'
   bind(el,()=>{choices.style.display='none';action()});choices.append(el)
+ }
+ for(const [title,action] of [['看板角色',window.pickHome],['存档管理',window.manageSaves]]){
+  const el=choices.firstChild.cloneNode(false);el.textContent=title
+  el.style.color='#ffdeb8'
+  bind(el,()=>{choices.style.display='none';action()});choices.prepend(el)
  }
  panel.append(menu,choices)
  document.body.append(panel)
