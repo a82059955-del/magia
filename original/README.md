@@ -42,3 +42,9 @@ bash original/ios/ios.sh
 本版取代上面的 Linux 交叉编译步骤。使用 macOS 和 Xcode 的 iPhoneOS SDK 运行 bash original/ios/ios.sh。准备资源时仍在仓库根目录执行 python original/prepare.py。供 0.5 与 0.6 共用的 Apple SDK 主程序在检测到 www/magica/index.html 时先显示本地启动页，收到用户点击后才开启仅限回环地址的静态文件服务。Web 内容进程终止时回到启动页，避免反复自动加载。尚无设备崩溃日志，闪退原因待真机确认。
 
 本次发布的主程序来自 main 提交 8130289b2c58150dbe102865c5b6b6d0512c1c0a 的 Actions 运行 51143485108。CI 默认产物是书籍版。最终 0.6.1 测试包使用其中的 Apple SDK 主程序和 original-client 的资源、启动页及 Info.plist 重新打包。
+
+## 0.6.2 序章返回修复
+
+先前测试停在条款弹窗。进入下一步后原版界面会切换到黑色背景，发送 game:261 播放 103401-1_iTr7I，并等待 nativeCallback。现在从第 1 包提取 148 条序章文本，第 7 包读取 12 张剧情背景和静态背景，第 10 包补齐点击效果和序章入口图片。读完或主动跳过后调用原有回调，回到 MyPage。未收录的剧情会显示说明和返回按钮。仍使用临时存档，暂未实现语音、动画演出和历史地图操作。
+
+本版沿用 0.6.1 的 Apple SDK 主程序。将包内 www 作为 server.c 测试服务根目录，执行 python original/prologue_test.py http://127.0.0.1:端口 wk read 验证 WebKit 读完返回，使用 cr skip 验证 Chromium 跳过返回。只测试隔离的临时数据，禁止外网请求。模拟条款弹窗之后的流程，正式应用保留用户手动确认。

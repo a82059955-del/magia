@@ -41,7 +41,7 @@ bridge=(root/'bridge.js').read_text().replace('window.webkit={messageHandlers:{g
 if(!window.webkit.messageHandlers)window.webkit.messageHandlers={}
 window.webkit.messageHandlers.gameCommand={postMessage:gameCommand}""")
 (dest/'entry.js').write_text(bridge+'\nwindow.clientHTML='+json.dumps(html,ensure_ascii=False))
-(dest/'index.html').write_text('''<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width"><body style="background:#271934;color:white;text-align:center;padding:12vh 0;font:16px system-ui">正在加载离线数据…<script src="entry.js"></script><script src="engine.js"></script>''')
+(dest/'index.html').write_text('''<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width"><body style="background:#271934;color:white;text-align:center;padding:12vh 0;font:16px system-ui">正在加载离线数据…<script src="intro.js"></script><script src="entry.js"></script><script src="engine.js"></script>''')
 def write(p):
  f=folder/p.lstrip('/')
  if f.is_file():return
@@ -51,6 +51,9 @@ def write(p):
  f.write_bytes(z.read(k))
 for p in routes:
  if p.startswith(('/magica/js/','/magica/css/','/magica/fonts/','/magica/template/','/magica/html/','/magica/json/')):write(p)
+from ios.prologue import include
+paths=packs()
+include(dest,paths[0],paths[6],paths[9])
 class Handler(BaseHTTPRequestHandler):
  def log_message(*a):pass
  def do_GET(self):
