@@ -44,5 +44,5 @@ const mgStagePacks=(()=>{
   const row=(await index('4'))[name]
   return row?blob('4',row,name.endsWith('.png')?'image/png':'image/jpeg',valid):null
  }
- return {model,background,local}
+ return {model,background,local,ready}
 })()
