@@ -52,7 +52,7 @@
 
 ## 分支与历史版本
 
-当前开发分支为 `ios-0.9.1-resources`，`main` 保留旧原型及项目入口。独立构建分支 `ios-099-lite-host` 有未合入的工作流变更，需核对构建环境和 Movies.h 触发条件后再决定是否归并。
+当前开发分支为 `ios-0.9.1-resources`，`main` 保留旧原型及项目入口。[ios-099-lite-host 的独有提交](https://github.com/a82059955-del/magia/commit/f5bc3e3608823a527b84311b167800a372f32294) 只改了触发分支和运行环境，该次构建失败。开发分支已移除 Movies.h 和 magiaMovies 检查，保留 macos-15 和当前分支触发条件。旧构建分支可删除，无需合并。
 
 以下旧版提交均在 Build 39 的历史中，可按提交定位原文件或恢复分支。
 
