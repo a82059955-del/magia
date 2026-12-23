@@ -1,4 +1,4 @@
-"""Incremental Build 37 Lite from Build 36, GitHub Actions host artifact and Android supplement."""
+"""Incremental Build 37 Lite from Build 36, unchanged native voice host and Android supplement."""
 from pathlib import Path
 import sys,zipfile,plistlib,subprocess,shutil,tempfile
 def once(s,old,new):
@@ -120,7 +120,7 @@ def config(s):
 def template(s):
  s=once(s,'id="userName" class="black"><%= gameUser.inviteCode','id="inviteCode99" class="black" style="-webkit-user-select:text;user-select:text"><%= gameUser.inviteCode')
  s=s.replace("删除数据","本地存档").replace("彻底删除玩家数据。","备份或恢复本机游戏存档。").replace("※数据删除后将无法恢复。","※恢复前请先备份当前进度。").replace("删除玩家数据","存档管理")
- for a,b in [('数据转移<span','本地存档<span'),('下载全部剧情语音','语音包管理'),('视频数据下载','本地影片说明'),('下载全部数据','资源管理'),('清除缓存','校验与移除'),('删除用户数据','存档管理'),('删除账号','存档管理'),('播放低画质视频','优先低画质'),('播放高画质视频','播放本地视频')]:s=s.replace(a,b)
+ for a,b in [('数据转移<span','本地存档<span'),('下载全部剧情语音','语音包管理'),('视频数据下载','影片包说明'),('下载全部数据','资源管理'),('清除缓存','校验与移除'),('删除用户数据','存档管理'),('删除账号','存档管理')]:s=s.replace(a,b)
  return s
 def collection(s):
  return once(s,"const keys=['5','4','11','12','13']", """catalog['2']=['图鉴图片','cn_base_02.zip',957669887,'可选补充包 · 按文件路径查找图鉴原图，未匹配时保留缺图提示。']
@@ -128,15 +128,16 @@ const keys=['5','4','11','12','13','2']""")
 def keyboard(s):
  a='a.nativeKeyBoard=function(b,c,d,e,g){'
  return once(s,a,a+'if(window.mg99?.input(b,c,e))return;')
-def build(base,host,source,out):
+def build(base,source,out,host=None):
  assert out not in [base,host,source]
  root='Payload/Magia.app/';web=root+'www/magica/'
  with zipfile.ZipFile(base) as z:
   meta=plistlib.loads(z.read(root+'Info.plist'))
   assert meta['CFBundleVersion']=='36'
-  native=host.read_bytes()
-  for k in [b'magiaVoice',b'magiaPacks',b'magiaSaves',b'magiaMovies',b'cn_base_02.zip',b'launcher.html']:assert k in native,k
-  meta.update(CFBundleVersion='37',CFBundleShortVersionString='0.9.9',UIFileSharingEnabled=True,LSSupportsOpeningDocumentsInPlace=True)
+  native=host.read_bytes() if host else z.read(root+'Magia')
+  for k in [b'magiaVoice',b'magiaPacks',b'magiaSaves',b'cn_scenario_img.zip',b'launcher.html']:assert k in native,k
+  assert b'magiaMovies' not in native
+  meta.update(CFBundleVersion='37',CFBundleShortVersionString='0.9.9')
   patch={root+'Info.plist':plistlib.dumps(meta),root+'Magia':native}
   with zipfile.ZipFile(source) as android:
    for f in android.namelist():
@@ -147,6 +148,7 @@ def build(base,host,source,out):
   print('added images',len(patch)-2)
   news(z,web,source,patch)
   for n,fn in [('entry.js',entry),('js/view/system/AnnounceView.js',news_view),('engine.js',lambda s:engine(s,source)),('js/_common/backboneCommon.js',keyboard),('js/view/config/ConfigTopView.js',config),('template/config/ConfigTop.html',template),('collection.js',collection),('collection.css',lambda s:s+'\n#tabs{flex-wrap:wrap}#tabs button{min-width:76px}'),('launcher.html',lambda s:once(s,'0.9.8 · 36 Lite','0.9.9 · 37 Lite'))]:
+   if not host and n=='collection.js':continue
    raw=fn(z.read(web+n).decode()).encode()
    if n.endswith('.js'):
     check=subprocess.run(['node','--check'],input=raw,capture_output=True)

@@ -50,26 +50,15 @@
    try{await window.iosGame.flush();location.replace('/magica/collection.html#packs')}
    catch{note('存档未写入，已留在当前页面')}
  }
- const help=()=>note('在“文件”中打开 Magia → Movies，放入同名 MP4、MOV 或 M4V。低画质优先读取文件名末尾带 _low 的版本。')
- async function movie(path){
-   const page=location.href,mode=prefs().movie
-   const stem=path.split(',')[0].split('/').pop().replace(/\.(usm|mp4|mov|m4v)$/i,'')
-   let msg=''
-   try{
-     if(!mode)msg='视频已在设置中关闭'
-     else if(!/^[A-Za-z0-9_-]{1,100}$/.test(stem))msg='影片名称无效'
-     else{
-       window.mgVoice?.stop()
-       const play=name=>window.webkit.messageHandlers.magiaMovies.postMessage(name)
-       let result=mode===1&&stem.length<=96?await play(stem+'_low'):'missing'
-       if(result==='missing'&&page===location.href)result=await play(stem)
-       msg=({missing:'找不到影片，请放入 Magia/Movies/'+stem+'.mp4',failed:'影片无法解码',busy:'请先关闭当前播放器'})[result]||''
-     }
-   }catch{msg='本地播放器无法启动'}
+ // Android CNMovieInventory verifies movie.zip and movie2.zip. Until the
+ // original USM path is available, release the waiting page on playback failure.
+ const help=()=>note('本版尚不支持安卓离线版的 USM 影片包')
+ function movie(){
+   const page=location.href
    setTimeout(()=>{
      if(location.href!==page)return
      window.nativeCallback?.({})
-     if(msg)setTimeout(()=>{if(location.href===page)note(msg)},250)
+     if(prefs().movie)setTimeout(()=>{if(location.href===page)help()},250)
    },20)
  }
  let scene,serial=0
@@ -114,7 +103,7 @@
    s.line.hidden=false;s.timer=setTimeout(()=>s.line.hidden=true,7000)
  }
  function command(c){
-   if(/^game:(351|353|361),/.test(c)){movie(c.slice(9));return true}
+   if(/^game:(351|353|361),/.test(c)){movie();return true}
    if(!['CollectionTop','CharaCollection','BackgroundSet'].includes(route()))return false
    if(c==='game:312'){clear();return false}
    try{
