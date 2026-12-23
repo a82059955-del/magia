@@ -1,4 +1,5 @@
 #import "VoiceZip.h"
+#import "HcaDecrypt.h"
 #include <cri_adx2le.h>
 static void *CRIAPI mgAlloc(void *u,CriUint32 n){return malloc(n);}
 static void CRIAPI mgFree(void *u,void *p){free(p);}
@@ -44,17 +45,9 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  else if(status==CRIATOMPLAYER_STATUS_ERROR)[self finish:@"decoderError"];
  else if(++_ticks>7200||(!self.started&&self.ticks>180))[self finish:@"timeout"];
 }
-- (void)play:(NSData*)data {
- // Only ordinary HCA playback. Reject protected or unrecognized files before playback.
- const U8 *b=data.bytes;NSUInteger n=data.length;
- if(n<12){[self finish:@"shortFile"];return;}
- if(memcmp(b,"HCA\0",4)){[self finish:@"unknownFormat"];return;}
- unsigned head=b[6]*256u+b[7];BOOL plain=NO,known=NO;
- if(head<8||head>n){[self finish:@"invalidHeader"];return;}
- if(head<=n)for(unsigned j=8;j+6<=head;j++){
-  if(!memcmp(b+j,"ciph",4)){known=YES;plain=b[j+4]==0&&b[j+5]==0;break;}
- }
- if(!plain){[self finish:known?@"protectedAudio":@"unknownProfile"];return;}
+- (void)play:(NSMutableData*)data {
+ int r=hca_decrypt(data.mutableBytes,(unsigned)data.length,MAGIA_HCA_KEY);
+ if(r<0){[self finish:(r==-1?@"unknownFormat":(r==-3||r==-4?@"unknownProfile":@"invalidHeader"))];return;}
  if(!criAtomEx_IsInitialized()){
   criAtomEx_SetUserAllocator(mgAlloc,mgFree,NULL);
   CriAtomExConfig_IOS cfg={0};criAtomEx_SetDefaultConfig_IOS(&cfg);
@@ -65,7 +58,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  self.player=criAtomPlayer_CreateHcaPlayer(&hc,NULL,0);
  if(!self.player){[self finish:@"playerError"];return;}
  self.audio=data;self.ticks=0;self.started=NO;
- criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)n);
+ criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)data.length);
  criAtomPlayer_Start(self.player);
  self.timer=[NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
 }
@@ -82,7 +75,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  self.answer=reply;NSUInteger token=self.token;
  NSArray *order=[args[@"pack"] isEqual:@"13"]?@[@"13",@"12"]:@[@"12",@"13"];
  dispatch_async(self.io,^{
-  NSData *result=nil;NSString *reason=@"notInstalled";
+  NSMutableData *result=nil;NSString *reason=@"notInstalled";
   for(NSString *key in order){
    NSArray *spec=self.packs.spec[key];
    NSURL *path=[self.packs.dir URLByAppendingPathComponent:spec[0]];
