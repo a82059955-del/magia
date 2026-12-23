@@ -75,6 +75,8 @@ with tempfile.TemporaryDirectory() as d:
  from interaction.cues import install as index_voice
  add_talk(dest,paths[0],paths[6])
  index_voice(dest,paths[0],paths[11:13],reader_copy,apk.filename)
+from music.build import install as add_music
+add_music(dest,apk)
 from ios.roster import patch
 patch(dest)
 class Handler(BaseHTTPRequestHandler):

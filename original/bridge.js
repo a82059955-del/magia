@@ -1,5 +1,6 @@
 window.calls=[]
 function gameCommand(c){
+  if(typeof c==='string'&&/^game:10[0-4](?:,|$)/.test(c))window.mgMusic?.command(c)
   calls.push(String(c).slice(0,130))
   if(c.startsWith('game:311,'))return window.homeCharacter?.(JSON.parse(c.slice(9)))
   if(c.startsWith('game:261,'))return showStory(JSON.parse(c.slice(9)))
@@ -79,3 +80,4 @@ function showStory(info){
   },{passive:false})
   draw()
 }
+

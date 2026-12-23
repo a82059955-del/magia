@@ -20,6 +20,7 @@ async function run(){
  document.open()
  document.write(entry)
  document.close()
+ window.mgMusic?.mount()
  setInterval(addRoutes,1000)
 }
 run().catch(e=>document.body.innerText='启动失败 · '+e.message+'\n'+String(e.stack).slice(0,320))
@@ -54,7 +55,7 @@ function addRoutes(){
   const el=choices.firstChild.cloneNode(false);el.textContent=title;el.dataset.home='1'
   bind(el,()=>{choices.style.display='none';action()});choices.append(el)
  }
- for(const [title,action] of [['看板角色',window.pickHome],['存档管理',window.manageSaves]]){
+ for(const [title,action] of [['游戏原曲',()=>window.mgMusic.panel()],['看板角色',window.pickHome],['存档管理',window.manageSaves]]){
   const el=choices.firstChild.cloneNode(false);el.textContent=title
   el.style.color='#ffdeb8'
   bind(el,()=>{choices.style.display='none';action()});choices.prepend(el)

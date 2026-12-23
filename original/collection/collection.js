@@ -139,6 +139,7 @@ async function refresh(){
   const s=await pack('status')
   if(tick!==serial||busy)return
   downloading=s.active
+  mgMusic.download(s.active && $('panel').open)
   if(ready!==s.ready){const wanted=$('outfit').value;ready=s.ready;if(current){if(ready)state.fits[current.id]=wanted;choose(current)}}
   $('actions').replaceChildren()
   document.querySelector('progress').value=ready?size:s.bytes
@@ -167,6 +168,8 @@ $('file').onchange=()=>{
   if(!await pack('finish'))throw Error('导入失败，请核对版本与可用空间')
  })
 }
+mgMusic.controls($('mgPackMusic'))
+$('panel').addEventListener('close',()=>{mgMusic.download(false);mgMusic.stop()})
 $('packs').onclick=()=>{delete $('panel').dataset.confirm;$('panel').showModal();refresh()}
 $('close').onclick=()=>$('panel').close()
 setInterval(()=>{if(!busy&&downloading)refresh()},1000)
