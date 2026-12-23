@@ -38,7 +38,7 @@ int main(void){
  if(!player)return 15;
  criAtomExPlayer_SetVolume(player,0.1f);
  criAtomExPlayer_SetCueId(player,bank,4);
- criAtomExPlaybackId id=criAtomExPlayer_Start(player);
+ CriAtomExPlaybackId id=criAtomExPlayer_Start(player);
  long long best=-1;
  for(int i=0;i<300;i++){
   criAtomEx_ExecuteMain();
