@@ -1,3 +1,7 @@
+> **当前 iOS 移植进度 · 0.8.8（2026-12-23）**
+>
+> 请先读 [Codex 交接记录](HANDOFF.md)，开发分支为 [ios-0.8](https://github.com/a82059955-del/magia/tree/ios-0.8)。当前优先解决原声播放，真机尚未通过。下方为 0.5.0 旧原型的说明，默认构建不会生成 0.8.8。
+
 # 神滨手记 0.5.0
 
 [打开 iOS 自动构建](https://github.com/a82059955-del/magia/actions/workflows/ios.yml)
