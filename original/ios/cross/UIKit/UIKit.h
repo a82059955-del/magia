@@ -20,7 +20,8 @@ extern NSString *const NSCocoaErrorDomain,*const NSURLIsExcludedFromBackupKey,*c
 @protocol UIApplicationDelegate @end
 @protocol WKNavigationDelegate @end
 @protocol WKScriptMessageHandlerWithReply @end
-@interface NSObject
+// The first word is reserved for the Objective-C runtime on arm64.
+@interface NSObject { @private Class isa; }
 +(instancetype)alloc;+(instancetype)new;+(Class)class;-(instancetype)init;
 -(BOOL)isKindOfClass:(Class)c;-(BOOL)isEqual:(id)o;-(NSString*)description;
 @end
