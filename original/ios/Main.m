@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import "Packs.h"
+#import "Movies.h"
 #if defined(MAGIA_SDK_PLAYER)
 #import "../audio/SDKPlayer.h"
 #endif
@@ -66,6 +67,9 @@
     else {
         self.saves=[MagiaSaves new];
         self.packs=[MagiaPacks new];
+        MagiaMovies *movies=[MagiaMovies new];movies.packs=self.packs;movies.host=controller;
+        [cfg.userContentController addScriptMessageHandlerWithReply:movies contentWorld:WKContentWorld.pageWorld name:@"magiaMovies"];
+        cfg.allowsInlineMediaPlayback=YES;
 #if defined(MAGIA_SDK_PLAYER)
         MagiaVoice *voice=[MagiaVoice new];voice.packs=self.packs;
         [cfg.userContentController addScriptMessageHandlerWithReply:voice contentWorld:WKContentWorld.pageWorld name:@"magiaVoice"];

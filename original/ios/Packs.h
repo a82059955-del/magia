@@ -46,7 +46,7 @@
  NSDictionary *args=msg.body;
  NSString *key=[args[@"key"] description], *op=args[@"op"];
  NSArray *spec=self.spec[key];
- if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"4",@"5",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && !(([key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
+ if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"2",@"4",@"5",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && !(([key isEqual:@"2"] || [key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
  NSURL *path=[self.dir URLByAppendingPathComponent:spec[0]];
  NSFileManager *fm=NSFileManager.defaultManager;
  NSURLSessionDownloadTask *task=self.tasks[key];

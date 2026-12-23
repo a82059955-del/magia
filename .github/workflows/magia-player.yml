@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ios-0.9.1-resources]
-    paths: ['original/ios/Main.m', 'original/audio/SDKPlayer.h', 'original/audio/build_player.sh', '.github/workflows/magia-player.yml']
+    paths: ['original/ios/Main.m', 'original/ios/Movies.h', 'original/ios/Packs.h', 'original/audio/SDKPlayer.h', 'original/audio/build_player.sh', '.github/workflows/magia-player.yml']
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - run: |
           xcrun vtool -show-build build/Magia
           /usr/bin/strings -a build/Magia > /tmp/strings.txt
-          for name in magiaVoice magiaPacks magiaSaves; do grep -Fx "$name" /tmp/strings.txt; done
+          for name in magiaVoice magiaMovies magiaPacks magiaSaves; do grep -Fx "$name" /tmp/strings.txt; done
       - uses: actions/upload-artifact@v4
         with:
           name: Magia-Lite-player
