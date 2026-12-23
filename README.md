@@ -1,6 +1,8 @@
-> **当前 iOS 移植进度 · 0.8.8（2026-12-23）**
+> **Magia iOS · 0.9.11（39）Lite**
 >
-> 请先读 [Codex 交接记录](https://github.com/a82059955-del/magia/blob/ios-0.8/HANDOFF.md)，开发分支为 [ios-0.8](https://github.com/a82059955-del/magia/tree/ios-0.8)。当前优先解决原声播放，真机尚未通过。下方为 0.5.0 旧原型的说明，默认构建不会生成 0.8.8。
+> [当前开发分支](https://github.com/a82059955-del/magia/tree/ios-0.9.1-resources) · [后续计划与验收清单](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/ROADMAP.md) · [Build 39 测试记录](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/README-0911.md)
+>
+> 当前支持检查和撤销出击准备，实际战斗仍未接入。下方说明和 main 的默认构建仅适用于 0.5.0 旧原型。
 
 # 神滨手记 0.5.0
 
