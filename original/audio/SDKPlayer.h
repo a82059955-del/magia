@@ -13,6 +13,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 @property(nonatomic,strong) dispatch_queue_t io;
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) NSData *audio;
+@property(nonatomic) float volume;
 @property(nonatomic,copy) void (^answer)(id,NSString*);
 @property(nonatomic) CriAtomPlayerHn player;
 @property(nonatomic) NSUInteger token,ticks;
@@ -66,6 +67,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  if(!self.player){[self finish:@"playerError"];return;}
  self.audio=data;self.ticks=0;self.started=NO;
  criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)n);
+ criAtomPlayer_SetVolume(self.player,self.volume);
  criAtomPlayer_Start(self.player);
  self.timer=[NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
 }
@@ -79,6 +81,8 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  NSString *cue=args[@"cue"];
  if(![args[@"op"] isEqual:@"play"]||![cue isKindOfClass:NSString.class]||cue.length>128||![cue hasPrefix:@"vo_"]||
     [cue rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"] invertedSet]].location!=NSNotFound){reply(nil,@"无效语音编号");return;}
+ NSNumber *volume=args[@"volume"];
+ self.volume=[volume isKindOfClass:NSNumber.class]?MAX(0.f,MIN(1.f,volume.floatValue)):1.f;
  self.answer=reply;NSUInteger token=self.token;
  NSArray *order=[args[@"pack"] isEqual:@"13"]?@[@"13",@"12"]:@[@"12",@"13"];
  dispatch_async(self.io,^{
