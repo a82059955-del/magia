@@ -16,14 +16,14 @@ for _ in range(n):
  if cmd==12:libs.append(raw[pos+24:pos+length].split(b'\0')[0].decode())
  pos+=length
 assert ios and entry and all(any(s.endswith('/'+k) for s in libs) for k in ('UIKit','Foundation','WebKit'))
-info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.6.4',CFBundleVersion='12',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
+info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.7.0',CFBundleVersion='13',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
 for suffix,names in [('', ['AppIcon60']),('~ipad',['AppIcon76','AppIcon83.5'])]:
  info['CFBundleIcons'+suffix]={'CFBundlePrimaryIcon':{'CFBundleIconFiles':names}}
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copyfile('index.html',app/'index.html')
 for icon in Path('../../Icons').glob('*.png'):shutil.copyfile(icon,app/icon.name)
 assert (app/'AppIcon60@2x.png').is_file()
-out=Path('build/Magia-0.6.4-unsigned.ipa')
+out=Path('build/Magia-0.7.0-unsigned.ipa')
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
  for p in sorted(app.rglob('*')):
   if p.is_file():z.write(p,p.relative_to('build').as_posix())
@@ -48,3 +48,19 @@ with zipfile.ZipFile(out) as z:
   for k in [refs['Moc'],*refs['Textures'],*[e['File'] for e in refs['Expressions']],*[e['File'] for g in refs['Motions'].values() for e in g]]:
    assert z.getinfo(prefix+k).file_size>0
  print('Verified',len(ids),'models')
+with zipfile.ZipFile(out) as z:
+ base='Payload/Magia.app/www/magica/'
+ assert b'magia-start://collection' in z.read('Payload/Magia.app/Magia')
+ assert b'collection.html' in z.read(base+'engine.js')
+ for ext in ('html','css','js'):assert z.getinfo(base+'collection.'+ext).file_size
+ rows=json.loads(z.read(base+'collection/list.json'))
+ extras=json.loads(z.read(base+'collection/ranges.json'))
+ assert sum(bool(r['name']) for r in rows)==230
+ assert len(extras)==690
+ for r in rows:
+  if r['name']:
+   assert z.getinfo(base+r['image']).file_size and any(x[2] for x in r['models'])
+  for i,_,local in r['models']:
+   if local:assert z.getinfo(base+'home/'+i+'/model.model3.json').file_size
+   else:assert i in extras
+ print('Collection verified')

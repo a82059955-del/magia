@@ -64,3 +64,11 @@ Apple SDK 主程序来自 main 42187e925ee6557c8ddcd65e4e82e08300bedd85，Action
 离线菜单可选角色、换装、手动备份和恢复。换人调用 gameUser/changeLeader，保存后重载。服装与序章为独立偏好。游戏档按存档头变化写入 Application Support，自动档和手动备份各一份。恢复需再次确认。卸载应用会删除两份存档，早期临时进度无法迁移。
 
 在隔离环境执行 python original/roster_test.py http://127.0.0.1:端口 wk 或 cr 测试换人、触摸、服装、重载和还原备份。WebKit 使用模拟消息，Chromium 使用 IndexedDB。iPhone 使用 Saves.h，尚待真机验证。打包时核对每个模型的资源引用，未逐个验证渲染。
+
+## 0.7.0 · 独立图鉴
+
+启动页可选游戏或图鉴。游戏沿用原存档和 65 个主页角色。离线菜单进入图鉴前先保存游戏。图鉴通过独立的 collection 槽记录收藏、角色和服装，单独浏览，不会发放游戏卡牌。按名称或编号搜索，部分角色仅有日文原名。其他模型按编号列出，未确认身份。
+
+图鉴内置 550 个模型，可从「资源包」下载或导入 915,609,476 字节的 cn_base_05.zip。安装时校验 SHA-256，模型按需读取。保持应用在前台，暂停续传取决于系统是否提供恢复数据。扩展模型需要 WebKit 的 deflate-raw 支持。移除仅清理扩展包和断点。
+
+见 [清单](collection/characters.csv) 和 [统计](collection/INVENTORY.md)。在仓库根目录运行 python original/check.py 后用 original/prepare.py 生成页面及索引。运行 python original/collection/verify.py original/ios/build/Payload/Magia.app/www/magica 校验所有文件偏移。在 HOST_TEST 服务器下用 python original/collection/test.py http://127.0.0.1:端口 测试模拟桥接。用 Apple SDK 运行 original/ios/ios.sh 生成未签名包。根目录的工作流只提供原生宿主，完整包还需要原始资源构建。请勿将原始素材、存档或安装包提交到源码分支。

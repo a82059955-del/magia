@@ -64,8 +64,13 @@ with tempfile.TemporaryDirectory() as d:
  msg=json.dumps(['GET','/magica/api/page/MyPage','{}'])+'\n'
  status,page=json.loads(subprocess.check_output(['node',root/'session.cjs'],cwd=d,input=msg.encode()))
  assert status==200
-ids=install(dest,paths[0],paths[4],page)
-include_home(dest,paths[7],paths[4],ids)
+ from collection.generate import install as gallery
+ reader=Path(d)/'offline/tools/read-compact-catalog.js'
+ reader_copy=Path(d)/'reader.cjs'
+ reader_copy.write_bytes(reader.read_bytes())
+ ids=install(dest,paths[0],paths[4],page)
+ include_home(dest,paths[7],paths[4],ids)
+ gallery(dest,paths[7],paths[4],reader_copy)
 from ios.roster import patch
 patch(dest)
 class Handler(BaseHTTPRequestHandler):
