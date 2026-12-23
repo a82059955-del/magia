@@ -58,7 +58,7 @@ static void serve(int fd){
   const char *msg="HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
   push(fd,msg,strlen(msg));if(f)fclose(f);return;
  }
- int len=snprintf(buf,sizeof(buf),"HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nContent-Type: %s\r\nContent-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",(long long)st.st_size,mime(url));
+ int len=snprintf(buf,sizeof(buf),"HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nContent-Type: %s\r\nContent-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",(long long)st.st_size,mime(url));
  if(push(fd,buf,len))while((n=fread(out,1,sizeof(out),f))>0)if(!push(fd,out,n))break;
  fclose(f);
 }

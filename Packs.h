@@ -113,7 +113,7 @@
    if([file seekToOffset:start error:&err])data=[file readDataUpToLength:size error:&err];
    [file closeAndReturnError:nil];
    NSString *v=data.length==size?[data base64EncodedStringWithOptions:0]:nil;
-   dispatch_async(dispatch_get_main_queue(),^{reply(v,v?nil:@"无法读取图片包");});
+   dispatch_async(dispatch_get_main_queue(),^{reply(v,v?nil:@"无法读取模型包");});
   });
   return;
  }
