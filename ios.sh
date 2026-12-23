@@ -12,6 +12,3 @@ else
   "$zig" build-exe build/Main.o -target aarch64-ios.16.0 -femit-bin="$app/Magia" -O ReleaseSmall -lc -Lstubs -lobjc -lUIKit -lFoundation -lWebKit -lCoreFoundation
 fi
 python3 package_ios.py
-if [ "$(git log -1 --format=%s)" = "Test official ADX LE 2.31.01 on Apple targets" ]; then
- MAGIA_ADX_TEST=accepted-2.31.01 bash original/audio/probe.sh
-fi
