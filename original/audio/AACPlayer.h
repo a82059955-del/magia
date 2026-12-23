@@ -64,25 +64,28 @@ static void addVoice(void *ctx,const char *name,VEntry e){
  NSDictionary *s=@{@"phase":phase,@"total":@([job[@"list"] count]),@"done":job[@"done"]?:@0,@"skip":job[@"skip"]?:@0};
  @synchronized(self.states){self.states[k]=s;}
 }
+- (void)saveProgress:(NSString*)k {
+ NSDictionary *job=self.jobs[k];
+ if(!job)return;
+ NSDictionary *mark=@{@"done":job[@"done"],@"skip":job[@"skip"],@"total":@([job[@"list"] count]),@"hash":self.packs.spec[k][2]};
+ [mark writeToURL:[[self folder:k] URLByAppendingPathComponent:@"progress.plist"] atomically:YES];
+}
 - (void)step:(NSString*)k {
  NSMutableDictionary *j=self.jobs[k];if(!j)return;
  if(self.asleep||[NSUserDefaults.standardUserDefaults boolForKey:[self pref:k]]){
-  [self publish:k phase:@"paused"];return;
+  [self saveProgress:k];[self publish:k phase:@"paused"];return;
  }
  NSArray *list=j[@"list"];
  NSUInteger i=[j[@"done"] unsignedIntegerValue],skip=[j[@"skip"] unsignedIntegerValue];
  if(i>=list.count){[self publish:k phase:@"done"];return;}
  NSString *result=[self convert:list[i] key:k];
- if([result isEqual:@"space"]){[self publish:k phase:@"space"];return;}
+ if([result isEqual:@"space"]){[self saveProgress:k];[self publish:k phase:@"space"];return;}
  if([result isEqual:@"invalidPack"]||[result isEqual:@"notInstalled"]){[self publish:k phase:@"error"];return;}
  if(![result isEqual:@"ready"])skip++;
  j[@"done"]=@(i+1);j[@"skip"]=@(skip);
- if((i+1)%64==0||i+1==list.count){
-  NSDictionary *mark=@{@"done":@(i+1),@"skip":@(skip),@"total":@(list.count),@"hash":self.packs.spec[k][2]};
-  [mark writeToURL:[[self folder:k] URLByAppendingPathComponent:@"progress.plist"] atomically:YES];
- }
+ if((i+1)%64==0||i+1==list.count)[self saveProgress:k];
  [self publish:k phase:@"running"];
- dispatch_async(self.io,^{@autoreleasepool{if(self.jobs[k]==j&&[j[@"run"] boolValue])[self step:k];}});
+ dispatch_async(self.io,^{@autoreleasepool{if(self.jobs[k]==j)[self step:k];}});
 }
 - (void)control:(NSString*)op key:(NSString*)k {
  if(![k isEqual:@"12"]&&![k isEqual:@"13"])return;
@@ -100,7 +103,7 @@ static void addVoice(void *ctx,const char *name,VEntry e){
   if([op isEqual:@"aacPause"]||[op isEqual:@"aacResume"])
    [prefs setBool:[op isEqual:@"aacPause"] forKey:[self pref:k]];
   if([op isEqual:@"aacPause"]||self.asleep||[prefs boolForKey:[self pref:k]]){
-   [self.jobs removeObjectForKey:k];[self publish:k phase:@"paused"];return;
+   [self saveProgress:k];[self publish:k phase:@"paused"];[self.jobs removeObjectForKey:k];return;
   }
   @synchronized(self.states){if([self.states[k][@"phase"] isEqual:@"running"]&&self.jobs[k])return;}
   [self publish:k phase:@"index"];
@@ -111,7 +114,7 @@ static void addVoice(void *ctx,const char *name,VEntry e){
   NSDictionary *m=[NSDictionary dictionaryWithContentsOfURL:[dir URLByAppendingPathComponent:@"progress.plist"]];
   if(![m[@"hash"] isEqual:self.packs.spec[k][2]]||[m[@"total"] unsignedIntegerValue]!=list.count||
     [m[@"done"] unsignedIntegerValue]>list.count||[m[@"skip"] unsignedIntegerValue]>[m[@"done"] unsignedIntegerValue])m=nil;
-  self.jobs[k]=[@{@"list":list,@"done":m[@"done"]?:@0,@"skip":m[@"skip"]?:@0,@"run":@YES} mutableCopy];
+  self.jobs[k]=[@{@"list":list,@"done":m[@"done"]?:@0,@"skip":m[@"skip"]?:@0} mutableCopy];
   [self step:k];
  });
 }

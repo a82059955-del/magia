@@ -25,3 +25,19 @@ xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$sdk" -fobjc-a
  -lz -framework UIKit -framework Foundation -framework WebKit -framework AVFoundation \
  -framework CoreAudio -framework AudioToolbox -framework CoreFoundation -o "$root/build/Magia"
 python3 "$root/original/ios/cross/check_layout.py" "$root/build/Magia"
+
+# Exercise the same codec and AVAudioFile writer using a macOS runner.
+cd "$tmp"
+mkdir smoke
+tar -xzf ff.tar.gz -C smoke --strip-components=1
+cd smoke
+./configure --disable-asm --disable-autodetect --disable-everything --disable-programs \
+ --disable-debug --disable-doc --disable-network --disable-avdevice --disable-avformat \
+ --disable-avfilter --disable-swscale --disable-swresample --disable-postproc \
+ --disable-videotoolbox --disable-audiotoolbox --disable-coreimage --enable-decoder=hca --enable-small
+make -j4 libavcodec/libavcodec.a libavutil/libavutil.a
+python3 "$root/original/audio/test_plain.py" --fixture
+xcrun --sdk macosx clang -fobjc-arc -Os "$root/original/audio/test_writer.m" -I. \
+ libavcodec/libavcodec.a libavutil/libavutil.a -framework Foundation -framework AVFoundation \
+ -framework AudioToolbox -framework CoreAudio -framework CoreFoundation -o smoke-test
+./smoke-test
