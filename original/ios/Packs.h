@@ -4,6 +4,8 @@
 @property(nonatomic,strong) NSMutableDictionary *tasks,*errors;
 @property(nonatomic,strong) NSURL *dir;
 @property(nonatomic,strong) NSDictionary *spec;
+@property(nonatomic,copy) void (^audioControl)(NSString*,NSString*);
+@property(nonatomic,copy) NSDictionary* (^audioStatus)(NSString*);
 @end
 @implementation MagiaPacks
 - (instancetype)init {
@@ -70,7 +72,7 @@
      if(!ready&&ok)ok=[fm moveItemAtURL:part toURL:path error:nil];
      if(!ready)[fm removeItemAtURL:part error:nil];
      if(ok)[fm removeItemAtURL:resume error:nil];
-     dispatch_async(dispatch_get_main_queue(),^{if(ok)[self.errors removeObjectForKey:key];reply(@(ok),nil);});
+     dispatch_async(dispatch_get_main_queue(),^{if(ok){[self.errors removeObjectForKey:key];if(self.audioControl)self.audioControl(@"scan",key);}reply(@(ok),nil);});
    });return;
  }
  if([op isEqual:@"pause"]&&task){
@@ -79,10 +81,13 @@
      dispatch_async(dispatch_get_main_queue(),^{reply(@(kept),nil);});
    }];return;
  }
+ if(([op isEqual:@"aacPause"]||[op isEqual:@"aacResume"])&&ready&&self.audioControl&&([key isEqual:@"12"]||[key isEqual:@"13"])){
+  self.audioControl(op,key);reply(@YES,nil);return;
+ }
  if([op isEqual:@"status"]){
   NSNumber *free=nil;
   [self.dir getResourceValue:&free forKey:NSURLVolumeAvailableCapacityForImportantUsageKey error:nil];
-  reply(@{@"ready":@(ready),@"free":free?:@(-1),@"partial":@([fm fileExistsAtPath:part.path]),@"size":spec[1],@"file":spec[0],@"active":@(task!=nil),@"paused":@([fm fileExistsAtPath:resume.path]),@"bytes":@(task.countOfBytesReceived),@"error":self.errors[key]?:@""},nil);return;
+  reply(@{@"aac":self.audioStatus?self.audioStatus(key):@{},@"ready":@(ready),@"free":free?:@(-1),@"partial":@([fm fileExistsAtPath:part.path]),@"size":spec[1],@"file":spec[0],@"active":@(task!=nil),@"paused":@([fm fileExistsAtPath:resume.path]),@"bytes":@(task.countOfBytesReceived),@"error":self.errors[key]?:@""},nil);return;
  }
  if([op isEqual:@"cancel"]){[task cancel];reply(@YES,nil);return;}
  if([op isEqual:@"discardImport"]&&!task&&!ready){
@@ -91,6 +96,7 @@
  if([op isEqual:@"remove"]&&!task){
   NSError *err=nil;
   [fm removeItemAtURL:part error:nil];[fm removeItemAtURL:resume error:nil];if(ready)[fm removeItemAtURL:path error:&err];
+  if(!err&&self.audioControl)self.audioControl(@"remove",key);
   [self.errors removeObjectForKey:key];reply(@YES,err.localizedDescription);return;
  }
  if([op isEqual:@"download"]&&!task&&!ready){
@@ -113,6 +119,7 @@
     else {[fm removeItemAtURL:part error:nil];[fm removeItemAtURL:resume error:nil];}
    }
    dispatch_async(dispatch_get_main_queue(), ^{
+    if(!failure&&self.audioControl)self.audioControl(@"scan",key);
     if(failure && error.code!=NSURLErrorCancelled)self.errors[key]=failure;
     [self.tasks removeObjectForKey:key];
    });

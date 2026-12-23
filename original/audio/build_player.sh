@@ -1,23 +1,27 @@
 #!/bin/bash
-set -eu
-here="$(cd "$(dirname "$0")" && pwd)"
-app="$(cd "$here/../.." && pwd)"
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+mkdir -p "$root/build"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$app/build"
 cd "$tmp"
-if [ -n "${ADX_LE_ZIP:-}" ]; then
- cp "$ADX_LE_ZIP" sdk.zip
-elif [ "${MAGIA_ADX_TEST:-}" = "accepted-2.31.01" ]; then
- curl -fsSL --max-time 150 --retry 1 'https://game.criware.jp/download/12936/?tmstv=1790575443' -o sdk.zip
-else
- echo 'Supply the absolute path of your licensed SDK in ADX_LE_ZIP.' >&2
- exit 1
-fi
-echo 'a8996d1096ecab760c1fedd5a32a7bcb5013c1894bd555d19c6b33f765ccc5b4  sdk.zip' | shasum -a 256 -c -
-unzip -q sdk.zip 'cri/ios/*' 
-common=(-framework AudioToolbox -framework CoreAudio -framework AVFoundation -framework Foundation -framework CoreFoundation -framework Accelerate -lc++)
-ios=(xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)")
-
-"${ios[@]}" -fobjc-arc -Os -DMAGIA_SDK_PLAYER=1 "$app/original/ios/Main.m" -Icri/ios/include cri/ios/libs/libcri_ware_ios_LE.a "${common[@]}" -lz -framework UIKit -framework WebKit -o "$app/build/Magia"
-echo 'Magia voice host linked'
+# FFmpeg n7.1.3, LGPL-only. No networking, external libraries or demuxers.
+rev=f46e514491172d15bd74b4abb1814cd2f05a763e
+curl -fsSL --retry 2 "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/$rev" -o ff.tar.gz
+tar -xzf ff.tar.gz
+cd "FFmpeg-$rev"
+sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+flags="-target arm64-apple-ios16.0 -isysroot $sdk"
+./configure --target-os=darwin --arch=aarch64 --enable-cross-compile --cc="$(xcrun -f clang)" \
+ --sysroot="$sdk" --extra-cflags="$flags" --extra-ldflags="$flags" --disable-asm \
+ --disable-autodetect --disable-everything --disable-programs --disable-doc --disable-network \
+ --disable-debug --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
+ --disable-swresample --disable-postproc --disable-videotoolbox --disable-audiotoolbox \
+ --disable-coreimage --enable-decoder=hca --enable-small || { tail -60 ffbuild/config.log; exit 1; }
+grep -q '^#define CONFIG_HCA_DECODER 1' config_components.h
+make -j4 libavcodec/libavcodec.a libavutil/libavutil.a
+xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$sdk" -fobjc-arc -Os \
+ -DMAGIA_AAC_PLAYER=1 "$root/original/ios/Main.m" -I. libavcodec/libavcodec.a libavutil/libavutil.a \
+ -lz -framework UIKit -framework Foundation -framework WebKit -framework AVFoundation \
+ -framework CoreAudio -framework AudioToolbox -framework CoreFoundation -o "$root/build/Magia"
+python3 "$root/original/ios/cross/check_layout.py" "$root/build/Magia"

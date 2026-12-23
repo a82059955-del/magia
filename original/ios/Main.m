@@ -2,7 +2,9 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import "Packs.h"
-#if defined(MAGIA_SDK_PLAYER)
+#if defined(MAGIA_AAC_PLAYER)
+#import "../audio/AACPlayer.h"
+#elif defined(MAGIA_SDK_PLAYER)
 #import "../audio/SDKPlayer.h"
 #endif
 #import "Saves.h"
@@ -67,8 +69,11 @@
         self.saves=[MagiaSaves new];
         self.packs=[MagiaPacks new];
         cfg.allowsInlineMediaPlayback=YES;
-#if defined(MAGIA_SDK_PLAYER)
+#if defined(MAGIA_AAC_PLAYER) || defined(MAGIA_SDK_PLAYER)
         MagiaVoice *voice=[MagiaVoice new];voice.packs=self.packs;
+#if defined(MAGIA_AAC_PLAYER)
+        [voice start];
+#endif
         [cfg.userContentController addScriptMessageHandlerWithReply:voice contentWorld:WKContentWorld.pageWorld name:@"magiaVoice"];
 #endif
         [cfg.userContentController addScriptMessageHandlerWithReply:self.packs contentWorld:WKContentWorld.pageWorld name:@"magiaPacks"];
