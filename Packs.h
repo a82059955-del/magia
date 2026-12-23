@@ -81,9 +81,12 @@
  if([op isEqual:@"status"]){
   NSNumber *free=nil;
   [self.dir getResourceValue:&free forKey:NSURLVolumeAvailableCapacityForImportantUsageKey error:nil];
-  reply(@{@"ready":@(ready),@"free":free?:@(-1),@"size":spec[1],@"file":spec[0],@"active":@(task!=nil),@"paused":@([fm fileExistsAtPath:resume.path]),@"bytes":@(task.countOfBytesReceived),@"error":self.errors[key]?:@""},nil);return;
+  reply(@{@"ready":@(ready),@"free":free?:@(-1),@"partial":@([fm fileExistsAtPath:part.path]),@"size":spec[1],@"file":spec[0],@"active":@(task!=nil),@"paused":@([fm fileExistsAtPath:resume.path]),@"bytes":@(task.countOfBytesReceived),@"error":self.errors[key]?:@""},nil);return;
  }
  if([op isEqual:@"cancel"]){[task cancel];reply(@YES,nil);return;}
+ if([op isEqual:@"discardImport"]&&!task&&!ready){
+  [fm removeItemAtURL:part error:nil];reply(@YES,nil);return;
+ }
  if([op isEqual:@"remove"]&&!task){
   NSError *err=nil;
   [fm removeItemAtURL:part error:nil];[fm removeItemAtURL:resume error:nil];if(ready)[fm removeItemAtURL:path error:&err];
