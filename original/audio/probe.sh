@@ -1,6 +1,7 @@
 #!/bin/bash
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
+app="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -15,7 +16,9 @@ fi
 echo 'a8996d1096ecab760c1fedd5a32a7bcb5013c1894bd555d19c6b33f765ccc5b4  sdk.zip' | shasum -a 256 -c -
 unzip -q sdk.zip 'cri/ios/*' 'cri/macosx/*' 'cri/pc/samples/criatom/data/Public/*'
 common=(-framework AudioToolbox -framework CoreAudio -framework AVFoundation -framework Foundation -framework CoreFoundation -framework Accelerate -lc++)
-xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" "$here/probe.c" -Icri/ios/include cri/ios/libs/libcri_ware_ios_LE.a "${common[@]}" -framework UIKit -o probe-ios
+ios=(xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)")
+"${ios[@]}" -c "$here/probe.c" -Icri/ios/include -o probe.o
+"${ios[@]}" -fobjc-arc -Os "$app/Main.m" probe.o cri/ios/libs/libcri_ware_ios_LE.a "${common[@]}" -framework UIKit -framework WebKit -o probe-ios
 echo 'MAGIA_ATOM arm64 iOS link OK'
 xcrun --sdk macosx clang "$here/probe.c" -Icri/macosx/include cri/macosx/libs/libcri_ware_macosx_LE.a "${common[@]}" -framework AudioUnit -framework CoreServices -o probe-mac
 echo 'MAGIA_ATOM macOS link OK'
