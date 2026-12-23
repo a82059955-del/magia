@@ -9,7 +9,7 @@ const c={setTimeout,clearTimeout,console,AbortController,location:{hash:'#/Chara
  webkit:{messageHandlers:{magiaVoice:{async postMessage(m){msgs.push(m);return 'notInstalled'}}}}}
 c.window=c;vm.createContext(c)
 const entry=read('entry.js')
-for(const s of [read('talk/cues.js'),read('talk/voice.js'),entry.slice(entry.indexOf('function gameCommand(c)'),entry.indexOf('if(!window.webkit)')),entry.slice(entry.lastIndexOf(';(()=>{'))])vm.runInContext(s,c)
+for(const s of [read('talk/cues.js'),read('talk/voice.js'),entry.slice(entry.indexOf('function gameCommand(c)'),entry.indexOf('if(!window.webkit)')),entry.slice(entry.lastIndexOf(';(()=>{',entry.indexOf('window.mgReading={')>0?entry.indexOf('window.mgReading={'):entry.length))])vm.runInContext(s,c)
 async function test(){
  const key='vo_char_1002_00_33',second='vo_mock_pack_02'
  c.mgVoiceIndex.cues[second]=[2,'test fixture']

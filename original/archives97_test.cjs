@@ -32,7 +32,17 @@ async function test(){
    console.log(n,r.status,r.status===200?Object.keys(r.body).filter(k=>/^(pieceList|charaList|enemyList|doppelList|sectionStillList|presentList)$/.test(k)).map(k=>[k,r.body[k].length]):JSON.stringify(r.body).slice(0,120))
  }
  await window.iosGame.flush()
+ if(window.iosGame.saveReading){
+   assert.equal(window.iosGame.reading(),null)
+   const point={id:'101103-10',g:'group_2',i:0,path:[],answers:[]}
+   fail=true
+   await assert.rejects(window.iosGame.saveReading(point),/disk full/)
+   assert.equal(window.iosGame.reading(),null)
+   await window.iosGame.saveReading(point)
+   assert.deepEqual(JSON.parse(data.auto).reading,point)
+ }
  await window.iosGame.backup()
+ if(window.iosGame.saveReading)await window.iosGame.saveReading(null)
  const state=window.iosGame.state()
  const row=state.userCharaList.find(r=>r.userCardId&&r.userCardId!==state.gameUser.leaderId)
  const before=data.auto
@@ -46,6 +56,7 @@ async function test(){
  global.location={replace(url){assert.ok(url.includes('restored'))}}
  await window.iosGame.restore();assert.equal(data.auto,data.backup)
  await start();assert.notEqual(window.iosGame.state().gameUser.leaderId,row.userCardId)
+ if(window.iosGame.saveReading)assert.equal(window.iosGame.reading().id,'101103-10')
  console.log('PASS failed write, retry, cold reload, restore')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
