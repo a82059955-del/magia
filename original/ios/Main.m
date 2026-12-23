@@ -21,41 +21,40 @@
     return [[NSFileManager defaultManager] fileExistsAtPath:
         [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"www/magica/index.html"]];
 }
-- (void)openClient:(WKWebView *)web collection:(BOOL)collection {
-    static int port;
-    if (!port) port=startHost([[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"www"] UTF8String]);
-    if (!port) {
-        [web loadHTMLString:@"<meta charset=utf-8><h2>无法启动本地服务，请重启 Magia</h2>" baseURL:nil];
-        return;
-    }
-    self.saves.port=port;self.packs.port=port;
-    NSString *url=[NSString stringWithFormat:@"http://127.0.0.1:%d/magica/%@",port,collection?@"collection.html":@"index.html"];
-    [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];
-}
 - (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))reply {
     NSURL *url=action.request.URL;
-    if (![self hasClient]) { reply(WKNavigationActionPolicyAllow); return; }
-    if (([url.absoluteString isEqualToString:@"magia-start://open"] || [url.absoluteString isEqualToString:@"magia-start://collection"]) && action.sourceFrame.mainFrame && web.URL.isFileURL) {
-        reply(WKNavigationActionPolicyCancel);
-        [self openClient:web collection:[url.host isEqual:@"collection"]];
-        return;
-    }
-    BOOL local=url.isFileURL || [url.scheme isEqualToString:@"about"] ||
-        ([url.scheme isEqualToString:@"http"] && [url.host isEqualToString:@"127.0.0.1"] && [url.path hasPrefix:@"/magica/"]);
-    reply(local ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    BOOL local=self.packs.port>0 && [url.scheme isEqual:@"http"] &&
+        [url.host isEqual:@"127.0.0.1"] && url.port.integerValue==self.packs.port &&
+        [url.path hasPrefix:@"/magica/"];
+    reply((local || [url.scheme isEqual:@"about"] || (!self.packs.port && url.isFileURL))
+          ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 - (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
-    if (error.code==NSURLErrorCancelled || ![self hasClient] || web.URL.isFileURL) return;
-    [self openBook:web];
+    if (error.code==NSURLErrorCancelled || !self.packs.port) return;
+    [web loadHTMLString:@"<meta charset=utf-8><h2>本地页面加载失败，请重新启动 Magia。</h2>" baseURL:nil];
 }
 #endif
 - (void)openBook:(WKWebView *)web {
-    NSURL *file = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html"];
-    if (file) {
-        [web loadFileURL:file allowingReadAccessToURL:[file URLByDeletingLastPathComponent]];
-    } else {
-        [web loadHTMLString:@"<h1>缺少离线资源 index.html</h1>" baseURL:nil];
+#if __has_include(<UIKit/UIKit.h>)
+    if (self.packs) {
+        static int port;
+        if (!port) {
+            NSString *dir=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"www"];
+            port=startHost(dir.UTF8String);
+        }
+        if (!port) {
+            [web loadHTMLString:@"<meta charset=utf-8><h2>本地服务启动失败，请重新启动 Magia。</h2>" baseURL:nil];
+            return;
+        }
+        self.saves.port=port;
+        self.packs.port=port;
+        NSString *launcher=[NSString stringWithFormat:@"http://127.0.0.1:%d/magica/launcher.html",port];
+        [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:launcher]]];
+        return;
     }
+#endif
+    NSURL *file=[NSBundle.mainBundle URLForResource:@"index" withExtension:@"html"];
+    if(file)[web loadFileURL:file allowingReadAccessToURL:[file URLByDeletingLastPathComponent]];
 }
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     CGRect screen = [[UIScreen mainScreen] bounds];
@@ -94,3 +93,4 @@ int main(int argc, char **argv) {
         return UIApplicationMain(argc,argv,nil,@"MagiaDelegate");
     }
 }
+
