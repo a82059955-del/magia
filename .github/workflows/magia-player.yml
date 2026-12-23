@@ -1,0 +1,26 @@
+name: Build Magia Lite player
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-0.9.1-resources]
+    paths: ['original/ios/Main.m', 'original/audio/SDKPlayer.h', 'original/audio/build_player.sh', '.github/workflows/magia-player.yml']
+permissions:
+  contents: read
+jobs:
+  player:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: MAGIA_ADX_TEST=accepted-2.31.01 bash original/audio/build_player.sh
+      - run: |
+          xcrun vtool -show-build build/Magia
+          strings build/Magia > /tmp/strings.txt
+          for name in magiaVoice magiaPacks magiaSaves; do grep -Fx "$name" /tmp/strings.txt; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Magia-Lite-player
+          path: build/Magia
+          retention-days: 3
