@@ -16,14 +16,14 @@ for _ in range(n):
  if cmd==12:libs.append(raw[pos+24:pos+length].split(b'\0')[0].decode())
  pos+=length
 assert ios and entry and all(any(s.endswith('/'+k) for s in libs) for k in ('UIKit','Foundation','WebKit'))
-info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.8.0',CFBundleVersion='14',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
+info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.8.1',CFBundleVersion='15',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
 for suffix,names in [('', ['AppIcon60']),('~ipad',['AppIcon76','AppIcon83.5'])]:
  info['CFBundleIcons'+suffix]={'CFBundlePrimaryIcon':{'CFBundleIconFiles':names}}
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copyfile('index.html',app/'index.html')
 for icon in Path('../../Icons').glob('*.png'):shutil.copyfile(icon,app/icon.name)
 assert (app/'AppIcon60@2x.png').is_file()
-out=Path('build/Magia-0.8.0-unsigned.ipa')
+out=Path('build/Magia-0.8.1-unsigned.ipa')
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
  for p in sorted(app.rglob('*')):
   if p.is_file():z.write(p,p.relative_to('build').as_posix())
@@ -73,3 +73,12 @@ with zipfile.ZipFile(out) as z:
  lines=json.loads(z.read(base+'talk/lines.js').decode().split('=',1)[1].strip()[:-1])
  assert len(lines)==7082 and len({k[8:12] for k in lines})==229
  print('Interaction checks passed',len(lines))
+with zipfile.ZipFile(out) as z:
+ for page in ('index.html','collection.html'):
+  assert b'talk/cues.js' in z.read(base+page)
+ cue=json.loads(z.read(base+'talk/cues.js').decode().split('=',1)[1].strip()[:-1])
+ assert len(cue['cues'])==7079 and cue['banks']['200401']=='00'
+ assert all(k in lines and path.endswith('/'+k+'_hca.hca') for k,(_,path) in cue['cues'].items())
+ script=z.read(base+'talk/talk.js')
+ assert all(term not in script for term in (b'speechSynthesis',b'new Audio(',b'type=file'))
+ print('Voice index verified')

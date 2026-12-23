@@ -31,22 +31,21 @@ with sync_playwright() as pw:
  p.click('#talkBtn')
  assert p.locator('#lines button').count()>5
  p.locator('#scenes button').nth(2).click()
- import io,wave
- wav=io.BytesIO()
- with wave.open(wav,'wb') as f:
-    f.setparams((1,2,16000,0,'NONE','NONE'));f.writeframes(bytes(16000))
- p.evaluate("()=>{const create=window.Audio; window.Audio=function(src){const a=new create(src);a.onplaying=()=>window.started=true;a.onerror=()=>console.error('media error',a.error.code);return a}}")
- p.locator('#files').set_input_files(dict(name='vo_char_2004_00_33.wav',mimeType='audio/wav',buffer=wav.getvalue()))
- assert '1 条' in p.inner_text('#hint')
+ assert p.locator('#files,#mode,#load').count()==0
+ assert '暂不支持原声播放' in p.inner_text('#hint')
  p.locator('#lines button').first.click()
- p.wait_for_function('window.started===true',timeout=5000)
- print('WAV playback OK')
+ cue=p.evaluate('mgTalk.currentCue')
+ assert cue['pack']=='cn_voice_01.zip' and cue['path'].endswith('/voice/vo_char_2004_00_33_hca.hca')
  assert p.inner_text('#mgCaption')
  assert '11012' in p.evaluate('getComputedStyle(document.body).backgroundImage')
  p.click('#fav');p.click('#next');check('card')
  store['ready']=True
  p.click('#packs');p.wait_for_function("document.querySelector('#status').textContent==='已安装'");p.click('#close')
  check();assert p.input_value('#outfit')=='200401'
+ p.click('#talkBtn')
+ p.locator('#lines button').first.click()
+ assert p.evaluate('mgTalk.currentCue.model')=='200401'
+ assert p.evaluate('mgTalk.currentCue.voice')=='vo_char_2004_00_33'
  p.click('#zoom');p.click('#stage',position={'x':140,'y':100})
  p.reload();check()
  assert '11012' in p.evaluate('getComputedStyle(document.body).backgroundImage')

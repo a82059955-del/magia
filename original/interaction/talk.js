@@ -1,23 +1,23 @@
 ;(()=>{
 const gallery=location.pathname.endsWith('/collection.html')
 const key='mgTalk'+(gallery?'Gallery':'Home')
-let pref={bg:0,scale:100,shift:0,mode:'off',sub:true,random:false,volume:80}
+let pref={bg:0,scale:100,shift:0,sub:true,random:false}
 try{Object.assign(pref,JSON.parse(decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith(key+'='))?.slice(key.length+1)||'{}')))}catch{}
-if(pref.mode==='file')pref.mode='off'
-const tracks=new Map()
-let curr='',keys=[],index=-1,last='',timer,audio,url,closePanel,ctx
+delete pref.mode
+delete pref.volume
+let cue=null
+let curr='',keys=[],index=-1,last='',timer,closePanel,ctx
 function stop(){
+ cue=null
  clearTimeout(timer)
  document.getElementById('mgCaption')?.remove()
- if(audio){audio.pause();audio=null}
- if(url){URL.revokeObjectURL(url);url=null}
- if(pref.mode==='read')window.speechSynthesis?.cancel()
 }
 function update(){
  const id=ctx.id()
  if(id===curr)return
  stop();curr=id;index=-1;last=''
- const normal='vo_char_'+id.slice(0,4)+'_00_',exact='vo_char_'+id.slice(0,4)+'_'+id.slice(4)+'_'
+ const bank=window.mgVoiceIndex.banks[id]??id.slice(4)
+ const normal='vo_char_'+id.slice(0,4)+'_00_',exact='vo_char_'+id.slice(0,4)+'_'+bank+'_'
  const map=new Map()
  for(const p of new Set([normal,exact]))for(let i=1;i<100;i++){
   const k=p+String(i).padStart(2,'0')
@@ -69,20 +69,10 @@ function say(k){
   if(f.length)actor.expression(face>=0?face:(index+1)%f.length)
  }
  if(!line){show('该模型暂无对应台词');return}
+ const resource=window.mgVoiceIndex.cues[k]
+ cue={model:curr,voice:k,pack:resource?window.mgVoiceIndex.packs[resource[0]-1]:null,path:resource?.[1]??null,face:line[1],motion:line[2]}
  const phrase=text(k)
  if(pref.sub)show(phrase)
- const error=()=>{if(last===k){stop();show('音频不可用 · '+phrase)}}
- if(pref.mode==='read'){
-  if(!window.speechSynthesis)return error()
-  const msg=new SpeechSynthesisUtterance(phrase)
-  msg.lang='zh-CN';msg.volume=pref.volume/100
-  msg.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))error()}
-  window.speechSynthesis.speak(msg)
- }else if(pref.mode==='file'){
-  if(!tracks.has(k)){if(!pref.sub)show(phrase);return}
-  url=URL.createObjectURL(tracks.get(k));audio=new Audio(url);audio.volume=pref.volume/100
-  const current=audio;audio.play().catch(()=>{if(audio===current)error()})
- }
 }
 function panel(){
  update();stop();closePanel?.()
@@ -107,17 +97,13 @@ function panel(){
  <label>大小<input type=range id=scale min=65 max=135 step=5></label>
  <label>左右位置<input type=range id=shift min=-25 max=25></label>
  <nav><label><input type=checkbox id=sub>字幕</label><label><input type=checkbox id=random>随机台词</label></nav>
- <label>声音<select id=mode><option value=off>关闭</option><option value=read>系统朗读（中文）</option><option value=file>本地音频</option></select></label>
- <label>朗读音量<input type=range min=0 max=100 id=volume></label>
- <button id=load>选择音频</button><input type=file multiple accept="audio/*" hidden id=files>
- <small id=hint></small></div><div><nav><b id=total></b><button id=again>重播</button><button id=next>下一句</button></nav><div id=lines></div></div></main></section></article>`
+ <small id=hint></small></div><div><nav><b id=total></b><button id=again>回看</button><button id=next>下一句</button></nav><div id=lines></div></div></main></section></article>`
  document.body.append(shell)
  const get=id=>root.getElementById(id)
- if(!window.speechSynthesis){get('mode').options[1].disabled=true;get('mode').options[1].textContent='系统朗读不可用'}
  closePanel=()=>{shell.remove();closePanel=null}
  for(const ev of ['touchstart','touchend','click','pointerdown','pointerup'])shell.addEventListener(ev,e=>e.stopPropagation())
  get('done').onclick=closePanel
- get('reset').onclick=()=>{Object.assign(pref,{bg:0,scale:100,shift:0,mode:'off',sub:true,random:false,volume:80});apply();panel()}
+ get('reset').onclick=()=>{Object.assign(pref,{bg:0,scale:100,shift:0,sub:true,random:false});apply();panel()}
  for(const prop of Object.keys(pref)){
   const el=get(prop);if(!el)continue
   if(el.type==='checkbox')el.checked=pref[prop];else el.value=pref[prop]
@@ -130,25 +116,17 @@ function panel(){
   b.onclick=()=>{pref.bg=id;root.querySelector('.chosen')?.classList.remove('chosen');b.className='chosen';apply()}
   get('scenes').append(b)
  }
- get('hint').textContent='仅本页有效，按编号匹配，例如 '+(keys[0]||'vo_char_2004_00_33')+'.m4a'
- get('load').onclick=()=>get('files').click()
- get('files').onchange=e=>{
-  for(const file of e.target.files){
-   const id=file.name.replace(/(?:_hca)?\.(mp3|wav|m4a|aac)$/i,'')
-   if(Object.hasOwn(window.mgLines,id))tracks.set(id,file)
-  }
-  if(tracks.size){pref.mode='file';apply()}
-  panel();document.getElementById('mgPreferences').shadowRoot.getElementById('hint').textContent='本页已匹配 '+tracks.size+' 条音频'
- }
+ const linked=keys.filter(k=>window.mgVoiceIndex.cues[k]).length
+ get('hint').textContent='原声资源匹配 '+linked+' / '+keys.length+' · 当前版本暂不支持原声播放'
  get('total').textContent=keys.length+' 条台词'
  get('again').onclick=()=>{closePanel();say(last||keys[0])}
  get('next').onclick=()=>{closePanel();say()}
  for(const k of keys){
   const b=document.createElement('button'),s=document.createElement('small')
-  s.textContent=(tracks.has(k)?'♫ ':'')+k.slice(8)+(last===k?' · 上次播放':'')
+  s.textContent=(window.mgVoiceIndex.cues[k]?'':'缺少资源 · ')+k.slice(8)+(last===k?' · 上次查看':'')
   b.append(s,document.createElement('br'),text(k));get('lines').append(b)
   b.onclick=()=>{closePanel();say(k)}
  }
 }
-window.mgTalk={pref,stop,say,panel,attach(c){ctx=c;update();apply()}}
+window.mgTalk={get currentCue(){return cue&&{...cue}},pref,stop,say,panel,attach(c){ctx=c;update();apply()}}
 })()
