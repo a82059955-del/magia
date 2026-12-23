@@ -16,15 +16,15 @@ for _ in range(n):
  if cmd==12:libs.append(raw[pos+24:pos+length].split(b'\0')[0].decode())
  pos+=length
 assert ios and entry and all(any(s.endswith('/'+k) for s in libs) for k in ('UIKit','Foundation','WebKit'))
-info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.8.4',CFBundleVersion='18',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
+info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.8.6',CFBundleVersion='20',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
 for suffix,names in [('', ['AppIcon60']),('~ipad',['AppIcon76','AppIcon83.5'])]:
  info['CFBundleIcons'+suffix]={'CFBundlePrimaryIcon':{'CFBundleIconFiles':names}}
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copyfile('index.html',app/'index.html')
 for icon in Path('../../Icons').glob('*.png'):shutil.copyfile(icon,app/icon.name)
 assert (app/'AppIcon60@2x.png').is_file()
-out=Path('build/Magia-0.8.4-unsigned.ipa')
-with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+out=Path('build/Magia-0.8.6-unsigned.ipa')
+with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
  for p in sorted(app.rglob('*')):
   if p.is_file():z.write(p,p.relative_to('build').as_posix())
 with zipfile.ZipFile(out) as z:
@@ -107,3 +107,26 @@ with zipfile.ZipFile(out) as z:
  assert b'function fromGame(' in z.read(base+'talk/talk.js')
  assert b"addEventListener('touchend',react)" not in entry
  print('Home command bridge verified')
+with zipfile.ZipFile(out) as z:
+ idx=json.loads(z.read(base+'adv/index.json'))
+ assert len(idx)==10355
+ total=0
+ for chunk in set(idx.values()):
+  data=json.loads(z.read(base+'adv/'+str(chunk)+'.json'))
+  for key,groups in data.items():
+   assert idx[key]==chunk and 'group_1' in groups
+   for group in groups.values():
+    for step in group:
+     if isinstance(step,list):total+=1
+     else:
+      if 'jump' in step:assert step['jump'] in groups
+      for _,target,_ in step.get('options',[]):assert target in groups
+ assert total==515492
+ print('Verified all story files, group links and',total,'lines')
+with zipfile.ZipFile(out) as z:
+ binary=z.read('Payload/Magia.app/Magia')
+ assert all(x in binary for x in (b'magiaVoice',b'_criAtomPlayer_CreateHcaPlayer',b'MagiaVoice',b'cn_voice_01.zip',b'cn_voice_02_done.zip'))
+ assert b'magiaVoice' in z.read(base+'talk/voice.js')
+ assert b'lastStatus' in z.read(base+'talk/talk.js')
+ assert all(b'talk/voice.js' in z.read(base+name) for name in ('index.html','collection.html'))
+ print('Native Voice bridge and official iOS player verified')

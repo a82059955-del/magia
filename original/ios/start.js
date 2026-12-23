@@ -45,7 +45,7 @@ function addRoutes(){
    choices.querySelectorAll('[data-home]').forEach(e=>e.style.display=home?'block':'none')
    choices.style.display=choices.style.display==='none'?'block':'none'
  })
- for(const [hash,title] of Object.entries({MyPage:'主页',MainQuest:'主线章节',GachaTop:'扭蛋',CharaListTop:'角色列表',Collection:'角色图鉴',Packs:'资源管理'})){
+ for(const [hash,title] of Object.entries({MyPage:'主页',MainQuest:'主线章节',StoryCollection:'剧情回放',GachaTop:'扭蛋',CharaListTop:'角色列表',Collection:'角色图鉴',Packs:'资源管理'})){
   const el=menu.cloneNode(false);el.textContent=title
   el.style.cssText='display:block;width:100%;padding:12px 0;color:white;background:transparent;border:0;font:18px system-ui'
   bind(el,()=>window.iosGame.flush().then(()=>location.replace(hash==='Packs'?'/magica/collection.html#packs':hash==='Collection'?'/magica/collection.html':'/magica/index.html?view='+Date.now()+'#/'+hash)).catch(()=>{}))

@@ -8,6 +8,7 @@ delete pref.volume
 let cue=null
 let curr='',keys=[],index=-1,last='',timer,closePanel,ctx
 function stop(){
+ window.mgVoice?.stop()
  cue=null
  clearTimeout(timer)
  document.getElementById('mgCaption')?.remove()
@@ -82,6 +83,7 @@ function say(k){
  cue={model:curr,voice:k,pack:resource?window.mgVoiceIndex.packs[resource[0]-1]:null,path:resource?.[1]??null,face:line[1],motion:line[2]}
  const phrase=text(k)
  if(['（空）','未定'].includes(phrase)){cue=null;return}
+ window.mgVoice?.play(k)
  if(pref.sub)show(phrase)
 }
 function panel(){
@@ -127,11 +129,16 @@ function panel(){
   get('scenes').append(b)
  }
  const linked=keys.filter(k=>window.mgVoiceIndex.cues[k]).length
- get('hint').textContent='原声资源匹配 '+linked+' / '+keys.length+' · 当前版本暂不支持原声播放'
  const hint=get('hint')
- window.webkit?.messageHandlers?.magiaPacks?.postMessage({op:'status',key:'12'}).then(s=>{
-  if(s&&hint.isConnected)hint.textContent='语音①'+(s.ready?'已安装':s.active?'下载中':s.paused?'已暂停':'未安装')+' · 匹配 '+linked+' / '+keys.length+' · 暂不支持原声播放'
- }).catch(()=>{})
+ const report=window.mgVoice?.lastStatus?.()||'点击台词后可在此查看上次播放结果'
+ const updateHint=packs=>{hint.textContent='台词索引 '+linked+' / '+keys.length+' · '+packs+' · '+report}
+ updateHint('检查语音包')
+ Promise.all(['12','13'].map(async key=>{
+  try{
+   const s=await window.webkit.messageHandlers.magiaPacks.postMessage({op:'status',key})
+   return (key==='12'?'①':'②')+(s.ready?'已安装':s.active?'下载中':s.paused?'已暂停':'未安装')
+  }catch{return '无法查询'}
+ })).then(info=>{if(hint.isConnected)updateHint(info.join(' '))})
  get('total').textContent=keys.length+' 条台词'
  get('again').onclick=()=>{closePanel();say(last||keys[0])}
  get('next').onclick=()=>{closePanel();say()}
