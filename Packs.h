@@ -1,5 +1,6 @@
 #import <CommonCrypto/CommonDigest.h>
 @interface MagiaPacks : NSObject <WKScriptMessageHandlerWithReply>
+@property(nonatomic) NSInteger port;
 @property(nonatomic,strong) NSMutableDictionary *tasks,*errors;
 @property(nonatomic,strong) NSURL *dir;
 @property(nonatomic,strong) NSDictionary *spec;
@@ -35,31 +36,60 @@
  return [hex isEqualToString:spec[2]];
 }
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)msg replyHandler:(void (^)(id,NSString *))reply {
- if(!msg.frameInfo.isMainFrame || !msg.frameInfo.request.URL.isFileURL || ![msg.body isKindOfClass:NSDictionary.class]){reply(nil,@"无效请求");return;}
+ NSURL *src=msg.frameInfo.request.URL;
+ BOOL trusted=self.port?([src.scheme isEqual:@"http"]&&[src.host isEqual:@"127.0.0.1"]&&src.port.integerValue==self.port&&[src.path isEqual:@"/magica/collection.html"]):src.isFileURL;
+ if(!msg.frameInfo.isMainFrame || !trusted || ![msg.body isKindOfClass:NSDictionary.class]){reply(nil,@"无效请求");return;}
  NSDictionary *args=msg.body;
  NSString *key=[args[@"key"] description], *op=args[@"op"];
  NSArray *spec=self.spec[key];
- if(!spec){reply(nil,@"未知资源包");return;}
+ if(!spec || (self.port && ![key isEqual:@"5"])){reply(nil,@"未知资源包");return;}
  NSURL *path=[self.dir URLByAppendingPathComponent:spec[0]];
  NSFileManager *fm=NSFileManager.defaultManager;
  NSURLSessionDownloadTask *task=self.tasks[key];
  BOOL ready=[fm fileExistsAtPath:path.path];
+ NSURL *part=[path URLByAppendingPathExtension:@"import"];
+ NSURL *resume=[path URLByAppendingPathExtension:@"resume"];
+ if([op isEqual:@"import"]&&!ready&&!task){
+   NSData *data=[[NSData alloc] initWithBase64EncodedString:args[@"data"]?:@"" options:0];
+   NSUInteger at=[args[@"offset"] unsignedIntegerValue],limit=[spec[1] unsignedIntegerValue];
+   if(!data.length||data.length>1048576||at>limit||data.length>limit-at){reply(nil,@"文件块长度错误");return;}
+   if(!at){[fm removeItemAtURL:part error:nil];[fm createFileAtPath:part.path contents:nil attributes:nil];}
+   NSFileHandle *f=[NSFileHandle fileHandleForWritingToURL:part error:nil];unsigned long long pos=0;
+   BOOL ok=f&&[f seekToEndReturningOffset:&pos error:nil]&&pos==at&&[f writeData:data error:nil];
+   [f closeAndReturnError:nil];
+   if(!ok){reply(nil,@"写入失败，请检查剩余空间");return;}
+   reply(@YES,nil);return;
+ }
+ if(([op isEqual:@"verify"]&&ready)||([op isEqual:@"finish"]&&!ready&&!task)){
+   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+     BOOL ok=[self verify:ready?path:part spec:spec];
+     if(!ready&&ok)ok=[fm moveItemAtURL:part toURL:path error:nil];
+     if(!ready)[fm removeItemAtURL:part error:nil];
+     dispatch_async(dispatch_get_main_queue(),^{reply(@(ok),nil);});
+   });return;
+ }
+ if([op isEqual:@"pause"]&&task){
+   [task cancelByProducingResumeData:^(NSData *data){
+     if(data.length)[data writeToURL:resume atomically:YES];
+     dispatch_async(dispatch_get_main_queue(),^{reply(@(data.length>0),nil);});
+   }];return;
+ }
  if([op isEqual:@"status"]){
-  reply(@{@"ready":@(ready),@"active":@(task!=nil),@"bytes":@(task.countOfBytesReceived),@"error":self.errors[key]?:@""},nil);return;
+  reply(@{@"ready":@(ready),@"active":@(task!=nil),@"paused":@([fm fileExistsAtPath:resume.path]),@"bytes":@(task.countOfBytesReceived),@"error":self.errors[key]?:@""},nil);return;
  }
  if([op isEqual:@"cancel"]){[task cancel];reply(@YES,nil);return;}
  if([op isEqual:@"remove"]&&!task){
   NSError *err=nil;
-  if(ready)[fm removeItemAtURL:path error:&err];
+  [fm removeItemAtURL:part error:nil];[fm removeItemAtURL:resume error:nil];if(ready)[fm removeItemAtURL:path error:&err];
   [self.errors removeObjectForKey:key];reply(@YES,err.localizedDescription);return;
  }
  if([op isEqual:@"download"]&&!task&&!ready){
   if(self.tasks.count){reply(nil,@"请等当前资源包完成");return;}
   [self.errors removeObjectForKey:key];
   NSURL *url=[NSURL URLWithString:[@"https://github.com/HiiragiNemu/ProgettoMagius-1/releases/download/latest/" stringByAppendingString:spec[0]]];
-  NSURLSessionDownloadTask *job=[NSURLSession.sharedSession downloadTaskWithURL:url completionHandler:^(NSURL *tmp,NSURLResponse *res,NSError *error){
+  void (^done)(NSURL *,NSURLResponse *,NSError *)=^(NSURL *tmp,NSURLResponse *res,NSError *error){
    NSString *failure=error.localizedDescription;
-   if(!failure&&([(NSHTTPURLResponse *)res statusCode]!=200||!tmp||![self verify:tmp spec:spec]))failure=@"下载或校验失败，请重试";
+   if(!failure&&(([(NSHTTPURLResponse *)res statusCode]!=200&&[(NSHTTPURLResponse *)res statusCode]!=206)||!tmp||![self verify:tmp spec:spec]))failure=@"下载或校验失败，请重试";
    if(!failure){
     NSError *e=nil;
     if(![fm moveItemAtURL:tmp toURL:path error:&e])failure=e.localizedDescription?:@"空间不足";
@@ -68,7 +98,9 @@
     if(failure && error.code!=NSURLErrorCancelled)self.errors[key]=failure;
     [self.tasks removeObjectForKey:key];
    });
-  }];
+  };
+  NSData *saved=[NSData dataWithContentsOfURL:resume];[fm removeItemAtURL:resume error:nil];
+  NSURLSessionDownloadTask *job=saved.length?[NSURLSession.sharedSession downloadTaskWithResumeData:saved completionHandler:done]:[NSURLSession.sharedSession downloadTaskWithURL:url completionHandler:done];
   self.tasks[key]=job;[job resume];reply(@YES,nil);return;
  }
  if([op isEqual:@"read"]&&ready){

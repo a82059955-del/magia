@@ -7,12 +7,13 @@
     NSURL *source=message.frameInfo.request.URL;
     if (!self.port || !message.frameInfo.mainFrame || ![source.scheme isEqual:@"http"] ||
         ![source.host isEqual:@"127.0.0.1"] || source.port.integerValue!=self.port ||
-        ![source.path isEqual:@"/magica/index.html"] || ![message.body isKindOfClass:NSDictionary.class]) {
+        ![@[@"/magica/index.html",@"/magica/collection.html"] containsObject:source.path] || ![message.body isKindOfClass:NSDictionary.class]) {
         reply(nil,@"存档来源无效");return;
     }
     NSDictionary *body=message.body;
     NSString *op=body[@"op"], *slot=body[@"slot"], *value=body[@"value"];
-    if (![@[@"auto",@"backup"] containsObject:slot] || ![@[@"read",@"write"] containsObject:op]) {
+    BOOL gallery=[source.path isEqual:@"/magica/collection.html"];
+    if (!(gallery?[slot isEqual:@"collection"]:[@[@"auto",@"backup"] containsObject:slot]) || ![@[@"read",@"write"] containsObject:op]) {
         reply(nil,@"无效的存档操作");return;
     }
     NSFileManager *fm=NSFileManager.defaultManager;
@@ -27,7 +28,7 @@
         }
         reply(raw?:@"",nil);return;
     }
-    if(![value isKindOfClass:NSString.class] || value.length<100 || value.length>40*1024*1024){
+    if(![value isKindOfClass:NSString.class] || value.length<(gallery?2:100) || value.length>40*1024*1024){
         reply(nil,@"存档大小异常");return;
     }
     NSData *bytes=[value dataUsingEncoding:NSUTF8StringEncoding];
