@@ -14,13 +14,33 @@
  const first=cid=>{const list=data.get(cid).models;return (list.find(m=>m[2])||list[0])[0]}
  const available=cid=>data.get(cid)?.models.filter(m=>m[2]||expanded).map(m=>m[0])||[]
  function clearUrls(list){for(const u of list.splice(0))URL.revokeObjectURL(u)}
+ let partner=null,partnerUrls=[],wanted='',offset=-60
+ const pairs=new Map()
+ function companion(id){
+   if(!id.endsWith('00'))return ''
+   const cid=id.slice(0,4),sub=pairs.get(id)||window.iosGame?.companion?.(cid)
+   return sub&&sub!==id&&available(cid).includes(sub)?sub:''
+ }
+ function removePartner(){
+   if(!partner)return
+   engine.stage.removeChild(partner)
+   partner.destroy({children:true,texture:!!partnerUrls.length,baseTexture:!!partnerUrls.length})
+   partner=null;clearUrls(partnerUrls)
+ }
  function resize(){
    if(!host?.isConnected||!actor)return
    const w=host.clientWidth,h=host.clientHeight
    if(!w||!h)return
    engine.renderer.resize(w,h)
    actor.scale.set(h*1.76*mgTalk.pref.scale/100/actor.internalModel.height)
-   actor.position.set(w*(.5+mgTalk.pref.shift/100),-h*.065)
+   const center=w*(.5+mgTalk.pref.shift/100)
+   actor.position.set(center,-h*.065)
+   if(partner){
+    partner.scale.set(h*1.76*mgTalk.pref.scale/100/partner.internalModel.height)
+    const dx=Math.sign(offset||-1)*Math.min(w*.23,h*.245)
+    actor.position.x=center-dx
+    partner.position.set(center+dx,-h*.065)
+   }
  }
  function portrait(){
    const cid=active.slice(0,4),card=roster[cid]?.card
@@ -63,7 +83,14 @@
  async function mount(id){
    const target=document.querySelector('#MyPage .live2dArea')
    if(!target||!id||!available(id.slice(0,4)).includes(id))return
-   if(host===target&&active===id&&(target.dataset.render==='live'||target.dataset.pending==='yes'))return
+   const button=document.querySelector('#MyPage #live2dBtn')
+   if(button){
+    if(!button.dataset.normalWear)button.dataset.normalWear=button.classList.contains('off')?'off':'on'
+    button.classList.toggle('off',displayOnly?outfits().length<2:button.dataset.normalWear==='off')
+   }
+   const sub=companion(id)
+   if(host===target&&active===id&&wanted===sub&&(target.dataset.render==='live'||target.dataset.pending==='yes'))return
+   wanted=sub;delete target.dataset.partner
    const request=++seq
    observer?.disconnect()
    if(host!==target){host=target;tap=0}
@@ -83,6 +110,7 @@
        addEventListener('resize',resize)
        new MutationObserver(()=>{if(!host.isConnected){engine.stop();mgTalk.stop()}}).observe(document.body,{childList:true,subtree:true})
      }
+     if(partner?.outfit!==sub)removePartner()
      if(actor?.outfit!==id){
        const valid=()=>seq===request&&target.isConnected
        const remote=!mgLocalModels.has(id)
@@ -96,6 +124,25 @@
        actor=next;actor.outfit=id;actor.anchor.set(.5,0)
        engine.stage.addChild(actor)
      }
+     if(sub&&!partner){
+       const valid=()=>seq===request&&target.isConnected
+       const remote=!mgLocalModels.has(sub)
+       try{
+         const src=remote?await mgStagePacks.model(sub,tmp,valid):mgStagePacks.local(sub)
+         if(!valid())return
+         if(!src)throw Error('副模型缺失')
+         const next=await PIXI.live2d.Live2DModel.from(src,{autoInteract:false,motionPreload:'IDLE'})
+         if(!valid()){next.destroy({children:true,texture:remote,baseTexture:remote});return}
+         partner=next;partner.outfit=sub;partner.anchor.set(.5,0)
+         partnerUrls=tmp.splice(0)
+         engine.stage.addChildAt(partner,0)
+       }catch(e){
+         if(!valid())return
+         wanted=''
+         iosGame.notice('副模型读取失败，请检查 Live2D 资源包')
+       }
+     }
+     if(partner)target.dataset.partner=partner.outfit
      host.prepend(engine.view)
      observer=new ResizeObserver(resize)
      observer.observe(host)
@@ -116,7 +163,16 @@
  }
  let gameModel=''
  window.homeCharacter=info=>{
-   gameModel=String(info.id)
+   const incoming=String(info.id)
+   if(info.subId){
+    pairs.set(incoming,String(info.subId))
+    offset=Number(info.subX)||-60
+   }
+   if(info.key==='idle'&&!displayOnly&&incoming.slice(0,4)===gameModel.slice(0,4)&&inHome()){
+    window.mgHome.gameOutfit(incoming)
+    return
+   }
+   gameModel=incoming
    requested=displayOnly?first(displayOnly):gameModel
    if(!data.has(requested.slice(0,4)))return
    if(!available(requested.slice(0,4)).length)expansion.then(()=>{if(!expanded){requested=gameModel;displayOnly='';restore()}})
@@ -131,6 +187,7 @@
    iosGame.notice((label||'服装 '+id.slice(4))+' · '+(outfits().indexOf(id)+1)+' / '+outfits().length)
  }
  window.mgHome={
+  get preview(){return !!displayOnly},
   rows,available,expansion,get selected(){return active.slice(0,4)},get outfit(){return active},
   async select(cid,leader,owned){
    if(!data.has(cid))return
