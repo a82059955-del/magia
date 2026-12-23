@@ -71,6 +71,8 @@ with tempfile.TemporaryDirectory() as d:
  ids=install(dest,paths[0],paths[4],page)
  include_home(dest,paths[7],paths[4],ids)
  gallery(dest,paths[7],paths[4],reader_copy)
+from interaction.build import install as add_talk
+add_talk(dest,paths[0],paths[6])
 from ios.roster import patch
 patch(dest)
 class Handler(BaseHTTPRequestHandler):

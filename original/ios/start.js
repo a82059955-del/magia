@@ -50,7 +50,7 @@ function addRoutes(){
   bind(el,()=>window.iosGame.flush().then(()=>location.replace(hash==='Collection'?'/magica/collection.html':'/magica/index.html?view='+Date.now()+'#/'+hash)).catch(()=>{}))
   choices.append(el)
  }
- for(const [title,action] of [['切换服装',window.changeOutfit],['默认服装',window.resetOutfit]]){
+ for(const [title,action] of [['互动设置',window.openTalk],['切换服装',window.changeOutfit],['默认服装',window.resetOutfit]]){
   const el=choices.firstChild.cloneNode(false);el.textContent=title;el.dataset.home='1'
   bind(el,()=>{choices.style.display='none';action()});choices.append(el)
  }

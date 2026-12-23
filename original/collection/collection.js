@@ -44,8 +44,8 @@ function layout(){
  const w=$('stage').clientWidth,h=$('stage').clientHeight
  engine.renderer.resize(w,h)
  if(actor){
-  actor.scale.set(h*(full?.76:1.60)/actor.internalModel.height)
-  actor.position.set(w/2,full?0:-h*.05)
+  actor.scale.set(h*(full?.76:1.60)*mgTalk.pref.scale/100/actor.internalModel.height)
+  actor.position.set(w*(.5+mgTalk.pref.shift/100),full?0:-h*.05)
  }
 }
 function clear(){
@@ -79,6 +79,8 @@ async function settings(id,path,tmp,ticket){
  return model
 }
 async function display([id,label,local]){
+ mgTalk.stop()
+ mgTalk.attach({actor:()=>actor,host:()=>$('stage'),id:()=>id,layout})
  const ticket=++rev,tmp=[]
  clear();notify('正在加载…')
  const card=msg=>{
@@ -104,7 +106,8 @@ async function display([id,label,local]){
   if(ticket===rev)card('模型加载失败 · '+id+'，请切换服装或校验资源')
  }finally{tmp.forEach(u=>URL.revokeObjectURL(u))}
 }
-$('stage').onclick=()=>{actor?.motion('Tap');actor?.expression()}
+$('stage').onclick=()=>{if(actor)mgTalk.say()}
+$('talkBtn').onclick=()=>{if(current)mgTalk.panel()}
 $('zoom').onclick=()=>{full=!full;$('zoom').textContent=full?'半身':'全身';layout()}
 addEventListener('resize',layout)
 $('fav').onclick=()=>{

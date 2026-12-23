@@ -16,14 +16,14 @@ for _ in range(n):
  if cmd==12:libs.append(raw[pos+24:pos+length].split(b'\0')[0].decode())
  pos+=length
 assert ios and entry and all(any(s.endswith('/'+k) for s in libs) for k in ('UIKit','Foundation','WebKit'))
-info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.7.0',CFBundleVersion='13',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
+info=dict(NSAppTransportSecurity={'NSAllowsLocalNetworking':True},CFBundleIdentifier='local.kamihama.notebook',CFBundleExecutable='Magia',CFBundleName='Magia',CFBundleDisplayName='Magia',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.8.0',CFBundleVersion='14',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1,2],UILaunchScreen={},UIRequiresFullScreen=True,UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleSupportedPlatforms=['iPhoneOS'],UIRequiredDeviceCapabilities=['arm64'])
 for suffix,names in [('', ['AppIcon60']),('~ipad',['AppIcon76','AppIcon83.5'])]:
  info['CFBundleIcons'+suffix]={'CFBundlePrimaryIcon':{'CFBundleIconFiles':names}}
 (app/'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copyfile('index.html',app/'index.html')
 for icon in Path('../../Icons').glob('*.png'):shutil.copyfile(icon,app/icon.name)
 assert (app/'AppIcon60@2x.png').is_file()
-out=Path('build/Magia-0.7.0-unsigned.ipa')
+out=Path('build/Magia-0.8.0-unsigned.ipa')
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
  for p in sorted(app.rglob('*')):
   if p.is_file():z.write(p,p.relative_to('build').as_posix())
@@ -64,3 +64,12 @@ with zipfile.ZipFile(out) as z:
    if local:assert z.getinfo(base+'home/'+i+'/model.model3.json').file_size
    else:assert i in extras
  print('Collection verified')
+with zipfile.ZipFile(out) as z:
+ for page in ('index.html','collection.html'):
+  assert b'talk/talk.js' in z.read(base+page)
+ assert b'mgTalk.attach' in z.read(base+'entry.js') and b'mgTalk.attach' in z.read(base+'collection.js')
+ assert z.getinfo(base+'talk/talk.js').file_size>5000
+ assert len([p for p in z.namelist() if p.startswith(base+'talk/') and p.endswith('.jpg')])==18
+ lines=json.loads(z.read(base+'talk/lines.js').decode().split('=',1)[1].strip()[:-1])
+ assert len(lines)==7082 and len({k[8:12] for k in lines})==229
+ print('Interaction checks passed',len(lines))

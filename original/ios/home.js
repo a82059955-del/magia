@@ -10,37 +10,19 @@
    const w=host.clientWidth,h=host.clientHeight
    if(!w||!h)return
    engine.renderer.resize(w,h)
-   actor.scale.set(h*1.76/actor.internalModel.height)
-   actor.position.set(w*.5,-h*.065)
+   actor.scale.set(h*1.76*mgTalk.pref.scale/100/actor.internalModel.height)
+   actor.position.set(w*(.5+mgTalk.pref.shift/100),-h*.065)
  }
  function portrait(){
    host.style.background='center bottom / contain no-repeat url(/magica/resource/image_native/card/image/card_'+roster[active.slice(0,4)].card+'_m.png)'
    host.dataset.render='portrait'
  }
- let captionTimer
  function react(){
-   if(!actor)return
-   const refs=actor.internalModel.settings.json.FileReferences
-   const motions=refs.Motions.Tap.length,faces=refs.Expressions.length
-   const cid=active.slice(0,4)
-   const code=String(33+tap%8)
-   const line=window.homeLines['vo_char_'+cid+'_'+active.slice(4)+'_'+code]||window.homeLines['vo_char_'+cid+'_00_'+code]
-   if(line){
-    document.getElementById('mgCaption')?.remove()
-    const bubble=document.createElement('div')
-    bubble.id='mgCaption'
-    bubble.style.cssText='position:fixed;z-index:20001;bottom:6%;left:10%;width:44%;max-height:36vh;overflow:auto;pointer-events:none;padding:13px 22px;color:#562c49;font:19px/1.45 system-ui;background:#fffdf2f5;box-shadow:0 3px 18px #37153540;border:2px solid #d9b27c;border-radius:18px;text-align:left;white-space:pre-wrap'
-    bubble.textContent=line[0].replace(/@/g,'\n').replace(/\[text\w+:(.*?)\]/g,'$1')
-    host.appendChild(bubble)
-    clearTimeout(captionTimer)
-    captionTimer=setTimeout(()=>bubble.remove(),Math.max(4800,line[0].length*145))
-   }
-   const pose=refs.Motions.Tap.findIndex(x=>x.File.endsWith('motion_'+String(line?.[2]).padStart(3,'0')+'.motion3.json'))
-   const face=refs.Expressions.findIndex(x=>x.File.endsWith('/'+line?.[1]))
-   if(motions)actor.motion('Tap',pose>=0?pose:tap%motions,3)
-   if(faces)actor.expression(face>=0?face:(tap+1)%faces)
+   if(!actor||actor.outfit!==active)return
+   mgTalk.say()
    host.dataset.reactions=String(++tap)
  }
+ window.openTalk=()=>mgTalk.panel()
  async function mount(id){
    const target=document.querySelector('#MyPage .live2dArea')
    if(!target||!window.magiaModels.includes(id))return
@@ -52,7 +34,8 @@
      host=target
      host.addEventListener('touchend',react)
    }
-   active=id;host.dataset.outfit=id
+   mgTalk.stop();active=id;host.dataset.outfit=id
+   mgTalk.attach({actor:()=>actor,host:()=>host,id:()=>active,layout:resize})
    portrait()
    try{
      if(!engine){
@@ -61,7 +44,7 @@
        engine.view.style.cssText='position:absolute;left:0;top:0;pointer-events:none;background:transparent'
        engine.view.addEventListener('webglcontextlost',()=>{engine.view.remove();portrait()})
        addEventListener('resize',resize)
-       new MutationObserver(()=>{if(!host.isConnected)engine.stop()}).observe(document.body,{childList:true,subtree:true})
+       new MutationObserver(()=>{if(!host.isConnected){engine.stop();mgTalk.stop()}}).observe(document.body,{childList:true,subtree:true})
      }
      if(actor?.outfit!==id){
        const next=await PIXI.live2d.Live2DModel.from(location.origin+'/magica/home/'+id+'/model.model3.json',{autoInteract:false,motionPreload:'IDLE'})

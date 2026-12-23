@@ -53,6 +53,12 @@ def test(origin,webkit,skip):
    assert page.evaluate('()=>{const s=iosGame.state();return s.userCharaList.find(a=>a.userCardId===s.gameUser.leaderId).charaId}')==int(cid)
    print('live',cid,page.evaluate("document.querySelector('.live2dArea').dataset.outfit"),problems)
   check('1014')
+  page.evaluate('openTalk()')
+  assert page.locator('#mgPreferences #lines button').count()>0
+  page.locator('#mgPreferences #scenes button').nth(1).evaluate('b=>b.click()')
+  page.locator('#mgPreferences #next').evaluate('b=>b.click()')
+  assert page.inner_text('#mgCaption')
+  assert '11011' in page.evaluate('getComputedStyle(document.body).backgroundImage')
   page.evaluate('iosGame.backup()')
   page.evaluate('pickHome()')
   print('picker',page.locator('[data-cid]').count())
