@@ -2,7 +2,16 @@ window.calls=[]
 function gameCommand(c){
   if(typeof c==='string'&&/^game:10[0-4](?:,|$)/.test(c))window.mgMusic?.command(c)
   calls.push(String(c).slice(0,130))
-  if(c.startsWith('game:311,'))return window.homeCharacter?.(JSON.parse(c.slice(9)))
+  if(typeof c!=='string')return
+  if(c==='game:121'||c==='game:312')return window.homeVoiceStop?.()
+  if(c.startsWith('game:120,'))return window.homeVoice?.(c.slice(9),'direct')
+  if(c.startsWith('game:311,')||c.startsWith('game:481,')){
+    let data
+    try{data=JSON.parse(c.slice(9))}catch{return}
+    if(!data||typeof data!=='object')return
+    if(c.startsWith('game:311,'))return window.homeCharacter?.(data)
+    return window.homeVoice?.(data.voice,'touch',data.id)
+  }
   if(c.startsWith('game:261,'))return showStory(JSON.parse(c.slice(9)))
   if(c==='game:520,configCallback')return setTimeout(()=>window.configCallback({ap:0}),0)
   if(c==='game:70,nativeCallback')setTimeout(()=>nativeCallback(''),10)
@@ -80,4 +89,3 @@ function showStory(info){
   },{passive:false})
   draw()
 }
-

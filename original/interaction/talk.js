@@ -51,6 +51,15 @@ function show(line){
  }
  timer=setTimeout(()=>el.remove(),duration)
 }
+function fromGame(voice,source){
+ if(!ctx||gallery||closePanel)return false
+ update()
+ const k=keys.find(id=>id.endsWith('_'+voice.slice(-2)))
+ if(!k)return false
+ say(k)
+ if(cue){cue.requested=voice;cue.source=source}
+ return !!cue
+}
 function say(k){
  update();stop()
  if(!k&&keys.length){
@@ -72,6 +81,7 @@ function say(k){
  const resource=window.mgVoiceIndex.cues[k]
  cue={model:curr,voice:k,pack:resource?window.mgVoiceIndex.packs[resource[0]-1]:null,path:resource?.[1]??null,face:line[1],motion:line[2]}
  const phrase=text(k)
+ if(['（空）','未定'].includes(phrase)){cue=null;return}
  if(pref.sub)show(phrase)
 }
 function panel(){
@@ -132,5 +142,5 @@ function panel(){
   b.onclick=()=>{closePanel();say(k)}
  }
 }
-window.mgTalk={get currentCue(){return cue&&{...cue}},pref,stop,say,panel,attach(c){ctx=c;update();apply()}}
+window.mgTalk={get currentCue(){return cue&&{...cue}},pref,stop,say,fromGame,panel,attach(c){ctx=c;update();apply()}}
 })()

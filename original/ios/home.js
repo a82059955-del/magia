@@ -17,25 +17,42 @@
    host.style.background='center bottom / contain no-repeat url(/magica/resource/image_native/card/image/card_'+roster[active.slice(0,4)].card+'_m.png)'
    host.dataset.render='portrait'
  }
- function react(){
-   if(!actor||actor.outfit!==active)return
-   mgTalk.say()
-   host.dataset.reactions=String(++tap)
+ let pending=null
+ function inHome(){
+   return host?.isConnected && document.querySelector('#MyPage .live2dArea')===host &&
+    !document.getElementById('magiaStory') && location.hash.split('?')[0]==='#/MyPage'
  }
- window.openTalk=()=>mgTalk.panel()
+ window.homeVoiceStop=()=>{
+   pending=null
+   if(host?.isConnected)mgTalk.stop()
+ }
+ function deliver(){
+   if(!pending||!inHome()||pending.model!==active)return
+   if(host.dataset.render!=='portrait'&&actor?.outfit!==active)return
+   const event=pending
+   pending=null
+   if(mgTalk.fromGame(event.voice,event.source)){
+     if(event.source!=='greeting')host.dataset.reactions=String(++tap)
+   }
+ }
+ window.homeVoice=(voice,source,id)=>{
+   if(!inHome()||typeof voice!=='string'||!/^vo_char_\d{4}_\d{2}_\d{2}$/.test(voice))return
+   if(voice.slice(8,12)!==active.slice(0,4))return
+   if(id!=null&&String(id).slice(0,4)!==active.slice(0,4))return
+   pending={voice,source,model:active}
+   if(host.dataset.pending!=='yes')deliver()
+ }
+ window.openTalk=()=>{pending=null;mgTalk.panel()}
  async function mount(id){
    const target=document.querySelector('#MyPage .live2dArea')
    if(!target||!window.magiaModels.includes(id))return
    if(host===target&&active===id)return
    const request=++seq
    observer?.disconnect()
-   if(host!==target){
-     host?.removeEventListener('touchend',react)
-     host=target
-     host.addEventListener('touchend',react)
-   }
+   if(host!==target){host=target;tap=0}
+   pending=null;host.dataset.pending='yes'
    mgTalk.stop();active=id;host.dataset.outfit=id
-   mgTalk.attach({actor:()=>actor,host:()=>host,id:()=>active,layout:resize})
+   mgTalk.attach({actor:()=>actor?.outfit===active?actor:null,host:()=>host,id:()=>active,layout:resize})
    portrait()
    try{
      if(!engine){
@@ -62,6 +79,7 @@
      host.style.background='none'
      host.dataset.render='live'
    }catch(e){console.warn('Live2D',String(e));if(request===seq){engine?.view.remove();portrait()}}
+   finally{if(request===seq){delete target.dataset.pending;deliver()}}
  }
  function outfits(){return magiaModels.filter(n=>n.startsWith(requested.slice(0,4)))}
  function key(){return 'magia_fit_'+requested.slice(0,4)}
@@ -72,6 +90,7 @@
    requested=id
    const chosen=read(key())||read('magia_home_outfit')
    mount(outfits().includes(chosen)?chosen:standard())
+   if(info.key&&info.key!=='idle')window.homeVoice(info.key,'greeting',id)
  }
  function dress(id){
    if(!host?.isConnected||!id)return

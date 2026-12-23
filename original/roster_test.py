@@ -53,6 +53,7 @@ def test(origin,webkit,skip):
    assert page.evaluate('()=>{const s=iosGame.state();return s.userCharaList.find(a=>a.userCardId===s.gameUser.leaderId).charaId}')==int(cid)
    print('live',cid,page.evaluate("document.querySelector('.live2dArea').dataset.outfit"),problems)
   check('1014')
+  print('greeting',page.evaluate('()=>[calls.filter(c=>c.startsWith("game:311,")).slice(-1),mgTalk.currentCue]'))
   print('game BGM commands',page.evaluate("calls.filter(c=>c.startsWith('game:10')).slice(-12)"))
   page.evaluate("mgMusic.panel()")
   page.locator('#mgMusicPanel button').first.evaluate('b=>b.click()')
@@ -77,6 +78,10 @@ def test(origin,webkit,skip):
   check('2001')
   page.touchscreen.tap(335,210) if webkit else page.locator('.live2dArea').tap()
   page.wait_for_timeout(600)
+  assert page.evaluate('''()=>{const cmd=calls.filter(c=>c.startsWith("game:481,")).pop()
+    const cue=mgTalk.currentCue
+    return cmd&&cue?.source==='touch'&&cmd.includes(cue.requested)&&cue.path.endsWith(cue.voice+"_hca.hca")
+     &&document.querySelectorAll('#mgCaption').length===1}''')
   print('caption',page.evaluate("document.getElementById('mgCaption')?.innerText?.slice(0,50)"))
   page.screenshot(path='/tmp/hero'+sys.argv[2]+'.png')
   page.evaluate('changeOutfit()')
@@ -89,6 +94,7 @@ def test(origin,webkit,skip):
   page.evaluate('void iosGame.restore()')
   page.wait_for_url(lambda url:'?restored=' in url,wait_until='domcontentloaded',timeout=25000)
   check('1014')
+  print('greeting',page.evaluate('()=>[calls.filter(c=>c.startsWith("game:311,")).slice(-1),mgTalk.currentCue]'))
   assert not problems
   b.close()
 if __name__=='__main__':test(sys.argv[1],'wk' in sys.argv,True)
