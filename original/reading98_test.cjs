@@ -22,7 +22,9 @@ const box={console,location:{hash:'#/StoryCollection'},setTimeout,clearTimeout,
  advLoad:async path=>({ok:true,json:()=>JSON.parse(fs.readFileSync(dir+path.slice(7),'utf8'))}),
  iosGame:{reading:()=>point,async saveReading(x){if(fail)throw Error('disk full');point=x}},
  nativeCallback:x=>{last=x},saveDataCallback:x=>{reply=x}}
-box.window=box;vm.createContext(box)
+box.document.cookie='';box.window=box;vm.createContext(box)
+const client=entry.indexOf("window.mg99={")
+if(client>0)vm.runInContext(entry.slice(entry.lastIndexOf(";(()=>{",client),entry.indexOf("})()",client)+4),box)
 const i=entry.indexOf('window.mgReading={')
 vm.runInContext(entry.slice(entry.lastIndexOf(';(()=>{',i),entry.indexOf('})()',i)+4),box)
 vm.runInContext(entry.slice(entry.indexOf('let advIndex,advAliases'),entry.indexOf('\n;(function()',entry.indexOf('async function showStory'))),box)

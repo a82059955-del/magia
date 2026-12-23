@@ -14,7 +14,7 @@ global.document={getElementById(){},createElement(){return {style:{},remove(){}}
 async function test(){
  const b=read('master.bin'),cat=api.decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))
  const start=()=>api.setupGame(api.P,api.S,cat)
- const session=await start()
+ let session=await start()
  const get=name=>session.dispatch('GET','/magica/api/page/'+name,{value:[]})
  for(const n of ['MyPage','PresentList','MissionTop','ConfigTop','CollectionTop','CharaCollection','PieceCollection','EnemyCollection','DoppelCollection','StoryCollection']){
    const r=get(n)
@@ -41,6 +41,16 @@ async function test(){
    await window.iosGame.saveReading(point)
    assert.deepEqual(JSON.parse(data.auto).reading,point)
  }
+ const post=(op,params)=>session.dispatch('POST','/magica/api/'+op,JSON.stringify(params))
+ for(const [path,params] of [['user/changeName',{name:'离线测试🎀'}],['gameUser/editComment',{comment:'签名'.repeat(25)}],['gameUser/setBackground',{itemId:null}],['gameUser/setDisplayTitle',{titleId:null}]]){
+   const result=post(path,params)
+   assert.equal(result.status,200,path+' '+JSON.stringify(result.body).slice(0,150))
+ }
+ await window.iosGame.flush()
+ session=await start()
+ assert.equal(window.iosGame.state().user.loginName,'离线测试🎀')
+ assert.equal(window.iosGame.state().gameUser.comment,'签名'.repeat(25))
+ console.log('PASS profile reload, background and title reset')
  await window.iosGame.backup()
  if(window.iosGame.saveReading)await window.iosGame.saveReading(null)
  const state=window.iosGame.state()
