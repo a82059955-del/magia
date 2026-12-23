@@ -145,6 +145,22 @@
    }
    requested=owned?(gameModel||first(cid)):first(cid)
    restore()
+  },
+  // MyPage owns the selection, the list order and the userLive2d/set request.
+  gameOutfit(id){
+   if(!inHome()||!/^\d{6}$/.test(String(id)))return
+   id=String(id)
+   if(id.slice(0,4)!==gameModel.slice(0,4))return
+   if(!available(id.slice(0,4)).includes(id)){
+    iosGame.notice('该服装的模型尚未安装')
+    return
+   }
+   displayOnly=''
+   save(viewKey,'')
+   requested=gameModel=id
+   save(key(),'')
+   save('magia_home_outfit','')
+   mount(id)
   },dress
  }
  window.changeOutfit=()=>{const ids=outfits();dress(ids[(ids.indexOf(active)+1)%ids.length])}

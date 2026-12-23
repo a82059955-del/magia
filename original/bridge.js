@@ -5,11 +5,15 @@ function gameCommand(c){
   if(typeof c!=='string')return
   if(c==='game:121'||c==='game:312')return window.homeVoiceStop?.()
   if(c.startsWith('game:120,'))return window.homeVoice?.(c.slice(9),'direct')
-  if(c.startsWith('game:311,')||c.startsWith('game:481,')){
+  if(c.startsWith('game:311,')||c.startsWith('game:481,')||c.startsWith('game:482,')){
     let data
     try{data=JSON.parse(c.slice(9))}catch{return}
     if(!data||typeof data!=='object')return
     if(c.startsWith('game:311,'))return window.homeCharacter?.(data)
+    if(c.startsWith('game:482,')){
+      if(data.key==='metamorphose')window.mgHome?.gameOutfit(data.id)
+      return
+    }
     return window.homeVoice?.(data.voice,'touch',data.id)
   }
   if(c.startsWith('game:221,')){
@@ -468,4 +472,3 @@ async function showStory(info){
  }
  if(!closed)draw()
 }
-
