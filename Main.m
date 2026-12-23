@@ -2,6 +2,9 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import "Packs.h"
+#ifdef MAGIA_NATIVE_VOICE
+#import "original/audio/NativeVoice.h"
+#endif
 #import "Saves.h"
 #include "server.c"
 #else
@@ -64,6 +67,10 @@
     else {
         self.saves=[MagiaSaves new];
         self.packs=[MagiaPacks new];
+#ifdef MAGIA_NATIVE_VOICE
+        MagiaVoice *voice=[MagiaVoice new];voice.packs=self.packs;
+        [cfg.userContentController addScriptMessageHandlerWithReply:voice contentWorld:WKContentWorld.pageWorld name:@"magiaVoice"];
+#endif
         [cfg.userContentController addScriptMessageHandlerWithReply:self.packs contentWorld:WKContentWorld.pageWorld name:@"magiaPacks"];
         [cfg.userContentController addScriptMessageHandlerWithReply:self.saves contentWorld:WKContentWorld.pageWorld name:@"magiaSaves"];
     }
