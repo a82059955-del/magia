@@ -8,11 +8,13 @@
 <main><div id=stage></div><div id=notice role=status>读取图鉴中…</div>
 <footer><div><button id=fav aria-label=收藏>♡</button><b id=name></b><small id=code></small><button style="font-size:13px;padding:6px;flex-shrink:0" id=talkBtn>互动</button><button id=zoom>全身</button></div>
 <div><button id=prev aria-label=上一个>‹</button><select id=outfit aria-label=切换服装></select><button id=next aria-label=下一个>›</button></div></footer></main>
-<dialog id=panel><header><strong>Live2D 扩展包</strong><button id=close>关闭</button></header>
-<p>内置 550 个模型。安装后可再查看 690 个服装及其他模型。仅用于图鉴，游戏存档不变。</p>
-<small>cn_base_05.zip · 915.6 MB · SHA-256 校验</small>
-<progress max=915609476 value=0></progress>
-<div id=mgPackMusic></div><p id=status></p><div id=actions></div><p id=msg role=status></p>
+<dialog id=panel><header><strong>资源管理</strong><small id=space></small><button id=close>关闭</button></header>
+<div id=tabs></div><p id=summary></p>
+<p id=warning hidden>当前版本还不能播放 HCA 原声，可等支持播放后再下载。</p>
+<small id=filename></small>
+<progress id=progress max=1 value=0></progress>
+<p id=status></p><div id=actions></div><p id=msg role=status></p>
+<div id=mgPackMusic></div>
 <input id=file type=file accept=".zip,application/zip" hidden></dialog>
 <script src="home/vendor/core.js"></script><script src="home/vendor/pixi.js"></script><script src="home/vendor/display.js"></script><script src="collection.js"></script>
 </body></html>

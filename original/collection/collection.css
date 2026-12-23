@@ -23,3 +23,13 @@ footer div+div{margin-top:5px}footer button{font-size:20px;min-width:37px;paddin
 #notice{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#40243dd9;color:white;padding:7px 15px;border-radius:15px;width:max-content;max-width:95%;text-align:center}
 #notice:empty{display:none}dialog{width:min(460px,92%);max-height:92dvh;padding:16px;color:inherit}dialog header{padding:0}dialog::backdrop{background:#21102b80}progress{display:block;width:100%;margin-top:12px;accent-color:#a94472}#msg{color:#a13561;margin-bottom:0}
 @media(max-width:740px){section{margin:5px}header,nav{padding:6px 5px 0}strong{font-size:14px}button,a,select{padding:7px}footer{left:0;right:1%}#grid{grid-template-columns:repeat(auto-fill,minmax(65px,1fr))}}
+
+#panel{width:min(570px,94vw);padding:12px 16px}
+#panel header{position:sticky;top:-12px;background:#fffaf7;z-index:2;padding:4px 0}
+#tabs{display:flex;gap:6px;margin:6px 0}
+#tabs button{flex:1}
+#tabs button[aria-pressed=true]{background:#a94472;color:white}
+#panel p{margin:6px 0;line-height:1.4}
+#warning{color:#90304c;font-size:13px}
+#actions{flex-wrap:wrap}#mgPackMusic{border-top:1px solid #ead9e0;margin-top:8px}
+#panel progress{margin-top:6px}

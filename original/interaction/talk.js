@@ -118,6 +118,10 @@ function panel(){
  }
  const linked=keys.filter(k=>window.mgVoiceIndex.cues[k]).length
  get('hint').textContent='原声资源匹配 '+linked+' / '+keys.length+' · 当前版本暂不支持原声播放'
+ const hint=get('hint')
+ window.webkit?.messageHandlers?.magiaPacks?.postMessage({op:'status',key:'12'}).then(s=>{
+  if(s&&hint.isConnected)hint.textContent='语音①'+(s.ready?'已安装':s.active?'下载中':s.paused?'已暂停':'未安装')+' · 匹配 '+linked+' / '+keys.length+' · 暂不支持原声播放'
+ }).catch(()=>{})
  get('total').textContent=keys.length+' 条台词'
  get('again').onclick=()=>{closePanel();say(last||keys[0])}
  get('next').onclick=()=>{closePanel();say()}

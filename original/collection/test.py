@@ -7,6 +7,7 @@ def bridge(m):
     assert m['slot']=='collection'
     if m['op']=='read':return store.get('collection','')
     store['collection']=m['value'];return True
+ if m['key'] in ('12','13') and m['op']=='status':return dict(ready=False,bytes=0)
  assert m['key']=='5'
  if m['op']=='status':return dict(ready=store.get('ready',False),bytes=0)
  if m['op']=='read':

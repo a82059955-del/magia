@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id)
 const native=window.webkit?.messageHandlers
 const pack=(op,p={})=>native.magiaPacks.postMessage({op,key:'5',...p})
 const slot=(op,value='')=>native.magiaSaves.postMessage({op,slot:'collection',value})
-const size=915609476
+
 let rows=[],current,state={favorites:[],fits:{}},ready=false,busy=false,locked=false
 let engine,actor,full=false,rev=0,urls=[],ranges,queue=Promise.resolve()
 const notify=s=>$('notice').textContent=s
@@ -122,57 +122,117 @@ for(const [key,step] of [['prev',-1],['next',1]])$(key).onclick=()=>{
  const el=$('outfit');el.selectedIndex=(el.selectedIndex+step+el.length)%el.length;el.onchange()
 }
 document.querySelector('a').onclick=async e=>{e.preventDefault();await queue;location.replace('/magica/index.html')}
+const catalog={
+ '5':['Live2D','cn_base_05.zip',915609476,'内置 550 个模型，安装后可在图鉴中再查看 690 个。'],
+ '12':['语音 ①','cn_voice_01.zip',1985163011,'角色语音、部分剧情、音乐和音效。含 7,079 条已匹配的主页语音。'],
+ '13':['语音 ②','cn_voice_02_done.zip',1801181697,'补充 69,680 个剧情语音文件。只看角色主页无需下载此包。']
+}
+const keys=Object.keys(catalog)
+let selected='5',serial=0,downloading=false,confirmKey='',messages={}
+const amount=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB'
+const invoke=(key,op,p={})=>pack(op,{key,...p})
+function describe(key){
+ selected=key;confirmKey=''
+ $('actions').replaceChildren();$('msg').textContent=''
+ $('status').textContent='检查资源…'
+ $('summary').textContent=catalog[key][3]
+ $('warning').hidden=key==='5'
+ $('filename').textContent=catalog[key][1]+' · '+amount(catalog[key][2])+' · SHA-256'
+ $('progress').value=0
+}
+function selectPack(key){
+ if(busy)return
+ describe(key);refresh()
+}
+for(const key of keys){
+ const b=document.createElement('button');b.id='tab'+key;b.textContent=catalog[key][0]
+ b.onclick=()=>selectPack(key);$('tabs').append(b)
+}
 function action(label,fn){
  const b=document.createElement('button');b.textContent=label
  b.onclick=()=>run(fn);$('actions').append(b)
 }
 async function run(fn){
  if(busy)return
- busy=true;$('actions').replaceChildren();$('msg').textContent=''
- try{await fn()}catch(e){$('msg').textContent=String(e)}
+ const key=selected
+ busy=true;serial++;messages[key]='';$('actions').replaceChildren();$('msg').textContent=''
+ try{await fn(key)}catch(e){messages[key]=String(e)}
  finally{busy=false;await refresh()}
 }
-let serial=0,downloading=false
+function remove(key){
+ if(confirmKey!==key){
+  confirmKey=key;messages[key]='再次点移除将清除此包和断点，保留存档与其他资源。';return
+ }
+ confirmKey='';return invoke(key,'remove')
+}
 async function refresh(){
- const tick=++serial
+ if(busy)return
+ const tick=++serial,key=selected
  try{
-  const s=await pack('status')
+  const states=await Promise.all(keys.map(k=>invoke(k,'status').catch(()=>null)))
   if(tick!==serial||busy)return
-  downloading=s.active
-  mgMusic.download(s.active && $('panel').open)
-  if(ready!==s.ready){const wanted=$('outfit').value;ready=s.ready;if(current){if(ready)state.fits[current.id]=wanted;choose(current)}}
+  const model=states[0],s=states[keys.indexOf(key)],active=keys.find((k,i)=>states[i]?.active)
+  downloading=!!active
+  mgMusic.download(downloading&&$('panel').open)
+  if(model&&ready!==model.ready){
+   const wanted=$('outfit').value;ready=model.ready
+   if(current){if(ready)state.fits[current.id]=wanted;choose(current)}
+  }
+  keys.forEach((k,i)=>{
+   const el=$('tab'+k),st=states[i]
+   el.setAttribute('aria-pressed',String(k===key))
+   el.textContent=catalog[k][0]+(st?.ready?' ✓':st?.active?' ↓':st?.paused?' Ⅱ':'')
+  })
+  if(!s)throw Error('资源服务不可用')
+  const size=catalog[key][2]
+  if((s.size&&s.size!==size)||(s.file&&s.file!==catalog[key][1]))throw Error('版本不符，请重新安装完整客户端')
   $('actions').replaceChildren()
-  document.querySelector('progress').value=ready?size:s.bytes
-  $('status').textContent=ready?'已安装':s.active?'下载中 '+(s.bytes/size*100).toFixed(1)+'% · 请保持前台':s.paused?'已暂停':s.error||'未安装 · 建议连接 Wi-Fi'
-  if(s.active){action('暂停',async()=>{if(!await pack('pause'))$('msg').textContent='未保存断点，需重新下载'});return}
-  if(ready)action('重新校验',async()=>{$('status').textContent='正在校验…';$('msg').textContent=await pack('verify')?'校验通过':'校验失败，请移除后重新安装'})
+  $('progress').max=size;$('progress').value=s.ready?size:Math.max(0,s.bytes||0)
+  $('space').textContent=s.free>=0?'可用空间约 '+amount(s.free):''
+  $('msg').textContent=messages[key]||s.error||''
+  $('status').textContent=s.ready?'已安装':s.active?(s.bytes>=size?'正在校验…':'下载中 '+Math.min(100,Math.max(0,s.bytes)/size*100).toFixed(1)+'% · 请保持前台'):s.paused?'已暂停 · 可尝试续传':'未安装 · 建议使用 Wi-Fi'
+  if(s.active){
+   if(s.bytes<size)action('暂停',async k=>{if(!await invoke(k,'pause'))messages[k]='未保存断点，需重新下载'})
+   return
+  }
+  if(s.ready)action('重新校验',async k=>{
+   $('status').textContent='正在校验…'
+   messages[k]=await invoke(k,'verify')?'校验通过':'校验失败，请移除后重新安装'
+  })
+  else if(active)action('查看当前下载',()=>describe(active))
   else{
-   action(s.paused?'继续下载':'下载',()=>pack('download'))
+   action(s.paused?'继续下载':'下载',async k=>{confirmKey='';await invoke(k,'download')})
    action('从文件导入',()=>{$('file').click()})
   }
-  if(ready||s.paused)action('移除',()=>{if($('panel').dataset.confirm==='yes'){delete $('panel').dataset.confirm;return pack('remove')}
-   $('panel').dataset.confirm='yes';$('msg').textContent='再次点移除，将删除扩展包和断点，保留收藏与存档'
-  })
- }catch(e){$('status').textContent='无法连接本机资源管理器'}
+  if(s.partial&&!s.ready)action('清理未完成导入',k=>invoke(k,'discardImport'))
+  if(s.ready||s.paused)action('移除',remove)
+ }catch(e){
+  if(tick===serial){$('actions').replaceChildren();$('status').textContent=String(e)}
+ }
 }
 $('file').onchange=()=>{
  const f=$('file').files[0];$('file').value='';if(!f)return
- run(async()=>{
-  if(f.size!==size)throw Error('文件大小不符，请选择原始 cn_base_05.zip')
-  for(let i=0;i<size;i+=1048576){
-   const str=await new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>ok(rd.result.split(',')[1]);rd.onerror=()=>no(rd.error);rd.readAsDataURL(f.slice(i,i+1048576))})
-   await pack('import',{offset:i,data:str})
-   $('status').textContent='导入中 · 请保持前台';document.querySelector('progress').value=i+1048576
-  }
-  $('status').textContent='正在校验…'
-  if(!await pack('finish'))throw Error('导入失败，请核对版本与可用空间')
+ run(async key=>{
+  const size=catalog[key][2]
+  if(f.size!==size)throw Error('文件大小不符，请选择原始 '+catalog[key][1])
+   for(let i=0;i<size;i+=1048576){
+    const str=await new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>ok(rd.result.split(',')[1]);rd.onerror=()=>no(rd.error);rd.readAsDataURL(f.slice(i,i+1048576))})
+    await invoke(key,'import',{offset:i,data:str})
+    $('status').textContent='导入中 · 请保持前台';$('progress').value=i+1048576
+   }
+   $('status').textContent='正在校验…'
+   if(!await invoke(key,'finish'))throw Error('导入失败，请核对版本与可用空间')
  })
 }
 mgMusic.controls($('mgPackMusic'))
 $('panel').addEventListener('close',()=>{mgMusic.download(false);mgMusic.stop()})
-$('packs').onclick=()=>{delete $('panel').dataset.confirm;$('panel').showModal();refresh()}
+function openPacks(key){
+ if(!$('panel').open)$('panel').showModal()
+ selectPack(key)
+}
+$('packs').onclick=()=>openPacks(selected)
 $('close').onclick=()=>$('panel').close()
-setInterval(()=>{if(!busy&&downloading)refresh()},1000)
+setInterval(()=>{if(!busy&&downloading)refresh()},1200)
 async function init(){
  rows=await fetch('collection/list.json').then(r=>r.json())
  try{const raw=await slot('read');if(raw){const s=JSON.parse(raw);if(!Array.isArray(s.favorites)||!s.fits)throw Error();state=s}}catch{locked=true}
@@ -180,6 +240,7 @@ async function init(){
  const r=rows.find(r=>r.id===state.id)||rows[0]
  if(!r.name)$('filter').value='other'
  render();choose(r)
+ if(location.hash==="#packs")openPacks("12")
  document.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
 }
 init().catch(e=>notify('图鉴初始化失败 '+String(e)))
