@@ -11,7 +11,4 @@ else
   "$zig" cc -target aarch64-ios.16.0 -Oz -fobjc-arc -c Main.m -o build/Main.o
   "$zig" build-exe build/Main.o -target aarch64-ios.16.0 -femit-bin="$app/Magia" -O ReleaseSmall -lc -Lstubs -lobjc -lUIKit -lFoundation -lWebKit -lCoreFoundation
 fi
-if [[ "$(git log -1 --format=%s)" == "Build private iOS voice compatibility test 086" ]]; then
-  MAGIA_ADX_TEST=accepted-2.31.01 bash original/audio/build.sh
-fi
 python3 package_ios.py
