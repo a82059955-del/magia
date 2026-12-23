@@ -7,7 +7,7 @@
  const bridge=()=>window.webkit?.messageHandlers?.magiaVoice
  function lastStatus(){
   if(!last)return ''
-  const labels={ended:'播放器已输出采样',unsupported:'格式不支持或音频受保护',notInstalled:'未安装语音包',notFound:'已安装的包中没有此条',invalidPack:'文件校验失败',noSamples:'未输出音频',decoderError:'解码失败',initError:'播放器启动失败',failed:'调用失败',loading:'正在读取',stopped:'已中止'}
+  const labels={unavailable:'语音接口或编号不可用',ended:'播放器已输出采样',unsupported:'未识别的音频',shortFile:'文件过短',unknownFormat:'未识别文件格式',invalidHeader:'文件头长度异常',unknownProfile:'未能确认音频格式',protectedAudio:'音频受保护',playerError:'播放器创建失败',timeout:'播放超时',notInstalled:'未安装语音包',notFound:'已安装的包中没有此条',invalidPack:'文件校验失败',noSamples:'未输出音频',decoderError:'解码失败',initError:'播放器启动失败',failed:'调用失败',loading:'正在读取',stopped:'已中止'}
   return last.id+' · '+(labels[last.state]||last.state)
  }
  function stop(){
@@ -35,7 +35,7 @@
    current=id
    if(!Object.hasOwn(sources,id)){
     const api=bridge()
-    if(!api||!/^vo_[a-zA-Z0-9_-]{1,125}$/.test(id)){state='unavailable';continue}
+    if(!api||!/^vo_[a-zA-Z0-9_-]{1,125}$/.test(id)){state='unavailable';last={id,state};continue}
     const pack=window.mgVoiceIndex?.cues?.[id]?.[0]===2?'13':'12'
     state='loading';last={id,state};nativePending=true
     let outcome

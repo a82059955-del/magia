@@ -41,17 +41,20 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  CriSint64 count=0;CriSint32 hz=0;
  if(criAtomPlayer_GetNumPlayedSamples(self.player,&count,&hz)&&count>0)self.started=YES;
  if(status==CRIATOMPLAYER_STATUS_PLAYEND)[self finish:self.started?@"ended":@"noSamples"];
- else if(status==CRIATOMPLAYER_STATUS_ERROR||++_ticks>7200||(!self.started&&self.ticks>180))[self finish:@"decoderError"];
+ else if(status==CRIATOMPLAYER_STATUS_ERROR)[self finish:@"decoderError"];
+ else if(++_ticks>7200||(!self.started&&self.ticks>180))[self finish:@"timeout"];
 }
 - (void)play:(NSData*)data {
  // Only ordinary HCA playback. Reject protected or unrecognized files before playback.
  const U8 *b=data.bytes;NSUInteger n=data.length;
- if(n<12||memcmp(b,"HCA\0",4)){[self finish:@"unsupported"];return;}
- unsigned head=b[6]*256u+b[7];BOOL plain=NO;
+ if(n<12){[self finish:@"shortFile"];return;}
+ if(memcmp(b,"HCA\0",4)){[self finish:@"unknownFormat"];return;}
+ unsigned head=b[6]*256u+b[7];BOOL plain=NO,known=NO;
+ if(head<8||head>n){[self finish:@"invalidHeader"];return;}
  if(head<=n)for(unsigned j=8;j+6<=head;j++){
-  if(!memcmp(b+j,"ciph",4)){plain=b[j+4]==0&&b[j+5]==0;break;}
+  if(!memcmp(b+j,"ciph",4)){known=YES;plain=b[j+4]==0&&b[j+5]==0;break;}
  }
- if(!plain){[self finish:@"unsupported"];return;}
+ if(!plain){[self finish:known?@"protectedAudio":@"unknownProfile"];return;}
  if(!criAtomEx_IsInitialized()){
   criAtomEx_SetUserAllocator(mgAlloc,mgFree,NULL);
   CriAtomExConfig_IOS cfg={0};criAtomEx_SetDefaultConfig_IOS(&cfg);
@@ -60,7 +63,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  if(!criAtomEx_IsInitialized()){[self finish:@"initError"];return;}
  CriAtomHcaPlayerConfig hc={0};criAtomPlayer_SetDefaultConfigForHcaPlayer(&hc);
  self.player=criAtomPlayer_CreateHcaPlayer(&hc,NULL,0);
- if(!self.player){[self finish:@"initError"];return;}
+ if(!self.player){[self finish:@"playerError"];return;}
  self.audio=data;self.ticks=0;self.started=NO;
  criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)n);
  criAtomPlayer_Start(self.player);

@@ -92,34 +92,52 @@ function panel(){
  shell.style.cssText='display:block;position:fixed;inset:0;z-index:2147483647;pointer-events:auto;touch-action:pan-y'
  const root=shell.attachShadow({mode:'open'})
  root.innerHTML=`<style>
- *{box-sizing:border-box;touch-action:manipulation}article{position:absolute;inset:0;display:grid;place-items:center;background:#24142987;font:15px system-ui;color:#55314d}
- section{background:#fffbf7;border-radius:20px;padding:14px 18px;width:min(720px,92vw);max-height:91vh;overflow:auto;box-shadow:0 6px 40px #28153040}
- header,nav,label{display:flex;align-items:center;gap:9px}header{margin-bottom:9px}header b{font-size:18px;margin-right:auto}
- button,select{font:inherit;border-radius:14px;background:white;border:1px solid #e8cad5;color:inherit;padding:7px 12px}
- #done,#again{background:#a83b69;color:white}main{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}
- label{margin:8px 0;justify-content:space-between}input,select{accent-color:#ae4770;max-width:68%}
- #scenes{display:flex;overflow:auto;gap:6px;touch-action:pan-x;padding:5px 0}
- #scenes button{min-width:80px;height:46px;background-size:cover;background-position:center;border-radius:9px}
+ *{box-sizing:border-box;touch-action:manipulation;min-width:0}
+ article{position:absolute;inset:0;display:grid;place-items:center;background:#24142987;font:15px system-ui;color:#55314d}
+ section{display:flex;flex-direction:column;gap:10px;background:#fffbf7;border-radius:20px;padding:14px 18px;width:min(800px,91vw);height:min(450px,92vh);overflow:hidden;box-shadow:0 6px 40px #28153040}
+ header,nav,label{display:flex;align-items:center;gap:8px}header b{font-size:18px;margin-right:auto}
+ button{font:inherit;border-radius:13px;background:white;border:1px solid #e8cad5;color:inherit;padding:7px 12px;white-space:nowrap}
+ button:active{background:#fce2ea}button:disabled{opacity:.45}
+ #done,#again{background:#a83b69;color:white}
+ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.17fr);gap:16px;min-height:0;flex:1}
+ main>div{min-height:0;display:flex;flex-direction:column;gap:6px}
+ .adjust{display:grid;grid-template-columns:4.1em minmax(0,1fr) 3em;align-items:center;min-height:32px}
+ input{accent-color:#ae4770;margin:0}input[type=range]{width:100%;min-width:0;height:32px;touch-action:none}
+ input[type=checkbox]{width:17px;height:17px}output{text-align:right;font-variant-numeric:tabular-nums}
+ #scenes{display:flex;overflow:auto;gap:6px;touch-action:pan-x;padding:4px 0;flex:none}
+ #scenes button{flex:0 0 76px;height:45px;background-size:cover;background-position:center;border-radius:9px}
  #scenes .chosen{border:3px solid #be467b}
- #lines{max-height:45vh;overflow:auto;touch-action:pan-y;margin-top:8px}
- #lines button{display:block;text-align:left;width:100%;margin:0 0 6px;white-space:pre-line;font-size:14px}
- small{font-size:12px;color:#97637a}#hint{display:block;margin-top:5px}nav{flex-wrap:wrap}
+ .settings{overflow:auto;touch-action:pan-y}
+ #lines{min-height:0;flex:1;overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+ #lines button{display:block;text-align:left;width:100%;margin:0 0 5px;white-space:pre-line;font-size:14px;line-height:1.4;overflow-wrap:anywhere;touch-action:pan-y}
+ #lines .last{background:#fff0f4;border-color:#cf7094}
+ small{font-size:12px;color:#86536b}#hint{display:block;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;border-top:1px solid #efdce4;padding-top:6px}
+ #total{margin-right:auto}.turn{justify-content:space-between}.turn button{flex:1}
+ @media(max-height:390px),(max-width:680px){
+ article{font-size:13px}section{height:94vh;padding:9px 12px;gap:6px}
+ main{gap:10px}main>div{gap:3px}button{padding:5px 8px}#scenes button{flex-basis:62px;height:34px}
+ #hint{padding-top:3px;line-height:1.25}.adjust{min-height:26px}input[type=range]{height:26px}
+ }
  </style><article><section><header><b>互动设置</b><button id="reset">恢复默认</button><button id="done">完成</button></header>
- <main><div>背景 · 左右滑动<div id="scenes"></div>
- <label>大小<input type=range id=scale min=65 max=135 step=5></label>
- <label>左右位置<input type=range id=shift min=-25 max=25></label>
+ <main><div class="settings">背景 · 左右滑动<div id="scenes"></div>
+ <label class="adjust">大小<input type=range id=scale min=65 max=135 step=5><output id=scaleVal></output></label>
+ <label class="adjust">左右位置<input type=range id=shift min=-25 max=25 step=1><output id=shiftVal></output></label>
  <nav><label><input type=checkbox id=sub>字幕</label><label><input type=checkbox id=random>随机台词</label></nav>
- <small id=hint></small></div><div><nav><b id=total></b><button id=again>回看</button><button id=next>下一句</button></nav><div id=lines></div></div></main></section></article>`
+ </div><div><nav><b id=total></b><button id=again>回看</button><button id=next>下一句</button></nav><div id=lines></div>
+ <nav class="turn"><button id=up>上一页</button><button id=down>下一页</button></nav></div></main>
+ <small id=hint role=status></small></section></article>`
  document.body.append(shell)
  const get=id=>root.getElementById(id)
  closePanel=()=>{shell.remove();closePanel=null}
- for(const ev of ['touchstart','touchend','click','pointerdown','pointerup'])shell.addEventListener(ev,e=>e.stopPropagation())
+ for(const ev of ['touchstart','touchend','touchmove','click','pointerdown','pointerup'])shell.addEventListener(ev,e=>e.stopPropagation())
  get('done').onclick=closePanel
  get('reset').onclick=()=>{Object.assign(pref,{bg:0,scale:100,shift:0,sub:true,random:false});apply();panel()}
  for(const prop of Object.keys(pref)){
   const el=get(prop);if(!el)continue
   if(el.type==='checkbox')el.checked=pref[prop];else el.value=pref[prop]
-  el.oninput=()=>{pref[prop]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value;apply()}
+  const sync=()=>{if(el.type==='range')get(prop+'Val').textContent=(prop==='shift'&&+el.value>0?'+':'')+el.value+'%'}
+  sync()
+  el.oninput=()=>{sync();pref[prop]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value;apply()}
  }
  for(const id of [0,11011,11012,11013,11021,11022,11023,11041,11042,11043,11051,11052,11053,11061,11062,11063,11071,11072,11073]){
   const b=document.createElement('button')
@@ -131,7 +149,7 @@ function panel(){
  const linked=keys.filter(k=>window.mgVoiceIndex.cues[k]).length
  const hint=get('hint')
  const report=window.mgVoice?.lastStatus?.()||'点击台词后可在此查看上次播放结果'
- const updateHint=packs=>{hint.textContent='台词索引 '+linked+' / '+keys.length+' · '+packs+' · '+report}
+ const updateHint=packs=>{hint.textContent='台词索引 '+linked+' / '+keys.length+' · '+packs+'\n'+report}
  updateHint('检查语音包')
  Promise.all(['12','13'].map(async key=>{
   try{
@@ -145,9 +163,22 @@ function panel(){
  for(const k of keys){
   const b=document.createElement('button'),s=document.createElement('small')
   s.textContent=(window.mgVoiceIndex.cues[k]?'':'缺少资源 · ')+k.slice(8)+(last===k?' · 上次查看':'')
+  if(last===k)b.className='last'
   b.append(s,document.createElement('br'),text(k));get('lines').append(b)
   b.onclick=()=>{closePanel();say(k)}
  }
+ const list=get('lines')
+ function arrows(){
+  get('up').disabled=list.scrollTop<=1
+  get('down').disabled=list.scrollTop+list.clientHeight>=list.scrollHeight-1
+ }
+ function page(dir){list.scrollTop+=dir*Math.max(30,list.clientHeight-26);arrows()}
+ get('up').onclick=()=>page(-1);get('down').onclick=()=>page(1)
+ list.onscroll=arrows
+ const marked=list.querySelector('.last')
+ if(marked)list.scrollTop=marked.getBoundingClientRect().top-list.getBoundingClientRect().top
+ if(!keys.length){list.textContent='当前服装没有可用台词';get('again').disabled=get('next').disabled=true}
+ arrows()
 }
 window.mgTalk={get currentCue(){return cue&&{...cue}},pref,stop,say,fromGame,panel,attach(c){ctx=c;update();apply()}}
 })()

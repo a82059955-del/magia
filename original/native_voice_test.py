@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
-import sys
+import sys,os
 with sync_playwright() as pw:
- b=pw.webkit.launch(executable_path=pw.webkit.executable_path)
+ b=pw.chromium.launch(executable_path=os.getenv("CHROME","/tmp/chromium"),args=['--no-sandbox'])
  p=b.new_page(viewport={'width':932,'height':430},is_mobile=True,has_touch=True)
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
@@ -19,8 +19,8 @@ with sync_playwright() as pw:
  mgTalk.fromGame('vo_char_2001_00_02','touch')}""")
  print(p.evaluate('saved'))
  assert p.evaluate("saved.map(x=>x.op).join(',')==='play,stop,play'")
- p.evaluate("resolves[0]('ended');resolves[1]('unsupported')")
- assert p.evaluate("mgVoice.inspect().state==='unsupported'&&mgVoice.inspect().current.endsWith('_02')")
+ p.evaluate("resolves[0]('ended');resolves[1]('protectedAudio')")
+ assert p.evaluate("mgVoice.inspect().state==='protectedAudio'&&mgVoice.inspect().current.endsWith('_02')")
  p.evaluate("mgTalk.panel()")
  p.wait_for_function("document.querySelector('#mgPreferences').shadowRoot.querySelector('#hint').textContent.includes('①已安装')")
  hint=p.locator('#mgPreferences #hint').inner_text()
