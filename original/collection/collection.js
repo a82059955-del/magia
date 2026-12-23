@@ -123,11 +123,55 @@ for(const [key,step] of [['prev',-1],['next',1]])$(key).onclick=()=>{
 }
 document.querySelector('a').onclick=async e=>{e.preventDefault();await queue;location.replace('/magica/index.html')}
 const catalog={
- '5':['Live2D','cn_base_05.zip',915609476,'内置 550 个模型，安装后可在图鉴中再查看 690 个。'],
+ '5':['Live2D','cn_base_05.zip',915609476,'内置 550 个模型，另有 690 个扩展模型，安装后可用于图鉴和对应剧情。'],
  '12':['语音 ①','cn_voice_01.zip',1985163011,'角色语音、部分剧情、音乐和音效。含 7,079 条已匹配的主页语音。'],
  '13':['语音 ②','cn_voice_02_done.zip',1801181697,'补充 69,680 个剧情语音文件。只看角色主页无需下载此包。']
 }
-const keys=Object.keys(catalog)
+catalog['11']=['剧情图片','cn_scenario_img.zip',517376952,'第 11 包 · 4,239 张原图。剧情播放时按需读取。']
+catalog['4']=['背景','cn_base_04.zip',790972163,'原版剧情背景 · 第 7 包。安装后自动用于剧情。']
+const keys=['5','4','11','12','13']
+let batch=[],planned='',notice='',available=[]
+const summary=document.createElement('div')
+summary.id='bundle'
+summary.innerHTML='<div><b></b><small></small></div><button type="button"></button><button type="button">全部校验</button>'
+$('tabs').before(summary)
+const [all,checkAll]=summary.querySelectorAll('button')
+function cancelBatch(reason){
+ batch=[];planned='';notice=reason
+}
+function updateBatch(states,active){
+ available=keys.filter((k,i)=>states[i]&&states[i].size===catalog[k][2]&&states[i].file===catalog[k][1])
+ const state=k=>states[keys.indexOf(k)]
+ const missing=available.filter(k=>!state(k).ready)
+ const total=missing.reduce((a,k)=>a+catalog[k][2],0)
+ const done=available.length-missing.length
+ summary.querySelector('b').textContent='已装 '+done+' / '+available.length+(total?' · 缺 '+amount(total):'')
+ summary.querySelector('small').textContent=batch.length?'前台队列剩 '+batch.length+' 项，离开页面会停止排队':notice||'仅统计本机支持的下载包'
+ all.textContent=batch.length?'取消排队':planned?'确认下载':'补齐可下载包'
+ all.disabled=busy||(!batch.length&&(!!active||!missing.length))
+ checkAll.disabled=busy||!!active||!!batch.length||!done
+ all.onclick=()=>run(async()=>{
+  if(batch.length){cancelBatch('已取消排队，当前下载可单独暂停');return}
+  const list=missing.join(',')
+  if(planned!==list){
+   planned=list;notice=missing.map(k=>catalog[k][0]).join('、')+' · 建议 Wi-Fi';return
+  }
+  planned=''
+  if(state(missing[0]).free>=0&&state(missing[0]).free<total){notice='剩余空间不足，未开始下载';return}
+  batch=missing.slice();notice='';describe(batch[0])
+  try{await invoke(batch[0],'download')}catch(e){cancelBatch(String(e))}
+ })
+ checkAll.onclick=()=>run(async()=>{
+  planned='';const bad=[]
+  for(const k of available.filter(k=>state(k).ready)){
+   summary.querySelector('small').textContent='校验中 · '+catalog[k][0]
+   try{if(!await invoke(k,'verify'))bad.push(k)}catch{bad.push(k)}
+  }
+  notice=bad.length?'请重装 '+bad.map(k=>catalog[k][0]).join('、'):'全部已装包校验通过'
+  if(bad.length)describe(bad[0])
+ })
+}
+
 let selected='5',serial=0,downloading=false,confirmKey='',messages={}
 const amount=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB'
 const invoke=(key,op,p={})=>pack(op,{key,...p})
@@ -136,13 +180,13 @@ function describe(key){
  $('actions').replaceChildren();$('msg').textContent=''
  $('status').textContent='检查资源…'
  $('summary').textContent=catalog[key][3]
- $('warning').hidden=key==='5'
+ $('warning').hidden=!['12','13'].includes(key)
  $('filename').textContent=catalog[key][1]+' · '+amount(catalog[key][2])+' · SHA-256'
  $('progress').value=0
 }
 function selectPack(key){
- if(busy)return
- describe(key);refresh()
+ if(busy||batch.length)return
+ planned='';describe(key);refresh()
 }
 for(const key of keys){
  const b=document.createElement('button');b.id='tab'+key;b.textContent=catalog[key][0]
@@ -155,7 +199,7 @@ function action(label,fn){
 async function run(fn){
  if(busy)return
  const key=selected
- busy=true;serial++;messages[key]='';$('actions').replaceChildren();$('msg').textContent=''
+ busy=true;all.disabled=checkAll.disabled=true;serial++;messages[key]='';$('actions').replaceChildren();$('msg').textContent=''
  try{await fn(key)}catch(e){messages[key]=String(e)}
  finally{busy=false;await refresh()}
 }
@@ -172,6 +216,18 @@ async function refresh(){
   const states=await Promise.all(keys.map(k=>invoke(k,'status').catch(()=>null)))
   if(tick!==serial||busy)return
   const model=states[0],s=states[keys.indexOf(key)],active=keys.find((k,i)=>states[i]?.active)
+  if(batch.length&&!active){
+   const was=batch[0]
+   while(batch.length&&states[keys.indexOf(batch[0])]?.ready)batch.shift()
+   if(!batch.length)cancelBatch('下载队列已完成')
+   else if(was===batch[0]||!states[keys.indexOf(batch[0])]){
+    cancelBatch('队列已停止，请检查下载状态')
+   }else{
+    const next=batch[0];describe(next)
+    return run(async()=>{try{await invoke(next,'download')}catch(e){cancelBatch(String(e))}})
+   }
+  }
+  updateBatch(states,active)
   downloading=!!active
   mgMusic.download(downloading&&$('panel').open)
   if(model&&ready!==model.ready){
@@ -183,6 +239,11 @@ async function refresh(){
    el.setAttribute('aria-pressed',String(k===key))
    el.textContent=catalog[k][0]+(st?.ready?' ✓':st?.active?' ↓':st?.paused?' Ⅱ':'')
   })
+  if(key==='11'&&(!s||s.file!==catalog[key][1])){
+   $('actions').replaceChildren();$('status').textContent='播放剧情时点顶部「插图包」，选择原始 ZIP 即可。'
+   $('msg').textContent='此安装包支持临时读取，重开游戏或重新载入页面后需再次选择。'
+   return
+  }
   if(!s)throw Error('资源服务不可用')
   const size=catalog[key][2]
   if((s.size&&s.size!==size)||(s.file&&s.file!==catalog[key][1]))throw Error('版本不符，请重新安装完整客户端')
@@ -192,7 +253,7 @@ async function refresh(){
   $('msg').textContent=messages[key]||s.error||''
   $('status').textContent=s.ready?'已安装':s.active?(s.bytes>=size?'正在校验…':'下载中 '+Math.min(100,Math.max(0,s.bytes)/size*100).toFixed(1)+'% · 请保持前台'):s.paused?'已暂停 · 可尝试续传':'未安装 · 建议使用 Wi-Fi'
   if(s.active){
-   if(s.bytes<size)action('暂停',async k=>{if(!await invoke(k,'pause'))messages[k]='未保存断点，需重新下载'})
+   if(s.bytes<size)action('暂停',async k=>{cancelBatch('已停止排队');if(!await invoke(k,'pause'))messages[k]='未保存断点，需重新下载'})
    return
   }
   if(s.ready)action('重新校验',async k=>{
@@ -240,7 +301,7 @@ async function init(){
  const r=rows.find(r=>r.id===state.id)||rows[0]
  if(!r.name)$('filter').value='other'
  render();choose(r)
- if(location.hash==="#packs")openPacks("12")
+ if(location.hash==="#packs")openPacks("11")
  document.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
 }
 init().catch(e=>notify('图鉴初始化失败 '+String(e)))

@@ -33,3 +33,11 @@ footer div+div{margin-top:5px}footer button{font-size:20px;min-width:37px;paddin
 #warning{color:#90304c;font-size:13px}
 #actions{flex-wrap:wrap}#mgPackMusic{border-top:1px solid #ead9e0;margin-top:8px}
 #panel progress{margin-top:6px}
+#panel{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+#bundle{display:flex;align-items:center;gap:6px;background:#f7e8ef;padding:9px;border-radius:12px}
+#bundle div{flex:1}
+#bundle small,#bundle b{display:block;white-space:normal}
+#bundle small{font-size:12px;margin-top:3px}
+#panel #tabs button,#bundle button{font-size:14px;padding:8px 5px}
+#bundle button:first-of-type:not(:disabled){background:#a94472;color:white}
+#bundle button:disabled{opacity:.5}

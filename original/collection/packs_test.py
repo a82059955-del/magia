@@ -21,7 +21,7 @@ with sync_playwright() as pw:
  def hit(text):p.locator('#actions').get_by_text(text,exact=True).tap()
  def tab(i):p.locator('#tab'+str(i)).tap()
  def check(sel,text):p.wait_for_function("([q,t])=>document.querySelector(q).textContent.includes(t)",arg=[sel,text],timeout=6000)
- check('#filename','cn_voice_01.zip')
+ tab(12);check("#filename","cn_voice_01.zip")
  check('#warning','不能播放')
  hit('下载');check('#status','50.0%')
  tab(13);check('#filename','cn_voice_02_done.zip')
