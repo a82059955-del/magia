@@ -1,0 +1,122 @@
+{
+  "DISPLAY_PLAY_FORMATION_ENEMY": [
+    {
+      "id": "game:5",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:7",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:400",
+      "keys": []
+    },
+    {
+      "id": "game:620",
+      "keys": [
+        "enemyList"
+      ],
+      "rows": 9
+    },
+    {
+      "id": "game:400",
+      "keys": []
+    }
+  ],
+  "SCENE_PUSH_EVENT_TEST": [
+    {
+      "id": "game:5",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:7",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:371",
+      "keys": []
+    }
+  ],
+  "SCENE_PUSH_ANOTHER_QUEST": [
+    {
+      "id": "game:5",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:7",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:341",
+      "keys": [],
+      "rows": 5
+    }
+  ],
+  "SCENE_PLAY_ANOTHER_QUEST": [
+    {
+      "id": "game:5",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:7",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:343",
+      "keys": [
+        "foucusId",
+        "isRightRotation"
+      ]
+    }
+  ],
+  "SCENE_POP_ANOTHER_QUEST": [
+    {
+      "id": "game:5",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:7",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:342",
+      "keys": []
+    }
+  ],
+  "DISPLAY_PLAY_FORMATION": [
+    {
+      "id": "game:5",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:7",
+      "keys": [],
+      "rows": 1
+    },
+    {
+      "id": "game:400",
+      "keys": []
+    },
+    {
+      "id": "game:600",
+      "keys": [],
+      "rows": 5
+    },
+    {
+      "id": "game:400",
+      "keys": []
+    }
+  ]
+}

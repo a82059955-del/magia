@@ -1,0 +1,196 @@
+{
+  "samples": {
+    "formation": [
+      "mini_100100_r",
+      "mini_100200_r",
+      "mini_100300_r",
+      "mini_100400_r",
+      "mini_100500_r",
+      "mini_710500_l",
+      "mini_600100_l"
+    ],
+    "prologue": [
+      "mini_200100_r",
+      "mini_200500_r",
+      "mini_200300_r",
+      "mini_740000_l",
+      "mini_640000_l",
+      "mini_699999_l"
+    ],
+    "1011011": [
+      "mini_210100_r",
+      "mini_200100_r",
+      "mini_100101_r",
+      "mini_400101_r",
+      "mini_710300_l"
+    ]
+  },
+  "models": {
+    "mini_100100_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 118,
+      "unmatched": [
+        "100100r_parts02e.png",
+        "100100r_parts02l.png",
+        "100100r_parts05c.png",
+        "100100r_parts06c.png",
+        "100100r_parts07c.png",
+        "100100r_parts23_hair0.png",
+        "100100r_parts27c.png"
+      ],
+      "missing": []
+    },
+    "mini_100101_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 121,
+      "unmatched": [
+        "100101r_parts02e.png",
+        "100101r_parts02l.png",
+        "100101r_parts05c.png",
+        "100101r_parts06c.png",
+        "100101r_parts07c.png",
+        "100101r_parts23_hair0.png",
+        "100101r_parts27c.png"
+      ],
+      "missing": []
+    },
+    "mini_100200_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 79,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_100300_r": {
+      "explicitUnmatched": [],
+      "motions": 24,
+      "atlases": 1,
+      "pngNames": 102,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_100400_r": {
+      "explicitUnmatched": [],
+      "motions": 21,
+      "atlases": 1,
+      "pngNames": 68,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_100500_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 60,
+      "unmatched": [
+        "100500_r_parts02c.png",
+        "100500_r_parts02d.png",
+        "100500_r_parts02g.png",
+        "100500_r_parts02h.png"
+      ],
+      "missing": []
+    },
+    "mini_200100_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 89,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_200300_r": {
+      "explicitUnmatched": [],
+      "motions": 17,
+      "atlases": 1,
+      "pngNames": 105,
+      "unmatched": [
+        "200300r_parts24_ex1.png"
+      ],
+      "missing": []
+    },
+    "mini_200500_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 59,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_210100_r": {
+      "explicitUnmatched": [],
+      "motions": 27,
+      "atlases": 1,
+      "pngNames": 133,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_400101_r": {
+      "explicitUnmatched": [],
+      "motions": 18,
+      "atlases": 1,
+      "pngNames": 86,
+      "unmatched": [
+        "400101r_parts02c.png",
+        "400101r_parts02d.png"
+      ],
+      "missing": []
+    },
+    "mini_600100_l": {
+      "explicitUnmatched": [],
+      "motions": 19,
+      "atlases": 1,
+      "pngNames": 49,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_640000_l": {
+      "explicitUnmatched": [],
+      "motions": 32,
+      "atlases": 1,
+      "pngNames": 49,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_699999_l": {
+      "explicitUnmatched": [
+        "699999l_parts_b_img.png"
+      ],
+      "motions": 16,
+      "atlases": 0,
+      "pngNames": 1,
+      "unmatched": [
+        "699999l_parts_b_img.png"
+      ],
+      "missing": []
+    },
+    "mini_710300_l": {
+      "explicitUnmatched": [],
+      "motions": 27,
+      "atlases": 1,
+      "pngNames": 19,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_710500_l": {
+      "explicitUnmatched": [],
+      "motions": 16,
+      "atlases": 1,
+      "pngNames": 16,
+      "unmatched": [],
+      "missing": []
+    },
+    "mini_740000_l": {
+      "explicitUnmatched": [],
+      "motions": 20,
+      "atlases": 1,
+      "pngNames": 14,
+      "unmatched": [],
+      "missing": []
+    }
+  }
+}
