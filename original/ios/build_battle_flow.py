@@ -106,6 +106,44 @@ def patchConsent(s):
              'localStorage.setItem("magia_consent","ok"),h.remove(),b.endCallback())')
     return s
 
+def patchHome(s):
+    # Bug 1/2 修复（home 代码内联在 entry.js）：空模型守卫 + 切换不闪立绘
+    s = once(s, 'const first=cid=>{const list=data.get(cid).models;return (list.find(m=>m[2])||list[0])[0]}',
+             "const first=cid=>{const list=data.get(cid)?.models||[];const m=list.find(x=>x[2])||list[0];return m?m[0]:''}")
+    s = once(s, 'const available=cid=>data.get(cid)?.models.filter(m=>m[2]||expanded).map(m=>m[0])||[]',
+             'const available=cid=>data.get(cid)?.models?.filter(m=>m[2]||expanded).map(m=>m[0])||[]')
+    s = once(s, '''   if(host!==target){host=target;tap=0}
+   pending=null;host.dataset.pending='yes'
+   mgTalk.stop();active=id;host.dataset.outfit=id
+   mgTalk.attach({actor:()=>actor?.outfit===active?actor:null,host:()=>host,id:()=>active,layout:resize})
+   engine?.view.remove()
+   engine?.stop()
+   portrait()''',
+             '''   if(host!==target){host=target;tap=0;engine?.view.remove()}
+   pending=null;host.dataset.pending='yes'
+   mgTalk.stop();active=id;host.dataset.outfit=id
+   mgTalk.attach({actor:()=>actor?.outfit===active?actor:null,host:()=>host,id:()=>active,layout:resize})
+   // 切换期间保留旧视图（引擎停止即可），失败才切立绘（见 catch）；成功切换不闪立绘
+   engine?.stop()''')
+    return s
+
+def patchMusic(base):
+    # 用仓库新版本替换（含 BGM 原生 HCA 通路 + 声音包下载入口），保留构建时注入的 tracks
+    old = base.read(WEB + 'music/player.js').decode()
+    i = old.find('const tracks=')
+    if i < 0: raise ValueError('player tracks layout changed')
+    depth = 0; k = i + len('const tracks=')
+    started = False
+    while k < len(old):
+        if old[k] == '{': depth += 1; started = True
+        elif old[k] == '}':
+            depth -= 1
+            if started and depth == 0: break
+        k += 1
+    tracks = old[i + len('const tracks='):k + 1]
+    new = HERE.joinpath('..', 'music', 'player.js').read_text(encoding='utf-8').replace('/*TRACKS*/{}', tracks)
+    return new.encode()
+
 def build(base, out):
     if out == base: raise ValueError('input collision')
     d = Path(out).with_name('build47-stage')
@@ -119,11 +157,13 @@ def build(base, out):
             patch = {ROOT + 'Info.plist': plistlib.dumps(meta)}
             engine = bindEngine(z.read(WEB + 'engine.js').decode())
             entry = patchQuest101(z.read(WEB + 'entry.js').decode())
+            entry = patchHome(entry)
             collection = patchCollection(z.read(WEB + 'collection.js').decode())
             consent = patchConsent(z.read(WEB + 'js/etc/ConsentRules.js').decode())
             launcher = once(z.read(WEB + 'launcher.html').decode(), '0.9.17 · 47', '0.9.18 · 48 Battle')
             for name, data in [(WEB + 'engine.js', engine), (WEB + 'entry.js', entry), (WEB + 'collection.js', collection), (WEB + 'js/etc/ConsentRules.js', consent), (WEB + 'launcher.html', launcher)]:
                 patch[name] = data.encode()
+            patch[WEB + 'music/player.js'] = patchMusic(z)
             stage = tmp / 'stage'
             for n, data in patch.items():
                 if n.endswith('.js'):
