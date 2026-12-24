@@ -14,58 +14,58 @@
 // （MagiaPacks 目录，2/4/5/6/9/11 等）按 madomagi/resource/... 条目读取并回传。
 // 包索引按需构建并缓存；仅在 www 缺文件时查包，优先级不变。
 typedef unsigned char U8;
-static unsigned res_v16(const U8*p){return p[0]+256u*p[1];}
-static unsigned res_v32(const U8*p){return res_v16(p)+(res_v16(p+2)<<16);}
-static uint64_t res_v64(const U8*p){return res_v32(p)+((uint64_t)res_v32(p+4)<<32);}
-static int res_vat(FILE*f,uint64_t pos,void*b,size_t n){
+static unsigned v16(const U8*p){return p[0]+256u*p[1];}
+static unsigned v32(const U8*p){return v16(p)+(v16(p+2)<<16);}
+static uint64_t v64(const U8*p){return v32(p)+((uint64_t)v32(p+4)<<32);}
+static int vat(FILE*f,uint64_t pos,void*b,size_t n){
  return pos<2147483648ULL&&!fseek(f,(long)pos,SEEK_SET)&&fread(b,1,n,f)==n;
 }
-typedef struct {unsigned offset,compressed,length,crc,method;} res_VEntry;
-typedef struct {char name[1024];res_VEntry e;} VRow;
+typedef struct {unsigned offset,compressed,length,crc,method;} VEntry;
+typedef struct {char name[1024];VEntry e;} VRow;
 typedef struct {VRow *rows;size_t count,cap;} VIndex;
 static int vindex_res(FILE*f,VIndex *ix){
  if(fseek(f,0,SEEK_END))return 0;
  long end=ftell(f);if(end<22||end>2147483647)return 0;
  U8 buf[65557];long start=end>65557?end-65557:0;
- if(!res_vat(f,start,buf,end-start))return 0;
- long i=end-start-22;while(i>=0&&(res_v32(buf+i)!=0x06054b50||i+22+res_v16(buf+i+20)!=end-start))--i;
+ if(!vat(f,start,buf,end-start))return 0;
+ long i=end-start-22;while(i>=0&&(v32(buf+i)!=0x06054b50||i+22+v16(buf+i+20)!=end-start))--i;
  if(i<0)return 0;
- uint64_t len=res_v32(buf+i+12),off=res_v32(buf+i+16);U8 h[56];
- if(start+i>=20&&res_vat(f,start+i-20,h,20)&&res_v32(h)==0x07064b50){
-  if(!res_vat(f,res_v64(h+8),h,56)||res_v32(h)!=0x06064b50)return 0;
-  len=res_v64(h+40);off=res_v64(h+48);
+ uint64_t len=v32(buf+i+12),off=v32(buf+i+16);U8 h[56];
+ if(start+i>=20&&vat(f,start+i-20,h,20)&&v32(h)==0x07064b50){
+  if(!vat(f,v64(h+8),h,56)||v32(h)!=0x06064b50)return 0;
+  len=v64(h+40);off=v64(h+48);
  }
  if(!len||len>48*1024*1024||off>(uint64_t)end||len>(uint64_t)end-off)return 0;
  U8*d=malloc(len);if(!d)return 0;
  int ok=0;
- if(res_vat(f,off,d,len)){
+ if(vat(f,off,d,len)){
   size_t p=0;
   while(len-p>=46){
-   U8*r=d+p;if(res_v32(r)!=0x02014b50)break;
-   unsigned n=res_v16(r+28),step=46+n+res_v16(r+30)+res_v16(r+32);
+   U8*r=d+p;if(v32(r)!=0x02014b50)break;
+   unsigned n=v16(r+28),step=46+n+v16(r+30)+v16(r+32);
    if(step>len-p)break;
    p+=step;
-   if(!n||n>=512||(res_v16(r+8)&1))continue;
+   if(!n||n>=512||(v16(r+8)&1))continue;
    char path[512];memcpy(path,r+46,n);path[n]=0;
    if(strlen(path)!=n||strncmp(path,"madomagi/resource/",18))continue;
    if(ix->count==ix->cap){ix->cap=ix->cap?ix->cap*2:16384;ix->rows=realloc(ix->rows,ix->cap*sizeof(VRow));if(!ix->rows)break;}
    VRow *row=&ix->rows[ix->count++];
    memcpy(row->name,path,n+1);
-   row->e.offset=res_v32(r+42);row->e.compressed=res_v32(r+20);row->e.length=res_v32(r+24);row->e.crc=res_v32(r+16);row->e.method=res_v16(r+10);
+   row->e.offset=v32(r+42);row->e.compressed=v32(r+20);row->e.length=v32(r+24);row->e.crc=v32(r+16);row->e.method=v16(r+10);
   }
   ok=p==len;
  }
  free(d);return ok;
 }
-static int vread_res(FILE*f,res_VEntry e,U8*out){
+static int vread_res(FILE*f,VEntry e,U8*out){
  U8 h[30];
- if(!res_vat(f,e.offset,h,30)||res_v32(h)!=0x04034b50||(res_v16(h+6)&1)||res_v16(h+8)!=e.method)return 0;
- uint64_t at=(uint64_t)e.offset+30+res_v16(h+26)+res_v16(h+28);
- if(!e.method){if(e.length!=e.compressed||!res_vat(f,at,out,e.length))return 0;}
+ if(!vat(f,e.offset,h,30)||v32(h)!=0x04034b50||(v16(h+6)&1)||v16(h+8)!=e.method)return 0;
+ uint64_t at=(uint64_t)e.offset+30+v16(h+26)+v16(h+28);
+ if(!e.method){if(e.length!=e.compressed||!vat(f,at,out,e.length))return 0;}
  else{
   U8*raw=malloc(e.compressed);if(!raw)return 0;int ok=0;
   z_stream s={0};s.next_in=raw;s.avail_in=e.compressed;s.next_out=out;s.avail_out=e.length;
-  if(res_vat(f,at,raw,e.compressed)&&inflateInit2(&s,-15)==Z_OK){
+  if(vat(f,at,raw,e.compressed)&&inflateInit2(&s,-15)==Z_OK){
    ok=inflate(&s,Z_FINISH)==Z_STREAM_END&&s.total_out==e.length;inflateEnd(&s);
   }
   free(raw);if(!ok)return 0;
@@ -100,7 +100,7 @@ static int servePack(int fd,const char *url,U8 **out,size_t *outLen,long long *s
   }
   for(size_t r=0;r<packs[i].ix.count;r++){
    if(strcmp(packs[i].ix.rows[r].name,rel))continue;
-   res_VEntry e=packs[i].ix.rows[r].e;
+   VEntry e=packs[i].ix.rows[r].e;
    if(!e.length||e.length>32*1024*1024){fclose(f);return 0;}
    U8 *data=malloc(e.length);
    if(!data||!vread_res(f,e,data)){free(data);fclose(f);return 0;}
@@ -188,7 +188,7 @@ static int startHost(const char *path,const char *packsPath){
  addr.sin_len=sizeof(addr);
 #endif
  socklen_t len=sizeof(addr);
- if(listener<0||bind(listener,(void*)&addr,len)||getsockname(listener,(void*)&addr,&len)||listen(listener,48))return 0;
+ if(listener<0||bind(listener,(void*)&addr,&len)||getsockname(listener,(void*)&addr,&len)||listen(listener,48))return 0;
  int port=ntohs(addr.sin_port);
  snprintf(host,sizeof(host),"\r\nHost: 127.0.0.1:%d\r\n",port);
  for(int i=0;i<3;i++){pthread_t t;if(pthread_create(&t,NULL,worker,NULL))return 0;pthread_detach(t);}
