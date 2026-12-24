@@ -37,8 +37,9 @@ def bindEngine(s):
     inject = ('(function(){\n' + combat
               + '\nwindow.resolveNativeBattle=resolveNativeBattle;\nwindow.mgCombat={resolveNativeBattle};\n})();\n')
     runner = HERE.joinpath('quest_runner.js').read_text(encoding='utf-8').split('if (typeof module')[0]
+    ui = HERE.joinpath('battle_ui.js').read_text(encoding='utf-8').split('if (typeof module')[0]
     s = once(s, 'async function setupGame(P,S,catalog,acceptBattleRuntime){',
-             'async function setupGame(P,S,catalog,acceptBattleRuntime){\n' + inject + runner + '\n')
+             'async function setupGame(P,S,catalog,acceptBattleRuntime){\n' + inject + runner + ui + '\n')
     # 3) setupGame 的调用点接受 runtime（定义签名已改，调用点仍是 P,S,catalog）
     s = once(s, 'setupGame(P,S,catalog)', 'setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})')
     return s

@@ -55,7 +55,8 @@
 - [x] iOS 关卡连线（第二片）：build_battle_flow.py 从用户 Build 47（Magia-0.9.17-47-preview.ipa）产出 Build 48（Magia-48-battle.ipa，0.9.18·48 Battle，纯 Python 重写 zip、node --check、CRC 逐条核对）
 - [x] 特殊关卡 victoryRule 来源：主机 battle.js 的 get() 随入场回执下发 rewardPlan.victoryRule（同一对象，客户端不自造）；quest_runner 的 resolveNativeBattle 透传 input.victoryRule；测试含 survive-turn-limit-v1 存活判胜
 - [x] 键派发与边界修正：resolveNativeBattle 缺 enemyKey 时按 w<波>-e<序> 补派；verify 的 hpRemain 边界取 (hpStart||hp)（CN 数据 Boss 本体 hpStart=0、真实 HP 在 hp）
-- [ ] 交互战斗 UI（选盘/目标/撤销——现为自动战斗）+ 真机验证
+- [x] 交互战斗 UI：battle_ui.js（浏览器覆盖层：每回合抽盘→点选≤3→出手，顺序加成由引擎结算）；resolveQuest 增加异步 onTurn 钩子（无钩子=自动战斗，向后兼容）；Build 48 已含 UI（mgBattleUI）
+- [ ] 目标选择/撤销/技能按钮（选盘已可交互；目标仍为引擎自动）+ 真机验证
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
 

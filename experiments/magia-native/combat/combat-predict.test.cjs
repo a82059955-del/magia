@@ -6,11 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { predict, verify } = require('./combat-predict.js');
 
+(async()=>{
 const names = ['prologueBattle1', 'prologueBattle2', 'prologueBattle3'];
 let pass = 0, fail = 0;
 for (const name of names) {
   const native = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name + '.json'), 'utf8'));
-  const result = predict(native);
+  const result = await predict(native);
   const v = verify(native, result);
   const ok = v.ok && result.totalTurn >= 1;
   if (ok) pass++; else fail++;
@@ -24,7 +25,7 @@ const survive = {
   waveList: [{ enemyList: [{ pos: 2, enemyKey: 's-w0-e0', hp: 999999, hpStart: 999999, attack: 100, defence: 0, align: 'FIRE', ai: 0, discType1: 'NORMAL' }] }],
 };
 {
-  const r = predict(survive);
+  const r = await predict(survive);
   const v = verify(survive, r, survive.victoryRule);
   const ok = v.ok && r.result === 'SUCCESSFUL' && r.totalTurn === 3 && r.killNum === 0;
   if (ok) pass++; else fail++;
@@ -36,3 +37,4 @@ const survive = {
 }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+})().catch(e=>{console.error(e);process.exit(1)});

@@ -659,7 +659,9 @@ function linkBossParts(waves) {
 // - survive-turn-limit-v1：回合上限到达且有人存活即胜（波次计满）
 // - rebel1065-turn-or-elimination-v1：全灭或回合上限存活（波次可不满，但 totalWave>0）
 // - bell1061-three-or-elimination-v1：3 回合内全灭（与默认一致，回合上限=3）
-function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel, connect, turnLimit, rand, victoryRule }) {
+// onTurn 钩子（可选异步）：每回合出手前调用，返回该回合的盘（如 UI 选盘）；
+// 返回 null/undefined 时按盘池随机抽（自动战斗）。onTurn 存在时 resolveQuest 返回 Promise。
+async function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel, connect, turnLimit, rand, victoryRule, onTurn }) {
   const waveList = (waves || []).map(w => ({
     enemyList: (w.enemyList || []).map(e => ({ ...e, hp: e.hpStart || e.hp })),
   }));
@@ -671,11 +673,14 @@ function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel,
   const limit = (rule && rule.turnLimit) || turnLimit || 99;
   let allClear = true;
 
-  for (const wave of waveList) {
+  for (let wi = 0; wi < waveList.length; wi++) {
+    const wave = waveList[wi];
     let waveDamage = 0, waveMax = 0;
     while (turn < limit && !isEliminated(wave.enemyList) && !isEliminated(players)) {
       turn++;
-      const r = resolveTurn({ players, enemies: wave.enemyList, discPool, discs, effects, magia, doppel, connect, rand });
+      let chosen = null;
+      if (onTurn) chosen = await onTurn({ players, enemies: wave.enemyList, discPool, turn, wave: wi + 1, waveCount: waveList.length, limit });
+      const r = resolveTurn({ players, enemies: wave.enemyList, discPool, discs: chosen && chosen.length ? chosen : discs, effects, magia, doppel, connect, rand });
       waveDamage += r.totalDamage;
       waveMax = Math.max(waveMax, r.mostDamage);
       killNum += r.killNum;
@@ -967,7 +972,7 @@ function resolveNativeBattle(input) {
   const doppel = firstPlayer && firstPlayer.doppelId ? parseDoppel(input.doppelList, firstPlayer.doppelId, input.artList) : null;
   const connect = firstPlayer && firstPlayer.connectId ? parseConnect(input.connectList, firstPlayer.connectId, input.artList) : null;
   const turnLimit = (input.scenario && input.scenario.limitTurn) || 99;
-  return resolveQuest({ players, waves, discPool: discPool.length ? discPool : null, effects, magia, doppel, connect, turnLimit, rand: 0.05, victoryRule: input.victoryRule });
+  return resolveQuest({ players, waves, discPool: discPool.length ? discPool : null, effects, magia, doppel, connect, turnLimit, rand: 0.05, victoryRule: input.victoryRule, onTurn: input.onTurn });
 }
 
 module.exports = { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, findProvokeUnit, targetShape, gridOf, isDead, isStunned, isCharmed, isImmobile, isConditionBad, isDamageUpState, isNoHeal, hitRate, applyDamage, isEliminated, resolveAttack, resolveBattle, resolveTurn, resolveQuest, aiTarget, findProtector, resolveProtect, resolveMagia, dotDamage, healHp, resolveConnect, resolveStatusTurn, parseArts, parseMagia, parseDoppel, parseConnect, resolveNativeBattle, linkBossParts, discName, discToType, clientDiscToNum, shuffleDiscs, drawDiscs, alignmentRate, K, DISC, STATUS, ALIGN, ALIGNMENT_MATRIX, chargeRate };

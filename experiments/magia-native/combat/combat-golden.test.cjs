@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, targetShape, resolveAttack, resolveBattle, resolveTurn, resolveQuest, resolveProtect, resolveMagia, dotDamage, resolveConnect, resolveStatusTurn, resolveNativeBattle, linkBossParts, parseMagia, isDead, applyDamage, isEliminated, discName, discToType, drawDiscs, aiTarget, hitRate, alignmentRate, DISC, isImmobile } = require('./combat.js');
 
+(async()=>{
 const FIX = path.join(__dirname, 'fixtures');
 function loadFixture(file) {
   return JSON.parse(fs.readFileSync(path.join(FIX, file + '.json'), 'utf-8'));
@@ -165,7 +166,7 @@ for (const c of DAMAGE_CASES) {
 {
   const players = [{ attack: 1000, hp: 10000, maxHp: 10000, defence: 0, align: 'FIRE', mp: 0 }];
   const wave = { enemyList: [{ pos: 5, hpStart: 2000, hp: 2000, attack: 500, defence: 0, align: 'FIRE', enemyKey: 'w0-e0' }] };
-  const res = resolveQuest({ players, waves: [wave], discs: ['NORMAL'], effects: {}, turnLimit: 99, rand: 0.05 });
+  const res = await resolveQuest({ players, waves: [wave], discs: ['NORMAL'], effects: {}, turnLimit: 99, rand: 0.05 });
   const ok = res.result === 'SUCCESSFUL' && res.totalTurn === 2 && res.killNum === 1 && res.waveList[0].totalDamage === 2000 && res.rateHp === 95;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ResolveQuest    result=${res.result} turn=${res.totalTurn} killNum=${res.killNum} totalDamage=${res.waveList[0].totalDamage} rateHp=${res.rateHp}`);
@@ -176,7 +177,7 @@ for (const c of DAMAGE_CASES) {
   const players = [{ attack: 1000, hp: 100000, maxHp: 100000, defence: 0, align: 'FIRE', mp: 0 }];
   const w1 = { enemyList: [{ pos: 5, hpStart: 1000, hp: 1000, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'w0-e0' }] };
   const w2 = { enemyList: [{ pos: 5, hpStart: 2000, hp: 2000, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'w1-e0' }] };
-  const res = resolveQuest({ players, waves: [w1, w2], discs: ['NORMAL'], effects: {}, turnLimit: 99, rand: 0.05 });
+  const res = await resolveQuest({ players, waves: [w1, w2], discs: ['NORMAL'], effects: {}, turnLimit: 99, rand: 0.05 });
   const ok = res.result === 'SUCCESSFUL' && res.totalWave === 2 && res.totalTurn === 3 && res.killNum === 2 && res.waveList.length === 2 && res.waveList[0].totalDamage === 1000 && res.waveList[1].totalDamage === 2000;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  MultiWave       result=${res.result} wave=${res.totalWave} turn=${res.totalTurn} killNum=${res.killNum} waveList=${JSON.stringify(res.waveList)}`);
@@ -204,7 +205,7 @@ for (const c of DAMAGE_CASES) {
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  Magia           damage=${r.damage} mp=${r.mp} killed=${r.killed} win=${r.win}`);
   // 结算合同（offline/src/settlement.js validateResult）：结果行回显输入属性；胜负=全部波次+全部击杀
-  const q = resolveNativeBattle({
+  const q = await resolveNativeBattle({
     scenario: { limitTurn: 99 },
     playerList: [{ cardId: 20014, pos: 5, hp: 5000, attack: 4800, defence: 3800, align: 'LIGHT', blast: 0, charge: 0, mpup: 0, rateGainMpAtk: 1000, rateGainMpDef: 1000, discType1: 'RANGE_V', discType2: 'RANGE_V', discType3: 'RANGE_V' }],
     waveList: [{ enemyList: [{ pos: 2, enemyKey: 'q1-w0-e0', hp: 100, attack: 0, defence: 0, align: 'LIGHT', ai: 0, discType1: 'NORMAL' }] }],
@@ -243,21 +244,31 @@ for (const c of DAMAGE_CASES) {
   const emOk = emPlayer.hp === 2000 && emEnemy.mp === 0; // 3000 伤害（1000 攻×300%），MP 1000→0
   emOk ? pass++ : fail++;
   console.log(`${emOk ? 'PASS' : 'FAIL'}  EnemyMagia      hp=${emPlayer.hp}(want2000) mp=${emEnemy.mp}(want0)`);
+  // onTurn 钩子（交互战斗）：每回合按 UI 所选盘结算（此处固定 3 张 NORMAL）
+  const ot = await resolveNativeBattle({
+    scenario: { limitTurn: 99 },
+    playerList: [{ cardId: 1, pos: 5, hp: 5000, attack: 1000, defence: 0, align: 'FIRE', blast: 0, charge: 0, mpup: 0, rateGainMpAtk: 1000, rateGainMpDef: 1000, discType1: 'NORMAL', discType2: 'NORMAL', discType3: 'NORMAL' }],
+    waveList: [{ enemyList: [{ pos: 2, enemyKey: 'ot-w0-e0', hp: 5000, attack: 0, defence: 0, align: 'FIRE', ai: 0, discType1: 'NORMAL' }] }],
+    onTurn: async (state) => ['NORMAL', 'NORMAL', 'NORMAL'],
+  });
+  const otOk = ot.result === 'SUCCESSFUL' && ot.totalTurn === 2 && ot.killNum === 1 && ot.waveList[0].totalDamage === 5000;
+  otOk ? pass++ : fail++;
+  console.log(`${otOk ? 'PASS' : 'FAIL'}  OnTurnHook      result=${ot.result} turn=${ot.totalTurn} dmg=${ot.waveList[0].totalDamage} (want SUCCESSFUL/2/5000)`);
   // 特殊胜负规则（settlement.js victoryRule）：回合上限存活即胜（survive / rebel）
   const survBase = {
     players: [{ hp: 2000, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }],
     waves: [{ enemyList: [{ pos: 2, hp: 999999, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'e0', ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 }] }],
     discPool: [], discs: ['NORMAL', 'NORMAL', 'NORMAL'], rand: 0.05,
   };
-  const surv = resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'survive-turn-limit-v1', turnLimit: 3 } }));
+  const surv = await resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'survive-turn-limit-v1', turnLimit: 3 } }));
   const survOk = surv.result === 'SUCCESSFUL' && surv.totalTurn === 3 && surv.totalWave === 1 && surv.killNum === 0;
   survOk ? pass++ : fail++;
   console.log(`${survOk ? 'PASS' : 'FAIL'}  SurviveRule     result=${surv.result} turn=${surv.totalTurn} kill=${surv.killNum} (want SUCCESSFUL/3/0)`);
-  const reb = resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 3 } }));
+  const reb = await resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 3 } }));
   const rebOk = reb.result === 'SUCCESSFUL' && reb.totalTurn === 3 && reb.failedType === 'NONE';
   rebOk ? pass++ : fail++;
   console.log(`${rebOk ? 'PASS' : 'FAIL'}  RebelRule       result=${reb.result} turn=${reb.totalTurn} (want SUCCESSFUL/3)`);
-  const survLose = resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'survive-turn-limit-v1', turnLimit: 3 }, players: [{ hp: 10, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }], waves: [{ enemyList: [{ pos: 2, hp: 999999, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'e0', ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 }] }] }));
+  const survLose = await resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'survive-turn-limit-v1', turnLimit: 3 }, players: [{ hp: 10, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }], waves: [{ enemyList: [{ pos: 2, hp: 999999, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'e0', ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 }] }] }));
   const survLoseOk = survLose.result === 'FAILED' && survLose.failedType === 'GAMEOVER'; // 回合内全灭 = 失败
   survLoseOk ? pass++ : fail++;
   console.log(`${survLoseOk ? 'PASS' : 'FAIL'}  SurviveLose     result=${survLose.result}/${survLose.failedType} (want FAILED/GAMEOVER)`);
@@ -270,14 +281,14 @@ for (const c of DAMAGE_CASES) {
     ],
     discPool: [], discs: ['NORMAL', 'NORMAL', 'NORMAL'], rand: 0.05,
   };
-  const bell2 = resolveQuest(Object.assign(JSON.parse(JSON.stringify(bell2Base)), { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 99 } }));
+  const bell2 = await resolveQuest(Object.assign(JSON.parse(JSON.stringify(bell2Base)), { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 99 } }));
   const bell2Ok = bell2.result === 'SUCCESSFUL' && bell2.totalWave === 2 && bell2.killNum === 5 && bell2.totalTurn <= 99;
   bell2Ok ? pass++ : fail++;
   console.log(`${bell2Ok ? 'PASS' : 'FAIL'}  BellSecond      result=${bell2.result} wave=${bell2.totalWave} kill=${bell2.killNum} (want SUCCESSFUL/2/5)`);
   // nanoha1096 同型（1 波 5 体，回合上限 10 存活路径）
   const nanoBase = JSON.parse(JSON.stringify(survBase));
   nanoBase.players[0].hp = 99999;
-  const nano = resolveQuest(Object.assign(nanoBase, { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 10 } }));
+  const nano = await resolveQuest(Object.assign(nanoBase, { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 10 } }));
   const nanoOk = nano.result === 'SUCCESSFUL' && nano.totalTurn === 10;
   nanoOk ? pass++ : fail++;
   console.log(`${nanoOk ? 'PASS' : 'FAIL'}  NanohaLimit     result=${nano.result} turn=${nano.totalTurn} (want SUCCESSFUL/10)`);
@@ -356,7 +367,7 @@ for (const c of DAMAGE_CASES) {
 // ── 原生输入适配层（resolveNativeBattle：直接吃 fixture → 回执）──
 {
   const obj = loadFixture('json_e09327');  // WeakWater：敌人 hp400，水弱点，任一盘一回合击杀
-  const res = resolveNativeBattle(obj);
+  const res = await resolveNativeBattle(obj);
   const ok = res.result === 'SUCCESSFUL' && res.killNum === 1 && res.waveList[0].totalDamage >= 2000;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  NativeBattle    result=${res.result} killNum=${res.killNum} totalDamage=${res.waveList[0].totalDamage} (盘池抽盘)`);
@@ -365,7 +376,7 @@ for (const c of DAMAGE_CASES) {
 // ── 回执字段对齐 settlement.js（playerList/enemyList/计数）──
 {
   const obj = loadFixture('json_e09327');
-  const res = resolveNativeBattle(obj);
+  const res = await resolveNativeBattle(obj);
   const p = res.playerList[0];
   const e = res.enemyList[0];
   const ok = res.result === 'SUCCESSFUL'
@@ -459,7 +470,7 @@ for (const c of DAMAGE_CASES) {
     magiaList: [{ magiaId: 100111, artList: [100300101] }],
     connectList: [{ connectId: 10011, artList: [200400401] }],
   };
-  const res = resolveNativeBattle(input);
+  const res = await resolveNativeBattle(input);
   const ok = res.result === 'SUCCESSFUL' && res.totalWave === 2 && res.killNum === 2 && res.waveList.length === 2 && res.enemyList.length === 2;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  EndToEnd        result=${res.result} wave=${res.totalWave} turn=${res.totalTurn} killNum=${res.killNum} enemyList=${res.enemyList.length}`);
@@ -595,3 +606,4 @@ for (const c of DAMAGE_CASES) {
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
+})().catch(e=>{console.error(e);process.exit(1)});

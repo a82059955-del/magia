@@ -8,9 +8,21 @@ function createQuestRunner() {
   function prepare(source) {
     if (typeof resolveNativeBattle !== "function") throw Error("combat engine unavailable");
     return {
-      start(data, events) {
+      async start(data, events) {
         if (!events || typeof events.finish !== "function") throw Error("battle events unavailable");
-        const report = resolveNativeBattle(data);
+        // 浏览器端：交互战斗界面（每回合抽盘→点选→出手）；无 DOM（测试/宿主）时自动战斗
+        let report;
+        if (typeof window !== "undefined" && window.document && typeof window.mgBattleUI === "function") {
+          const ui = window.mgBattleUI();
+          ui.mount();
+          try {
+            report = await resolveNativeBattle(Object.assign({}, data, { onTurn: ui.onTurn }));
+          } finally {
+            ui.unmount();
+          }
+        } else {
+          report = await resolveNativeBattle(data);
+        }
         const record = data?.webData?.userQuestBattleResultList?.[0];
         if (record && record.id != null) report.userQuestBattleResultId = record.id;
         // 引擎回执 = settlement.js validateResult 的合同形状（result/failedType/
