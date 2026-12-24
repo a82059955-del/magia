@@ -600,25 +600,26 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     }
   }
   // 敌方反击（行动不能组 bit7：魅了/晕/束缚者跳过；AI 类型选目标；MP 攒满放 Magia/Doppel；盘池随机选盘）
+  // resolveBattle 契约：先给每个敌方单位定盘+定目标（tickets），再按序结算——前面的击杀不改变后面已定的目标
+  const enemyTickets = [];
   for (const e of (enemies || []).filter(x => !isDead(x) && !isImmobile(x) && !(x.part && (x.attack || 0) <= 0))) {
     const t = aiTarget(players, e.ai, e, aiOpts);
     if (!t) break;
-    // 敌方 Magia/Doppel（isCastMagiaOrDoppel → checkEnabledMagia/Doppel：MP≥cost 且拥有该 art）
-    if (e.doppel && (e.mp || 0) >= (e.doppel.cost || 2000)) {
-      resolveMagia({ attacker: e, enemies: players, magiaEffect: e.doppel.effect, mpCost: e.doppel.cost, rand, isDoppel: true, targetType: e.doppel.targetType });
-      continue;
-    }
-    if (e.magia && (e.mp || 0) >= (e.magia.cost || 1000)) {
-      resolveMagia({ attacker: e, enemies: players, magiaEffect: e.magia.effect, mpCost: e.magia.cost, rand, targetType: e.magia.targetType });
-      continue;
-    }
+    if (e.doppel && (e.mp || 0) >= (e.doppel.cost || 2000)) { enemyTickets.push({ e, kind: 'doppel' }); continue; }
+    if (e.magia && (e.mp || 0) >= (e.magia.cost || 1000)) { enemyTickets.push({ e, kind: 'magia' }); continue; }
     const disc = (e.discPool && e.discPool.length) ? drawDiscs(e.discPool, 1)[0] : 'NORMAL';
+    enemyTickets.push({ e, kind: 'disc', disc, target: t });
+  }
+  for (const tk of enemyTickets) {
+    if (isEliminated(players)) break;
+    const e = tk.e;
+    if (tk.kind === 'doppel') { resolveMagia({ attacker: e, enemies: players, magiaEffect: e.doppel.effect, mpCost: e.doppel.cost, rand, isDoppel: true, targetType: e.doppel.targetType }); continue; }
+    if (tk.kind === 'magia') { resolveMagia({ attacker: e, enemies: players, magiaEffect: e.magia.effect, mpCost: e.magia.cost, rand, targetType: e.magia.targetType }); continue; }
     // 目标段（锁定=AI选择 → 挑衅 → 范围 → 保护）复用 resolveAttack
-    const r = resolveAttack({ attacker: e, enemies: players, disc, effects: {}, rand, lockOnTarget: t });
+    const r = resolveAttack({ attacker: e, enemies: players, disc: tk.disc, effects: {}, rand, lockOnTarget: tk.target });
     if (r.killed) deadNum++;
     // 敌方 MP 回蓝（盘种基础 × rateGainMpAtk）
-    e.mp = (e.mp || 0) + calcMpGain({ discType: discToType(disc), order: 0, mp: e.mp, rateGainMpAtk: e.rateGainMpAtk || 1.0, over100Buff: 0 });
-    if (isEliminated(players)) break;
+    e.mp = (e.mp || 0) + calcMpGain({ discType: discToType(tk.disc), order: 0, mp: e.mp, rateGainMpAtk: e.rateGainMpAtk || 1.0, over100Buff: 0 });
   }
   return { totalDamage, mostDamage, killNum, deadNum, diskAccele, diskBlast, diskCharge, magiaNum, doppelNum, connectNum };
 }
@@ -680,7 +681,12 @@ function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel,
     totalWave: resultWaveList.length, totalTurn: turn, continueNum: 0, clearTime: 0,
     killNum, deadNum,
     waveList: resultWaveList,
-    playerList: players.map(p => ({ cardId: p.cardId, hp: p.maxHp, hpRemain: p.hp, mpRemain: p.mp || 0 })),
+    // 结算合同（offline/src/settlement.js validateResult）：每行回显输入属性 + pos/cardId 匹配
+    playerList: players.map(p => ({
+      cardId: p.cardId, pos: p.pos, hp: p.maxHp, hpRemain: p.hp, mpRemain: p.mp || 0,
+      attack: p.attack, defence: p.defence, blast: p.blast || 0, charge: p.charge || 0, mpup: p.mpup || 0,
+      rateGainMpAtk: p.rateGainMpAtkRaw || 1000, rateGainMpDef: p.rateGainMpDefRaw || 1000,
+    })),
     enemyList,
     rateHp: players.length ? Math.round(players[0].hp / (players[0].maxHp || 1) * 100) : 0,
     diskAcceleNum, diskBlastNum, diskChargeNum,
@@ -860,8 +866,10 @@ function resolveNativeBattle(input) {
     attack: p.attack, defence: p.defence, hp: p.hp || p.hpStart, maxHp: p.hp || p.hpStart,
     align: p.align, mp: 0, pos: p.pos, disc: p.disc, cardId: p.cardId,
     isLeader: !!p.leader,
+    blast: p.blast || 0, charge: p.charge || 0, mpup: p.mpup || 0,
     rateGainMpAtk: (p.rateGainMpAtk || 1000) / 1000,  // 千分比 → 倍率
     rateGainMpDef: (p.rateGainMpDef || 1000) / 1000,
+    rateGainMpAtkRaw: p.rateGainMpAtk || 1000, rateGainMpDefRaw: p.rateGainMpDef || 1000,
   }));
   const waves = (input.waveList || []).map(w => ({
     enemyList: (w.enemyList || []).map(en => {

@@ -203,6 +203,31 @@ for (const c of DAMAGE_CASES) {
   const ok = r.ok && r.damage === 3000 && r.mp === 0 && r.killed && r.win;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  Magia           damage=${r.damage} mp=${r.mp} killed=${r.killed} win=${r.win}`);
+  // 结算合同（offline/src/settlement.js validateResult）：结果行回显输入属性；胜负=全部波次+全部击杀
+  const q = resolveNativeBattle({
+    scenario: { limitTurn: 99 },
+    playerList: [{ cardId: 20014, pos: 5, hp: 5000, attack: 4800, defence: 3800, align: 'LIGHT', blast: 0, charge: 0, mpup: 0, rateGainMpAtk: 1000, rateGainMpDef: 1000, discType1: 'RANGE_V', discType2: 'RANGE_V', discType3: 'RANGE_V' }],
+    waveList: [{ enemyList: [{ pos: 2, enemyKey: 'q1-w0-e0', hp: 100, attack: 0, defence: 0, align: 'LIGHT', ai: 0, discType1: 'NORMAL' }] }],
+  });
+  const row = q.playerList[0];
+  const okRow = q.result === 'SUCCESSFUL' && q.totalWave === 1 && q.killNum === 1 && q.totalTurn === 1 &&
+    row.cardId === 20014 && row.pos === 5 && row.hp === 5000 && row.hpRemain <= 5000 &&
+    row.attack === 4800 && row.defence === 3800 && row.blast === 0 && row.charge === 0 && row.mpup === 0 &&
+    row.rateGainMpAtk === 1000 && row.rateGainMpDef === 1000 &&
+    q.waveList.length === 1 && q.waveList[0].mostDamage <= q.waveList[0].totalDamage &&
+    q.enemyList.length === 1 && q.enemyList[0].enemyKey === 'q1-w0-e0' && q.enemyList[0].hpRemain === 0;
+  okRow ? pass++ : fail++;
+  console.log(`${okRow ? 'PASS' : 'FAIL'}  SettleContract  result=${q.result} kill=${q.killNum} hpRemain=${row.hpRemain} failedType=${q.failedType}`);
+  // 敌方 tickets 先定后打：首个击杀不改变后续敌方已定目标（resolveBattle 契约）
+  const tkPlayers = [{ hp: 100, attack: 0, defence: 0, align: 'FIRE', pos: 1 }, { hp: 10, attack: 0, defence: 0, align: 'FIRE', pos: 2 }, { hp: 100, attack: 0, defence: 0, align: 'FIRE', pos: 3 }];
+  const tkEnemies = [
+    { pos: 4, hp: 99999, attack: 100, defence: 0, align: 'FIRE', ai: 3, discPool: [1], mp: 0 },
+    { pos: 5, hp: 99999, attack: 100, defence: 0, align: 'FIRE', ai: 3, discPool: [1], mp: 0 },
+  ];
+  resolveTurn({ players: tkPlayers, enemies: tkEnemies, discPool: [], discs: ['NORMAL', 'NORMAL', 'NORMAL'], rand: 0.05, aiOpts: { rand100: 0, randPick: 0 } });
+  const tkOk = tkPlayers[0].hp === 0 && tkPlayers[1].hp === 10 && tkPlayers[2].hp === 100; // 两个敌人先定同目标 pos1，pos1 死后第二发不改目标
+  tkOk ? pass++ : fail++;
+  console.log(`${tkOk ? 'PASS' : 'FAIL'}  EnemyTickets    hp=${tkPlayers.map(p => p.hp).join('/')} (want 0/10/100)`);
   // Boss 部位：部位 HP=本体 maxHp；攻击部位不掉本体血；本体死即全灭（部位随本体消灭）
   const waves = linkBossParts([{ enemyList: [
     { pos: 2, hp: 0, maxHp: 0, attack: 0, defence: 100, align: 'WATER', part: true, posBody: 5 },

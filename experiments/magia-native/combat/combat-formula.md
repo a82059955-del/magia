@@ -143,3 +143,10 @@ condition 1-13 → 状态位 7,7,7, 8,8,8, 9,9,9, 10, 11, 13, 14
 - 本体死亡即战斗结束（胜负只看非部位单位），部位随本体一并消灭。
 - 攻击力为 0 的部位不参与敌方反击。
 - ⚠ 部位 HP 继承与伤害传递规则基于数据样本与 linkBoss 反汇编推断，待安卓实跑逐行确认。
+
+
+## 结算合同（安卓离线版 settlement.js validateResult 对齐）
+
+- 结果字段：`result`(SUCCESSFUL/FAILED)、`failedType`(NONE/RETIRE/GIVEUP/GAMEOVER)、`totalWave/totalTurn/continueNum/clearTime/killNum/deadNum`、`waveList[{totalDamage,mostDamage}]`(mostDamage≤totalDamage)、`playerList` 每行回显输入属性（cardId/pos/hp=入场 HP/hpRemain≤hp/mpRemain/attack/defence/blast/charge/mpup/rateGainMpAtk/rateGainMpDef）、`enemyList[{enemyKey,hpRemain}]`(hpRemain≤hpStart)。
+- 胜负：`SUCCESSFUL` 要求 `totalWave === 输入波数` 且 `killNum ≥ requiredKills`（全部本体击杀）；`deadNum ≥ 结算时 hpRemain=0 的玩家人数`；killNum 累计击破（含复活后再被击破）。
+- 部位链接验证（enemyCount）：部位必须 `hp===0 && hpStart===0` 且本体 `hp>0`（否则 invalid_enemy_body_link）。
