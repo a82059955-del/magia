@@ -38,7 +38,8 @@
         static int port;
         if (!port) {
             NSString *dir=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"www"];
-            port=startHost(dir.UTF8String);
+            NSString *packs=[self.packs.dir path];
+            port=startHost(dir.UTF8String,packs.UTF8String);
         }
         if (!port) {
             [web loadHTMLString:@"<meta charset=utf-8><h2>本地服务启动失败，请重新启动 Magia。</h2>" baseURL:nil];
