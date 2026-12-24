@@ -2,8 +2,8 @@ name: Build Magia Lite player
 on:
   workflow_dispatch:
   push:
-    branches: [ios-0.9.1-resources]
-    paths: ['original/ios/Main.m', 'original/ios/Packs.h', 'original/audio/SDKPlayer.h', 'original/audio/build_player.sh', '.github/workflows/magia-player.yml']
+    branches: [main, ios-0.9.1-resources, "phase1/**"]
+    paths: ['original/ios/*.h', 'original/ios/Main.m', 'original/ios/server.c', 'original/audio/**', '.github/workflows/magia-player.yml']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: MAGIA_ADX_TEST=accepted-2.31.01 bash original/audio/build_player.sh
+      - run: bash original/audio/build_player.sh
       - run: |
           xcrun vtool -show-build build/Magia
           /usr/bin/strings -a build/Magia > /tmp/strings.txt
