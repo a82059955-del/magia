@@ -87,6 +87,15 @@ def patchQuest101(s):
    if(c==='game:321,saveDataCallback'){''')
     return s
 
+def patchCollection(s):
+    # 包 2（图鉴图片）补入目录与 keys——构建链的 battle106 步骤曾漏掉（UI 只显示 7 个包）
+    if "catalog['2']" not in s:
+        s = once(s, "catalog['6']=['⑥ 战斗模型'",
+                 "catalog['2']=['图鉴图片','cn_base_02.zip',957669887,'可选补充包 · 按文件路径查找图鉴原图，未匹配时保留缺图提示。']\n"
+                 "catalog['6']=['⑥ 战斗模型'")
+        s = once(s, "const keys=['5','4','11','12','13','6','9']", "const keys=['5','4','11','12','13','2','6','9']")
+    return s
+
 def build(base, out):
     if out == base: raise ValueError('input collision')
     d = Path(out).with_name('build47-stage')
@@ -100,8 +109,9 @@ def build(base, out):
             patch = {ROOT + 'Info.plist': plistlib.dumps(meta)}
             engine = bindEngine(z.read(WEB + 'engine.js').decode())
             entry = patchQuest101(z.read(WEB + 'entry.js').decode())
+            collection = patchCollection(z.read(WEB + 'collection.js').decode())
             launcher = once(z.read(WEB + 'launcher.html').decode(), '0.9.17 · 47', '0.9.18 · 48 Battle')
-            for name, data in [(WEB + 'engine.js', engine), (WEB + 'entry.js', entry), (WEB + 'launcher.html', launcher)]:
+            for name, data in [(WEB + 'engine.js', engine), (WEB + 'entry.js', entry), (WEB + 'collection.js', collection), (WEB + 'launcher.html', launcher)]:
                 patch[name] = data.encode()
             stage = tmp / 'stage'
             for n, data in patch.items():
