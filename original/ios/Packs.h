@@ -2,6 +2,8 @@
 @interface MagiaPacks : NSObject <WKScriptMessageHandlerWithReply>
 @property(nonatomic) NSInteger port;
 @property(nonatomic,strong) NSMutableDictionary *tasks,*errors;
+// Only access on the main queue. The worker owns the staging file until completion.
+@property(nonatomic,strong) NSMutableSet<NSString *> *checking;
 @property(nonatomic,strong) NSURL *dir;
 @property(nonatomic,strong) NSDictionary *spec;
 @property(nonatomic,copy) void (^audioControl)(NSString*,NSString*);
@@ -11,6 +13,7 @@
 - (instancetype)init {
  if ((self=[super init])) {
   self.tasks=[NSMutableDictionary dictionary];self.errors=[NSMutableDictionary dictionary];
+  self.checking=[NSMutableSet set];
   self.spec=@{
    @"6":@[@"cn_base_03.zip",@1422289288,@"3feca234ed824a26f27906d3108c9e83312015603f384dba23729cb73d923930"],
    @"9":@[@"cn_base_06.zip",@1135265479,@"06222b97088eed93f316ec8040280bbccef1015918d37e58d139133ae8c70bd2"],
@@ -51,6 +54,11 @@
  NSString *key=[args[@"key"] description], *op=args[@"op"];
  NSArray *spec=self.spec[key];
  if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"2",@"4",@"5",@"6",@"9",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && !(([key isEqual:@"2"] || [key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"] || [key isEqual:@"6"] || [key isEqual:@"9"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
+ BOOL checking=[self.checking containsObject:key];
+ if(checking && ![op isEqual:@"status"] && ![op isEqual:@"read"] &&
+    ![op isEqual:@"aacPause"] && ![op isEqual:@"aacResume"]){
+   reply(nil,@"资源包正在校验，请稍后重试");return;
+ }
  NSURL *path=[self.dir URLByAppendingPathComponent:spec[0]];
  NSFileManager *fm=NSFileManager.defaultManager;
  NSURLSessionDownloadTask *task=self.tasks[key];
@@ -68,13 +76,16 @@
    if(!ok){reply(nil,@"写入失败，请检查剩余空间");return;}
    reply(@YES,nil);return;
  }
- if(([op isEqual:@"verify"]&&ready)||([op isEqual:@"finish"]&&!ready&&!task)){
+ if(([op isEqual:@"verify"]&&ready&&!task)||([op isEqual:@"finish"]&&!ready&&!task)){
+   [self.checking addObject:key];
    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
      BOOL ok=[self verify:ready?path:part spec:spec];
      if(!ready&&ok)ok=[fm moveItemAtURL:part toURL:path error:nil];
      if(!ready)[fm removeItemAtURL:part error:nil];
      if(ok)[fm removeItemAtURL:resume error:nil];
-     dispatch_async(dispatch_get_main_queue(),^{if(ok){[self.errors removeObjectForKey:key];if(self.audioControl)self.audioControl(@"scan",key);}reply(@(ok),nil);});
+     dispatch_async(dispatch_get_main_queue(),^{
+       [self.checking removeObject:key];
+       if(ok){[self.errors removeObjectForKey:key];if(self.audioControl)self.audioControl(@"scan",key);}reply(@(ok),nil);});
    });return;
  }
  if([op isEqual:@"pause"]&&task){
