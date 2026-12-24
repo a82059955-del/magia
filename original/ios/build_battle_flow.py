@@ -18,9 +18,10 @@ def once(s, old, new):
     return s.replace(old, new)
 
 def bindEngine(s):
-    # 1) battle_input + quest_runtime（bind_quest_runtime.cjs 等价）
-    source = (HERE.joinpath('battle_input.js').read_text(encoding='utf-8')
-              + HERE.joinpath('quest_runtime.js').read_text(encoding='utf-8')).split('\nif (typeof module')[0]
+    # 1) battle_input + quest_runtime（bind_quest_runtime.cjs 等价；必须逐文件截断，拼起来再截会把 runtime 整段切掉）
+    source = "\n".join(
+        HERE.joinpath(f).read_text(encoding='utf-8').split('\nif (typeof module')[0]
+        for f in ('battle_input.js', 'quest_runtime.js'))
     s = once(s, 'async function setupGame(P,S,catalog){',
              'async function setupGame(P,S,catalog,acceptBattleRuntime){\n' + source)
     s = once(s, ' window.iosGame={\n   support,', '''
