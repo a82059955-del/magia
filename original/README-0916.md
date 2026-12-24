@@ -38,3 +38,9 @@ python3 original/packui106_test.py "$web" packs
 ```
 
 横屏 Chromium 测试覆盖 844×390、667×375，使用真实 ZIP 读取和模拟下载状态。真机续传、存储空间不足、原生下载校验和 WKWebView 触控仍待复查。
+
+## 交付记录
+
+[原生构建](https://github.com/a82059955-del/magia/actions/runs/51471486097) 使用 b91ebb8，打包脚本及测试使用 171f2a9。实包解压后 23 个 Node 脚本通过，两个完整 ZIP 的 SHA-256 与主程序内的校验值一致，真实 ZIP 读取测试、横屏界面测试及 ARM64 端口布局检查通过。macOS 原生合成静音 HCA → M4A → PCM 测试回读到 1,024 帧、44,100 Hz。没有用受保护音频做回读测试。
+
+IPA SHA-256 为 `4241de903c48149b39a787e4660545310e7b2a567dd918d3af02eabb570871f0`。
