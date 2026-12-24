@@ -36,8 +36,31 @@
   api.postMessage({op:'bgm',file:id}).then(outcome=>{
    if(turn!==generation)return
    if(outcome==='stopped'){queued='';report('已停止')}
-   else report(outcome==='notInstalled'?'未安装声音包 12':outcome==='notFound'?'声音包中无此曲目':outcome)
+   else if(outcome==='notInstalled'){queued='';report('未安装声音包 12');offerVoicePack()}
+   else report(outcome==='notFound'?'声音包中无此曲目':outcome)
   }).catch(()=>{if(turn===generation){queued='';report('音乐加载失败，请重试')}})
+ }
+ // 声音包缺失时的游戏内下载入口（原生 download op；进度可在图鉴资源页查看）
+ function offerVoicePack(){
+  if(!window.webkit?.messageHandlers?.magiaPacks||document.getElementById('mgPackPrompt'))return
+  const panel=document.createElement('div')
+  panel.id='mgPackPrompt'
+  panel.style.cssText='position:fixed;z-index:2147483647;width:min(430px,88vw);top:50%;left:50%;transform:translate(-50%,-50%);background:#fffaf6;color:#502c47;border-radius:18px;padding:16px;font:15px system-ui;box-shadow:0 0 0 150vmax #25153080'
+  panel.innerHTML='<p style="margin:0 0 12px">主页配乐与语音需要声音包（约 1.9GB）。下载期间可继续游戏。</p>'
+  const box=document.createElement('div');box.style.cssText='display:flex;gap:8px;justify-content:flex-end'
+  function b(label,fn,primary){
+   const el=document.createElement('button');el.textContent=label
+   el.style.cssText='font:inherit;border-radius:18px;padding:7px 16px;border:1px solid #d6abc1;'+(primary?'background:#a53868;color:white':'background:white;color:inherit')
+   el.onclick=fn;box.append(el)
+  }
+  b('取消',()=>panel.remove())
+  b('下载声音包',()=>{
+   window.webkit.messageHandlers.magiaPacks.postMessage({op:'download',key:'12'}).then(ok=>{
+    if(ok){panel.innerHTML='<p style="margin:0">声音包开始下载，可到 离线菜单 → 资源管理 查看进度。</p>'}
+    else panel.remove()
+   }).catch(()=>panel.remove())
+  },true)
+  panel.append(box);document.body.append(panel)
  }
  function resume(){
   if(!context||paused||document.hidden||!queued)return
@@ -153,5 +176,6 @@
   return {id:queued,volume,status,peak,loopEnd:node?.loopEnd,state:context?.state}
  }
  window.mgMusic={mount,command,panel,controls,stop,download,inspect}
+ window.mgOfferVoicePack=offerVoicePack
  if(gallery)mount()
 })()

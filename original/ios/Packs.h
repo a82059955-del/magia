@@ -51,7 +51,7 @@
  NSDictionary *args=msg.body;
  NSString *key=[args[@"key"] description], *op=args[@"op"];
  NSArray *spec=self.spec[key];
- if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"2",@"4",@"5",@"6",@"9",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && !(([key isEqual:@"2"] || [key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"] || [key isEqual:@"6"] || [key isEqual:@"9"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
+ if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"2",@"4",@"5",@"6",@"9",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && ![op isEqual:@"download"] && !(([key isEqual:@"2"] || [key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"] || [key isEqual:@"6"] || [key isEqual:@"9"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
  BOOL checking=[self.checking containsObject:key];
  if(checking && ![op isEqual:@"status"] && ![op isEqual:@"read"]){
    reply(nil,@"资源包正在校验，请稍后重试");return;

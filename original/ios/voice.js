@@ -42,6 +42,8 @@
     try{outcome=await api.postMessage({op:'play',cue:id,pack})}catch{outcome='failed'}
     if(seq!==serial)return
     nativePending=false;state=outcome||'failed';last={id,state}
+    // 声音包缺失 → 游戏内下载入口（player.js 提供；同一次会话只提示一次）
+    if(outcome==='notInstalled')window.mgOfferVoicePack?.()
     continue
    }
    try{
