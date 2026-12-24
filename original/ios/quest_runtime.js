@@ -2,6 +2,7 @@
 // outcome. Never expose a result sender on window, the URL bridge or game pages.
 function createQuestRuntime({session, store, flush, blocked, checkPreparation,
                              canCancelPreparation, ordinaryPaid, abandonPaid}) {
+  const decodeBattle = typeof readBattleInput === "function" ? readBattleInput : require("./battle_input.js");
   const copy = value => JSON.parse(JSON.stringify(value));
   let active = null;
   function requireState(value, message) {
@@ -50,7 +51,7 @@ function createQuestRuntime({session, store, flush, blocked, checkPreparation,
       // Load assets before native/get, which is the Android AP debit boundary.
       const source = preview(ticket);
       const key = JSON.stringify(source);
-      scene = await host.prepare(source);
+      scene = await host.prepare(source, decodeBattle(source));
       requireState(typeof scene?.start === "function", "battle resources unavailable");
       await flush();
       requireState(JSON.stringify(preview(ticket)) === key, "battle changed while loading");
@@ -117,7 +118,7 @@ function createQuestRuntime({session, store, flush, blocked, checkPreparation,
         }, true)
       });
       verify();
-      await scene.start(copy(data), events);
+      await scene.start(copy(data), events, decodeBattle(data));
     } catch (error) {
       if (active === owner) active = null;
       scene?.dispose?.();

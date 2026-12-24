@@ -8,8 +8,9 @@ function once(code, key, value) {
   return parts.join(value);
 }
 module.exports = function bind(code) {
-  const source = fs.readFileSync(path.join(__dirname, "quest_runtime.js"), "utf8")
-    .split('\nif (typeof module')[0];
+  const source = ["battle_input.js","quest_runtime.js"].map(file =>
+    fs.readFileSync(path.join(__dirname, file), "utf8").split('\nif (typeof module')[0]
+  ).join("\n");
   code = once(code, "async function setupGame(P,S,catalog){",
     "async function setupGame(P,S,catalog,acceptBattleRuntime){\n" + source);
   return once(code, " window.iosGame={\n   support,", `

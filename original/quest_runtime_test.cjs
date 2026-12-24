@@ -13,6 +13,23 @@ const api = Function("return " + code.split("async function run(){")[0] +
   'return {setupGame,decode,P:require("./profiles"),S:require("./session"),settle:require("./settlement")}})()')();
 const bin = read("master.bin");
 const catalog = api.decode(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength));
+// Differential check on every native layout in the unmodified catalog.
+// Do not count definitions without a native payload as executable quests.
+const readInput=require("./ios/battle_input.js");
+const tally={definitions:0,waves:0,bodies:0,cells:0,withoutNative:0};
+for (const q of Object.values(catalog.battle.quests)) {
+  if (!q.native) {tally.withoutNative++;continue;}
+  const waves=q.native.waveList;
+  const layouts=waves.map(readInput.layout);
+  const count=layouts.reduce((sum,row)=>sum+row.length,0);
+  assert.equal(count,api.settle.enemyCount(waves));
+  for (const [i,row] of layouts.entries()) {
+    assert.deepEqual(row.flatMap(x=>x.cells).sort(),waves[i].enemyList.map(x=>x.pos).sort());
+    tally.cells+=waves[i].enemyList.length;
+  }
+  tally.definitions++; tally.waves+=waves.length; tally.bodies+=count;
+}
+console.log("PASS native catalog layout",tally);
 let disk = "", writes = 0, failWrite = false;
 const routes = [];
 global.window = {webkit:{messageHandlers:{magiaSaves:{async postMessage({op,slot,value}){
@@ -69,7 +86,24 @@ async function run(){
   assert.equal(ctx.snapshot(),before);
   assert.equal(writes,count);
   let input,events,starts=0;
-  const host={prepare:async()=>({start(n,e){input=n;events=e;starts++;}})};
+  const host={prepare:async(source,preview)=>{
+    assert.equal(preview.enemyCount,api.settle.enemyCount(source.waveList));
+    assert.deepEqual(preview.players.map(p=>p.pos),source.playerList.map(p=>p.pos));
+    return {start(n,e,live){
+      assert.equal(live.enemyCount,api.settle.enemyCount(n.waveList));
+      assert.notEqual(live.players[0],preview.players[0]);
+      assert.deepEqual(live.model,n);
+      assert.equal(live.players[0].loadout.connect[0].definition.connectId,n.playerList[0].connectId);
+      if(q===1019641){
+        const boss=live.waves[0];
+        assert.equal(boss.units.length,1);
+        assert.equal(boss.at(4),boss.at(5));
+        assert.equal(boss.at(5),boss.at(6));
+        assert.equal(boss.at(5).hp,500000);
+      }
+      input=n;events=e;starts++;
+    }};
+  }};
   const open=ctx.port.open(row,host);
   await assert.rejects(ctx.port.open(row,host),/active/);
   await open;
