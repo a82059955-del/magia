@@ -1,0 +1,10 @@
+{
+  "version": "0.9.17",
+  "build": 47,
+  "preview": "local.kamihama.notebook.preview45",
+  "standard": "local.kamihama.notebook",
+  "base": "4dfdf07d36fbf00d9ebfa53744a19bd9cb6dc603382d2eb161e5e796622d5f93",
+  "assets": "1b953a59148a3da4dc9fd67807c7ee41a3e8294393424396c9da746f2e4402e8",
+  "lab": "local.kamihama.notebook.lab47",
+  "labHost": "69c5691dc603686239825ba796c7dad4a33fc836189e30841707a50b8bc4e907"
+}

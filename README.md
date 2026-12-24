@@ -1,5 +1,7 @@
 # Magia · iOS 离线移植
 
+**第一阶段 · [Build 47 档案测试和组装说明](original/release/README.md)**　新增独立档案、三种预设、迁移工具和回归测试。Lab 使用单独标识，仍待真机验证。下表保留上一版审计基线。
+
 对照 [安卓离线版 v1.8.5](https://github.com/HiiragiNemu/ProgettoMagius-1/releases/tag/v1.8.5)。本次核验的是 **0.9.16 Build 46 预览包**。可在启动器选择「序章测试」，用内置三场教学配置模拟操作。普通关卡仍停在出击准备，尚不能完成实战。
 
 [功能差距与验证结果](docs/android-v185-parity.md) · [开发计划](original/ROADMAP.md) · [逐文件清单](docs/audit/build46.json) · [构建交接](HANDOFF.md)
