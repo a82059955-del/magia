@@ -1,0 +1,1489 @@
+{
+ "build": "46",
+ "module_counts": {
+  "source_present": 76,
+  "not_in_factory": 7,
+  "modified": 1
+ },
+ "path_counts": {
+  "identical": 440,
+  "different": 55
+ },
+ "android_adv": 10468,
+ "ios_index": 10355,
+ "omitted_count": 113,
+ "omitted_nonempty": 112,
+ "modules": {
+  "account-attendance": "source_present",
+  "activity-override": "source_present",
+  "activity-timeline": "source_present",
+  "ap": "source_present",
+  "archived-friends": "source_present",
+  "arena-mission": "source_present",
+  "arena-progress": "source_present",
+  "arena-ranking-local": "source_present",
+  "arena-ranking-original-native": "source_present",
+  "arena-ranking-original-rules": "source_present",
+  "arena-ranking-original": "source_present",
+  "arena": "source_present",
+  "attribute-enhancement": "source_present",
+  "battle": "source_present",
+  "campaign-box": "source_present",
+  "collection-galleries": "source_present",
+  "content-clock": "source_present",
+  "daily-tower": "source_present",
+  "doppel-missions": "source_present",
+  "event-accomplish-selection": "source_present",
+  "event-branch": "source_present",
+  "event-records": "source_present",
+  "event-singleraid-known-points": "source_present",
+  "event-three-accomplish": "source_present",
+  "event-tower": "source_present",
+  "event-training": "source_present",
+  "event-witch": "source_present",
+  "extermination-progress": "source_present",
+  "extermination": "source_present",
+  "full-unlock-growth": "not_in_factory",
+  "gacha-discovery": "source_present",
+  "gacha-history-maintenance": "not_in_factory",
+  "gacha-odds": "source_present",
+  "gacha": "source_present",
+  "group-battle-missions": "source_present",
+  "group-battle-pages": "source_present",
+  "group-battle-periods": "source_present",
+  "group-battle": "source_present",
+  "growth": "source_present",
+  "login-milestones": "source_present",
+  "login-stories": "source_present",
+  "mental-enhancement": "source_present",
+  "mirror-finale": "source_present",
+  "mission-progress": "source_present",
+  "missions": "source_present",
+  "museum-history": "source_present",
+  "museum-missions": "source_present",
+  "museum": "source_present",
+  "nanoha-point-story": "source_present",
+  "native-continue": "source_present",
+  "native-display-aliases": "source_present",
+  "offline-bootstrap": "not_in_factory",
+  "offline-entry": "not_in_factory",
+  "offline-service": "not_in_factory",
+  "offline-state": "source_present",
+  "offline-transport": "modified",
+  "ordinary-gacha": "source_present",
+  "patrol": "source_present",
+  "personalization": "source_present",
+  "piece-compose": "source_present",
+  "piece-operations": "source_present",
+  "player-input-ui": "source_present",
+  "presents": "source_present",
+  "profiles": "source_present",
+  "puella-historia": "source_present",
+  "puella-pillar": "source_present",
+  "scene0-flow": "source_present",
+  "scene0-login-gifts": "source_present",
+  "scene0-pages": "source_present",
+  "selectable-gacha": "source_present",
+  "session": "source_present",
+  "settlement": "source_present",
+  "shop-selector": "source_present",
+  "shops": "source_present",
+  "side-story": "source_present",
+  "stone-purchase-ui": "not_in_factory",
+  "stone-purchase": "source_present",
+  "story-collection": "source_present",
+  "story-only": "source_present",
+  "sumo-ui": "not_in_factory",
+  "sumo": "source_present",
+  "support-gacha": "source_present",
+  "support-observed": "source_present",
+  "walpurgis": "source_present"
+ },
+ "frontend_differences": {
+  "js/_common/_common.js": "different",
+  "js/_common/ajaxControl.js": "different",
+  "js/_common/backboneCommon.js": "different",
+  "js/_common/nativeCommand.js": "different",
+  "js/_common/router.js": "different",
+  "js/chara/CharaCompose.js": "different",
+  "js/chara/CharaComposeAttribute/ComposeAttributeListModel.js": "different",
+  "js/chara/CharaComposeMagia.js": "different",
+  "js/collection/CharaCollection.js": "different",
+  "js/collection/StoryCollection.js": "different",
+  "js/event/EventWitch/Model.js": "different",
+  "js/event/arenaranking/view/EventArenaConfirmView.js": "different",
+  "js/event/arenaranking/view/EventArenaRankingView.js": "different",
+  "js/event/branch/EventBranchTop.js": "different",
+  "js/event/training/EventTrainingTop.js": "different",
+  "js/follow/FollowPopup.js": "different",
+  "js/formation/DeckFormation.js": "different",
+  "js/formation/DeckFormationUtil.js": "different",
+  "js/formation/FormationQuest.js": "different",
+  "js/patrol/PatrolTop.js": "different",
+  "js/quest/QuestUtil.js": "different",
+  "js/quest/SupportSelect.js": "different",
+  "js/regularEvent/accomplish/RegularEventAccomplishTop.js": "different",
+  "js/regularEvent/groupBattle/RegularEventGroupBattleTop.js": "different",
+  "js/regularEvent/groupBattle/view/RankingPageView.js": "different",
+  "js/user/MyPage.js": "different",
+  "js/util/CardUtil.js": "different",
+  "js/view/config/ConfigTopView.js": "different",
+  "js/view/follow/FollowTopListView.js": "different",
+  "js/view/follow/FollowTopView.js": "different",
+  "js/view/memoria/MemoriaComposeTopView.js": "different",
+  "js/view/mission/MissionTopListView.js": "different",
+  "js/view/present/PresentListPageView.js": "different",
+  "js/view/present/PresentListPartsView.js": "different",
+  "js/view/quest/MainQuestView.js": "different",
+  "js/view/quest/QuestListPartsView.js": "different",
+  "js/view/quest/QuestResultView.js": "different",
+  "js/view/shop/ShopPopupView.js": "different",
+  "js/view/shop/ShopTopPartsView.js": "different",
+  "js/view/system/AnnounceView.js": "different",
+  "js/view/user/BannerView.js": "different",
+  "js/view/user/GlobalMenuView.js": "different",
+  "js/view/user/MyProfilePopup.js": "different",
+  "template/config/ConfigTop.html": "different",
+  "template/event/EventWalpurgis/QuestResultSubBoss.html": "different",
+  "template/event/branch/EventBranchTop.html": "different",
+  "template/event/dailytower/EventDailyTowerTop.html": "different",
+  "template/gacha/GachaTop.html": "different",
+  "template/quest/QuestResult.html": "different",
+  "template/quest/SupportSelect.html": "different",
+  "template/regularEvent/groupBattle/RegularEventGroupBattleBoss.html": "different",
+  "template/regularEvent/groupBattle/RegularEventGroupBattleRanking.html": "different",
+  "template/regularEvent/groupBattle/RegularEventGroupBattleUser.html": "different",
+  "template/regularEvent/groupBattle/RegularEventGroupCommon.html": "different",
+  "template/shop/ShopTop.html": "different"
+ },
+ "omitted": {
+  "102005-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "103305-10_eP5wU": {
+   "kind": "dict",
+   "steps": 31,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "chara",
+    "deleteArmatureList",
+    "flashEffect",
+    "item",
+    "nameNarration",
+    "narrationCoverOpacity",
+    "narrationEffect",
+    "narrationHAlignment",
+    "narrationPosX",
+    "progressNarration",
+    "textClear",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "103305-4_eP5wU": {
+   "kind": "dict",
+   "steps": 24,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "chara",
+    "deleteArmatureList",
+    "flashEffect",
+    "item",
+    "nameNarration",
+    "narrationCoverOpacity",
+    "narrationEffect",
+    "narrationHAlignment",
+    "narrationPosX",
+    "progressNarration",
+    "textClear",
+    "turnChangeIn",
+    "turnChangeOut",
+    "voiceFullStop"
+   ]
+  },
+  "103305-6_eP5wU": {
+   "kind": "dict",
+   "steps": 20,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "chara",
+    "deleteArmatureList",
+    "flashEffect",
+    "item",
+    "nameNarration",
+    "narrationCoverOpacity",
+    "narrationEffect",
+    "narrationHAlignment",
+    "narrationPosX",
+    "progressNarration",
+    "textClear",
+    "turnChangeIn",
+    "turnChangeOut",
+    "voiceFullStop"
+   ]
+  },
+  "103305-8_eP5wU": {
+   "kind": "dict",
+   "steps": 24,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "chara",
+    "deleteArmatureList",
+    "flashEffect",
+    "item",
+    "nameNarration",
+    "narrationCoverOpacity",
+    "narrationEffect",
+    "narrationHAlignment",
+    "narrationPosX",
+    "progressNarration",
+    "textClear",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "323012-1": {
+   "kind": "dict",
+   "steps": 5,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeInTime",
+    "turnChangeOut",
+    "turnChangeOutTime"
+   ]
+  },
+  "400000-0": {
+   "kind": "list",
+   "steps": 0,
+   "fields": []
+  },
+  "420011-1": {
+   "kind": "dict",
+   "steps": 1,
+   "fields": [
+    "autoTurnLast",
+    "turnChangeIn"
+   ]
+  },
+  "501001-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "501101-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "501301-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "501401-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "501701-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "501901-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "502101-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "502301-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "502501-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "502701-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "502801-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "503010-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "503301-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "503510-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "503610-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "503801-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "504010-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "movie",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "504101-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "504201-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "504610-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "505005-0_YOPuu": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "505410-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "505601-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "505607-18_Jmbaf": {
+   "kind": "dict",
+   "steps": 7,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "se",
+    "surround",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "505710-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "505901-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "506001-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "506210-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "506301-16_3X7EZ": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "506301-18_TFOmk": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "506410-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "506710-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "507110-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "507201-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "507701-16_B5s36": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "507701-18_wNSgQ": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "507801-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "508010-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "508101-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "508210-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "508501-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "508710-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509101-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509210-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509301-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509601-16_B5s36": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509601-18_wNSgQ": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "item",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509710-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "509810-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "510010-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "510051-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "510081-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "510510-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "510710-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "510901-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "511710-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "512410-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "512510-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "512710-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "513001-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "513610-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "513710-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "514110-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "narrationEffect",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "514801-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "515010-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "515310-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "515410-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "516410-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "516510-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "516710-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517001-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517110-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517210-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517310-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517501-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517610-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517810-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "517910-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "518010-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "518310-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "519110-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "519201-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "519310-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "519410-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "519710-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "520010-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "520410-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "520610-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "520910-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "521210-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "521310-0": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "autoTurnLast",
+    "movie",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "521610-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "521810-0": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "607601-1": {
+   "kind": "dict",
+   "steps": 5,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "607701-1": {
+   "kind": "dict",
+   "steps": 5,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bgm",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "608901-1": {
+   "kind": "dict",
+   "steps": 3,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "611201-0": {
+   "kind": "dict",
+   "steps": 2,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "deleteArmatureList",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "638701-1_JOBoC": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "638701-2_4aUO7": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "638701-3_eQ9BK": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "638701-4_asJHK": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "638701-5_rLCVQ": {
+   "kind": "dict",
+   "steps": 7,
+   "fields": [
+    "armatureList",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "902113-020_homura": {
+   "kind": "dict",
+   "steps": 14,
+   "fields": [
+    "FnarrationCoverColor",
+    "FnarrationCoverOpacity",
+    "FnarrationEffect",
+    "FnarrationFontSize",
+    "FnarrationHeight",
+    "FnarrationLineMargin",
+    "FnarrationLineSpace",
+    "FnarrationOutlineColor",
+    "FnarrationOutlineWeight",
+    "FnarrationTextColor",
+    "FnarrationWidth",
+    "FnarrationX",
+    "FnarrationY",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "chara",
+    "item",
+    "nameFnarration",
+    "progressFnarration",
+    "textAvColor",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "914101-030": {
+   "kind": "dict",
+   "steps": 10,
+   "fields": [
+    "FnarrationAnchor",
+    "FnarrationCoverColor",
+    "FnarrationCoverOpacity",
+    "FnarrationEffect",
+    "FnarrationFontSize",
+    "FnarrationHeight",
+    "FnarrationLineMargin",
+    "FnarrationLineSpace",
+    "FnarrationOutlineColor",
+    "FnarrationOutlineWeight",
+    "FnarrationTextColor",
+    "FnarrationWidth",
+    "FnarrationX",
+    "FnarrationY",
+    "autoTurnLast",
+    "bg",
+    "bgm",
+    "chara",
+    "item",
+    "nameFnarration",
+    "progressFnarration",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  },
+  "914101-032": {
+   "kind": "dict",
+   "steps": 4,
+   "fields": [
+    "FnarrationAnchor",
+    "FnarrationCoverColor",
+    "FnarrationCoverOpacity",
+    "FnarrationEffect",
+    "FnarrationFontSize",
+    "FnarrationHeight",
+    "FnarrationLineMargin",
+    "FnarrationLineSpace",
+    "FnarrationOutlineColor",
+    "FnarrationOutlineWeight",
+    "FnarrationTextColor",
+    "FnarrationWidth",
+    "FnarrationX",
+    "FnarrationY",
+    "autoTurnLast",
+    "bg",
+    "chara",
+    "item",
+    "nameFnarration",
+    "progressFnarration",
+    "turnChangeIn",
+    "turnChangeOut"
+   ]
+  }
+ }
+}

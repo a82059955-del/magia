@@ -48,3 +48,30 @@
 
 严禁缺少原则下，上面 ✗ 项必须补。下一步建议：55 差异分类 → 7 工厂替代入口 →
 镜层/特殊战战斗执行接入（复用 combat.js 与 victoryRule 通道）。
+
+## 四、55 个网页差异分类（重跑 audit_v185.py，Build 46 基线）
+
+| 类 | 文件 | 判断 |
+|---|---|---|
+| 离线错误面板 | `js/_common/ajaxControl.js`（安卓 +243 行） | **缺**：cnP0RequestError 的离线错误映射（记忆强化/出售等），iOS 侧报原始错误 |
+| 离线横幅标题 | `js/view/user/BannerView.js` +159、`js/view/system/AnnounceView.js` +114 | **缺**：CN_OFFLINE_BANNER_TITLES_V2 的横幅标题映射（无服务器时的标题显示） |
+| 原生文本/命令 | `js/_common/nativeCommand.js` +41 | 部分等价：iOS 用自有的 textHome/命令钩子 |
+| 核心路由 | `js/_common/router.js` +17、`backboneCommon.js` +4、`_common.js` +1 | 部分等价：iOS 的 transport.install 承担离线路由 |
+| 选援/编队 | SupportSelect +45、DeckFormation +15、FormationQuest、DeckFormationUtil +23 | 需逐项核对（编队规则/助战清除） |
+| 养成 | CharaCompose +19、ComposeMagia、ComposeAttribute、MemoriaCompose | 需逐项核对（演出与属性） |
+| 活动/团战/巡逻 | EventBranchTop +40、GroupBattle 系列、PatrolTop、ArenaRanking/Confirm | 需逐项核对（活动规则） |
+| 商店/抽卡模板 | ShopTop +28、GachaTop、ConfigTop | 需逐项核对 |
+| 其余约 40 项 | 每项 +1~+28 的显示/格式差异 | 适配差异，低风险 |
+
+## 五、7 个未注册工厂结论
+
+- `offline-bootstrap`/`offline-entry`/`offline-service`：安卓端的启动器/入口/执行队列，
+  iOS 侧由 Saves.h（档案）、start.js（入口）、setupGame 的 session（执行队列）承担 —— **有替代**。
+- `full-unlock-growth`：全解锁预设的养成加成，仅安卓预设档使用；iOS 走游戏原生养成页
+  （growth.js 已注册）—— **有替代**。
+- `gacha-history-maintenance`：作者自述「No route, UI or auto-run hook」的未来维护原语，
+  有意不注册 —— **无需替代**。
+- `stone-purchase-ui`：安卓离线 resolver 的本地赠送弹窗；iOS 走游戏原生商店页（从不调
+  原生计费）—— **有替代**。
+- `sumo-ui`：sumo.js（非 UI 逻辑）已注册，UI 走游戏原生页面 —— **有替代**。
+
