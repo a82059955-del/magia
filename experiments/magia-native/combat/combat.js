@@ -902,6 +902,16 @@ function resolveNativeBattle(input) {
   }));
   // Boss 部位链接（QbCampEnemy::linkBoss）：部位 posBody>0 → 链到本体；部位 HP 从本体继承（数据里全部为 0，运行时取本体 maxHp）
   linkBossParts(waves);
+  // 敌方 Magia/Doppel：enemy 的 magiaId/doppelId（或 doppelMagiaId）→ magiaList/doppelList 解析
+  for (const w of waves) {
+    for (const e of w.enemyList) {
+      const src = (input.waveList || []).flatMap(x => x.enemyList || []).find(x => x.pos === e.pos);
+      const magiaId = src ? src.magiaId : 0;
+      const doppelId = src ? (src.doppelId || src.doppelMagiaId) : 0;
+      e.magia = magiaId ? parseMagia(input.magiaList, magiaId, input.artList) : null;
+      e.doppel = doppelId ? parseDoppel(input.doppelList, doppelId, input.artList) : null;
+    }
+  }
   // 苏生记忆：玩家的 memoriaList → RESURRECT art 的复活量千分比（QbArtBehaviorResurrect::resolve）
   const resMap = {};
   for (const a of (input.artList || [])) {

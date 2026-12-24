@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, targetShape, resolveAttack, resolveBattle, resolveTurn, resolveQuest, resolveProtect, resolveMagia, dotDamage, resolveConnect, resolveStatusTurn, resolveNativeBattle, linkBossParts, isDead, applyDamage, isEliminated, discName, discToType, drawDiscs, aiTarget, hitRate, alignmentRate, DISC, isImmobile } = require('./combat.js');
+const { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, targetShape, resolveAttack, resolveBattle, resolveTurn, resolveQuest, resolveProtect, resolveMagia, dotDamage, resolveConnect, resolveStatusTurn, resolveNativeBattle, linkBossParts, parseMagia, isDead, applyDamage, isEliminated, discName, discToType, drawDiscs, aiTarget, hitRate, alignmentRate, DISC, isImmobile } = require('./combat.js');
 
 const FIX = path.join(__dirname, 'fixtures');
 function loadFixture(file) {
@@ -235,6 +235,14 @@ for (const c of DAMAGE_CASES) {
   const rsOk = rs.deadNum === 1 && rsPlayer.hp === 500 && rsPlayer.resurrect === 0; // 死了 1 次，复活到 50% = 500
   rsOk ? pass++ : fail++;
   console.log(`${rsOk ? 'PASS' : 'FAIL'}  Resurrect       hp=${rsPlayer.hp}(want500) deadNum=${rs.deadNum} left=${rsPlayer.resurrect}`);
+  // 敌方 Magia：magiaId → parseMagia → MP 攒满（≥1000）后释放（敌方也走 parseMagia/parseDoppel）
+  const enMagia = parseMagia([{ magiaId: 9001, artList: [555] }], 9001, [{ artId: 555, code: 'ATTACK', target: 'ALL', effect: 3000 }]);
+  const emPlayer = { hp: 5000, attack: 0, defence: 0, align: 'FIRE', pos: 1, rateGainMpAtk: 1.0, rateGainMpDef: 1.0 };
+  const emEnemy = { pos: 2, hp: 99999, attack: 1000, defence: 0, align: 'FIRE', ai: 0, discPool: [1], mp: 1000, magia: enMagia, rateGainMpAtk: 1.0, rateGainMpDef: 1.0 };
+  resolveTurn({ players: [emPlayer], enemies: [emEnemy], discPool: [], discs: [], rand: 0.05, aiOpts: { rand100: 0, randPick: 0 } });
+  const emOk = emPlayer.hp === 2000 && emEnemy.mp === 0; // 3000 伤害（1000 攻×300%），MP 1000→0
+  emOk ? pass++ : fail++;
+  console.log(`${emOk ? 'PASS' : 'FAIL'}  EnemyMagia      hp=${emPlayer.hp}(want2000) mp=${emEnemy.mp}(want0)`);
   // Boss 部位：部位 HP=本体 maxHp；攻击部位不掉本体血；本体死即全灭（部位随本体消灭）
   const waves = linkBossParts([{ enemyList: [
     { pos: 2, hp: 0, maxHp: 0, attack: 0, defence: 100, align: 'WATER', part: true, posBody: 5 },
