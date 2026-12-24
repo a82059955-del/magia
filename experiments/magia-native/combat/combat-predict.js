@@ -15,7 +15,8 @@
   }
 
   // 合同校验（settlement.js validateResult 的形状级不变量；不含会话/奖励计划相关的检查）
-  function verify(native, result) {
+  // victoryRule：{policy, turnLimit}（survive-turn-limit-v1 / rebel1065-turn-or-elimination-v1 / bell1061-three-or-elimination-v1）
+  function verify(native, result, victoryRule) {
     const reasons = [];
     function bad(reason) { reasons.push(reason); }
     if (!result || (result.result !== 'SUCCESSFUL' && result.result !== 'FAILED')) bad('unsupported_native_result');
@@ -35,7 +36,16 @@
     var enemies = 0;
     native.waveList.forEach(function (w) { enemies += (w.enemyList || []).length; });
     var requiredKills = enemies;
-    if (result.result === 'SUCCESSFUL' && (result.totalWave !== native.waveList.length || result.killNum < requiredKills)) bad('incomplete_victory');
+    var rule = victoryRule || null;
+    var limit = (rule && rule.turnLimit) || (native.scenario && native.scenario.limitTurn) || 99;
+    var policy = rule && rule.policy;
+    var survivePolicy = policy === 'survive-turn-limit-v1' || policy === 'rebel1065-turn-or-elimination-v1';
+    if (result.result === 'SUCCESSFUL') {
+      if (result.totalTurn > limit) bad('invalid_survival_turn_count');
+      var survived = result.totalTurn === limit && (result.playerList || []).some(function (r) { return r.hpRemain > 0; });
+      var cleared = result.totalWave === native.waveList.length && result.killNum >= requiredKills;
+      if (!cleared && !(survivePolicy && survived)) bad('incomplete_victory');
+    }
     if (!Array.isArray(result.playerList) || result.playerList.length !== native.playerList.length) bad('invalid_result_players');
     var seen = {}, dead = 0;
     (result.playerList || []).forEach(function (row) {

@@ -654,7 +654,12 @@ function linkBossParts(waves) {
   return waves;
 }
 
-function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel, connect, turnLimit, rand }) {
+// 特殊胜负规则（offline/src/settlement.js 的 victoryRule 对齐）：
+// - 默认：全部波次全灭（totalWave=波数、killNum≥requiredKills）
+// - survive-turn-limit-v1：回合上限到达且有人存活即胜（波次计满）
+// - rebel1065-turn-or-elimination-v1：全灭或回合上限存活（波次可不满，但 totalWave>0）
+// - bell1061-three-or-elimination-v1：3 回合内全灭（与默认一致，回合上限=3）
+function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel, connect, turnLimit, rand, victoryRule }) {
   const waveList = (waves || []).map(w => ({
     enemyList: (w.enemyList || []).map(e => ({ ...e, hp: e.hpStart || e.hp })),
   }));
@@ -662,7 +667,8 @@ function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel,
   let turn = 0, killNum = 0, deadNum = 0;
   let diskAcceleNum = 0, diskBlastNum = 0, diskChargeNum = 0, magiaNum = 0, doppelNum = 0, connectNum = 0;
   const resultWaveList = [];
-  const limit = turnLimit || 99;
+  const rule = victoryRule || null;
+  const limit = (rule && rule.turnLimit) || turnLimit || 99;
   let allClear = true;
 
   for (const wave of waveList) {
@@ -686,7 +692,13 @@ function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel,
     if (isEliminated(players) || turn >= limit) break;
   }
 
-  const win = allClear && waveList.length > 0 && waveList.every(w => isEliminated(w.enemyList));
+  const cleared = allClear && waveList.length > 0 && waveList.every(w => isEliminated(w.enemyList));
+  const survivedAtLimit = turn >= limit && players.some(p => !isDead(p)) && resultWaveList.length > 0;
+  let win = cleared;
+  if (rule && (rule.policy === 'survive-turn-limit-v1' || rule.policy === 'rebel1065-turn-or-elimination-v1')) {
+    // 回合上限存活即胜（rebel 允许波次不满；survive 的实际关卡在最后一波到达上限，波次计满）
+    win = cleared || survivedAtLimit;
+  }
   // killNum 语义（settlement）：累计击倒事件，含部位随本体消灭、复活后再被击倒
   const killTotal = waveList.flatMap(w => w.enemyList).reduce((s, e) => s + (e.defeatedCount || 0), 0);
   const enemyList = [];
@@ -953,7 +965,7 @@ function resolveNativeBattle(input) {
   const doppel = firstPlayer && firstPlayer.doppelId ? parseDoppel(input.doppelList, firstPlayer.doppelId, input.artList) : null;
   const connect = firstPlayer && firstPlayer.connectId ? parseConnect(input.connectList, firstPlayer.connectId, input.artList) : null;
   const turnLimit = (input.scenario && input.scenario.limitTurn) || 99;
-  return resolveQuest({ players, waves, discPool: discPool.length ? discPool : null, effects, magia, doppel, connect, turnLimit, rand: 0.05 });
+  return resolveQuest({ players, waves, discPool: discPool.length ? discPool : null, effects, magia, doppel, connect, turnLimit, rand: 0.05, victoryRule: input.victoryRule });
 }
 
 module.exports = { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, findProvokeUnit, targetShape, gridOf, isDead, isStunned, isCharmed, isImmobile, isConditionBad, isDamageUpState, isNoHeal, hitRate, applyDamage, isEliminated, resolveAttack, resolveBattle, resolveTurn, resolveQuest, aiTarget, findProtector, resolveProtect, resolveMagia, dotDamage, healHp, resolveConnect, resolveStatusTurn, parseArts, parseMagia, parseDoppel, parseConnect, resolveNativeBattle, linkBossParts, discName, discToType, clientDiscToNum, shuffleDiscs, drawDiscs, alignmentRate, K, DISC, STATUS, ALIGN, ALIGNMENT_MATRIX, chargeRate };

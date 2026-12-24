@@ -243,6 +243,24 @@ for (const c of DAMAGE_CASES) {
   const emOk = emPlayer.hp === 2000 && emEnemy.mp === 0; // 3000 伤害（1000 攻×300%），MP 1000→0
   emOk ? pass++ : fail++;
   console.log(`${emOk ? 'PASS' : 'FAIL'}  EnemyMagia      hp=${emPlayer.hp}(want2000) mp=${emEnemy.mp}(want0)`);
+  // 特殊胜负规则（settlement.js victoryRule）：回合上限存活即胜（survive / rebel）
+  const survBase = {
+    players: [{ hp: 2000, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }],
+    waves: [{ enemyList: [{ pos: 2, hp: 999999, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'e0', ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 }] }],
+    discPool: [], discs: ['NORMAL', 'NORMAL', 'NORMAL'], rand: 0.05,
+  };
+  const surv = resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'survive-turn-limit-v1', turnLimit: 3 } }));
+  const survOk = surv.result === 'SUCCESSFUL' && surv.totalTurn === 3 && surv.totalWave === 1 && surv.killNum === 0;
+  survOk ? pass++ : fail++;
+  console.log(`${survOk ? 'PASS' : 'FAIL'}  SurviveRule     result=${surv.result} turn=${surv.totalTurn} kill=${surv.killNum} (want SUCCESSFUL/3/0)`);
+  const reb = resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 3 } }));
+  const rebOk = reb.result === 'SUCCESSFUL' && reb.totalTurn === 3 && reb.failedType === 'NONE';
+  rebOk ? pass++ : fail++;
+  console.log(`${rebOk ? 'PASS' : 'FAIL'}  RebelRule       result=${reb.result} turn=${reb.totalTurn} (want SUCCESSFUL/3)`);
+  const survLose = resolveQuest(Object.assign(JSON.parse(JSON.stringify(survBase)), { victoryRule: { policy: 'survive-turn-limit-v1', turnLimit: 3 }, players: [{ hp: 10, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }], waves: [{ enemyList: [{ pos: 2, hp: 999999, attack: 100, defence: 0, align: 'FIRE', enemyKey: 'e0', ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 }] }] }));
+  const survLoseOk = survLose.result === 'FAILED' && survLose.failedType === 'GAMEOVER'; // 回合内全灭 = 失败
+  survLoseOk ? pass++ : fail++;
+  console.log(`${survLoseOk ? 'PASS' : 'FAIL'}  SurviveLose     result=${survLose.result}/${survLose.failedType} (want FAILED/GAMEOVER)`);
   // Boss 部位：部位 HP=本体 maxHp；攻击部位不掉本体血；本体死即全灭（部位随本体消灭）
   const waves = linkBossParts([{ enemyList: [
     { pos: 2, hp: 0, maxHp: 0, attack: 0, defence: 100, align: 'WATER', part: true, posBody: 5 },
