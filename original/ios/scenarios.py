@@ -36,6 +36,9 @@ for n in z.namelist():
  if '/adv/' not in n or not n.endswith('.json'):continue
  id=Path(n).stem
  raw=json.loads(z.read(n))['story']
+ if type(raw)==list:
+  raw={'group_1':raw}
+  stats['listWrapped']+=1
  if type(raw)!=dict:stats['nonmap']+=1;continue
  groups={}
  for group,events in raw.items():
@@ -85,6 +88,20 @@ for n in z.namelist():
    cues=list(dict.fromkeys(v for v in cues if isinstance(v,str) and v.split('/')[-1].startswith('vo_')))
    for k,s in fields.items():
     if 'name'+s in e:names[s]=str(e['name'+s] or '')
+   hasText=any(isinstance(e.get(k),str) and e[k].strip() for k in fields)
+   if not hasText and not e.get('select') and not e.get('changeGroup'):
+    # 无对白演出（armatureList 特效/自动推进/转场，113 项差集的主体）：
+    # 保留帧与转场的空文本行，特效与计时由原生播放层处理（不引入新条目类型）
+    if e.get('armatureList') is not None or e.get('autoTurnLast') is not None or transition:
+     cast=[[slot,outfit(mid),*states.get(mid,(-1,-1))] for slot,mid in sorted(actors.items()) if outfit(mid)]
+     frame=[cast,list(items.values())]
+     line=['','',bg,None,None,cues]
+     if transition or frame!=previous:
+      line.append(frame);previous=frame
+     if transition:line.append(transition);stats['transitions']+=1;transition=0
+     lines.append(line)
+     stats['presentation']+=1
+    continue
    for k,s in fields.items():
     if not isinstance(e.get(k),str) or not e[k].strip():continue
     pos={'Left':0,'Center':1,'Right':2}.get(s.removeprefix('Av'))
