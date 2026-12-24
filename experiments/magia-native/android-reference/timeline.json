@@ -1,0 +1,418 @@
+{
+  "apkSha256": "923c36b41c545b218a06a33918f4c7c47e231488460a550969d1aab0c4179e44",
+  "field": 46400,
+  "hands": [
+    [
+      "CHARGE",
+      "MPUP",
+      "MPUP",
+      "CHARGE",
+      "RANGE_V"
+    ],
+    [
+      "MPUP",
+      "CHARGE",
+      "RANGE_V",
+      "RANGE_H",
+      "RANGE_V"
+    ]
+  ],
+  "entry": {
+    "register": true,
+    "begin": true,
+    "code": 331
+  },
+  "questAtlasFrames": 173,
+  "buttonMotions": [
+    "stay",
+    "active",
+    "return",
+    "to_disk",
+    "to_skill"
+  ],
+  "timeline": [
+    {
+      "phase": "naviPreview",
+      "line": 1,
+      "op": "system",
+      "sub": "bgEffectOff",
+      "value": "all_n_f"
+    },
+    {
+      "phase": "naviPreview",
+      "line": 2,
+      "op": "system",
+      "sub": "end",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 1,
+      "op": "system",
+      "sub": "disabledTap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 2,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "m_010,0,0",
+      "textFrames": [
+        "m_010_text.png"
+      ]
+    },
+    {
+      "phase": "naviMain",
+      "line": 3,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_circle,0,-215",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 4,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_tap,0,-144",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 5,
+      "op": "system",
+      "sub": "enabledTap",
+      "value": "3"
+    },
+    {
+      "phase": "naviMain",
+      "line": 6,
+      "op": "wait",
+      "sub": "time",
+      "value": "10"
+    },
+    {
+      "phase": "naviMain",
+      "line": 7,
+      "op": "wait",
+      "sub": "tap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 8,
+      "op": "system",
+      "sub": "clearAnime",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 9,
+      "op": "system",
+      "sub": "disabledTap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 10,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "m_020,0,0",
+      "textFrames": [
+        "m_020_text.png"
+      ]
+    },
+    {
+      "phase": "naviMain",
+      "line": 11,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_circle,-144,-215",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 12,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_tap,-144,-144",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 13,
+      "op": "system",
+      "sub": "enabledTap",
+      "value": "2"
+    },
+    {
+      "phase": "naviMain",
+      "line": 14,
+      "op": "wait",
+      "sub": "time",
+      "value": "10"
+    },
+    {
+      "phase": "naviMain",
+      "line": 15,
+      "op": "wait",
+      "sub": "tap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 16,
+      "op": "system",
+      "sub": "clearAnime",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 17,
+      "op": "system",
+      "sub": "disabledTap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 18,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "m_030,0,0",
+      "textFrames": [
+        "m_030_text.png"
+      ]
+    },
+    {
+      "phase": "naviMain",
+      "line": 19,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_circle,-288,-215",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 20,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_tap,-288,-144",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 21,
+      "op": "system",
+      "sub": "enabledTap",
+      "value": "1"
+    },
+    {
+      "phase": "naviMain",
+      "line": 22,
+      "op": "wait",
+      "sub": "time",
+      "value": "10"
+    },
+    {
+      "phase": "naviMain",
+      "line": 23,
+      "op": "wait",
+      "sub": "tap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 24,
+      "op": "system",
+      "sub": "clearAnime",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 25,
+      "op": "wait",
+      "sub": "turn",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 26,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "m_040,0,0",
+      "textFrames": [
+        "m_040_text.png"
+      ]
+    },
+    {
+      "phase": "naviMain",
+      "line": 27,
+      "op": "wait",
+      "sub": "time",
+      "value": "10"
+    },
+    {
+      "phase": "naviMain",
+      "line": 28,
+      "op": "wait",
+      "sub": "touch",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 29,
+      "op": "system",
+      "sub": "clearAnime",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 30,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "m_050,0,0",
+      "textFrames": [
+        "m_050_01.png",
+        "m_050_02.png",
+        "m_050_03.png",
+        "m_050_04.png"
+      ]
+    },
+    {
+      "phase": "naviMain",
+      "line": 31,
+      "op": "wait",
+      "sub": "time",
+      "value": "10"
+    },
+    {
+      "phase": "naviMain",
+      "line": 32,
+      "op": "wait",
+      "sub": "touch",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 33,
+      "op": "system",
+      "sub": "clearAnime",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 34,
+      "op": "system",
+      "sub": "disabledTap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 35,
+      "op": "system",
+      "sub": "autoDisabled",
+      "value": "1"
+    },
+    {
+      "phase": "naviMain",
+      "line": 36,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "m_060,0,0",
+      "textFrames": [
+        "m_060_text.png"
+      ]
+    },
+    {
+      "phase": "naviMain",
+      "line": 37,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_circle,-288,-215,1",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 38,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_circle,-144,-215,2",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 39,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_circle,0,-215,3",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 40,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_tap,-288,-144,1",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 41,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_tap,-144,-144,2",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 42,
+      "op": "anime",
+      "sub": "prologue10",
+      "value": "l_tap,0,-144,3",
+      "textFrames": []
+    },
+    {
+      "phase": "naviMain",
+      "line": 43,
+      "op": "system",
+      "sub": "enabledTap",
+      "value": "1,2,3"
+    },
+    {
+      "phase": "naviMain",
+      "line": 44,
+      "op": "wait",
+      "sub": "time",
+      "value": "10"
+    },
+    {
+      "phase": "naviMain",
+      "line": 45,
+      "op": "wait",
+      "sub": "tap",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 46,
+      "op": "system",
+      "sub": "autoDisabled",
+      "value": "0"
+    },
+    {
+      "phase": "naviMain",
+      "line": 47,
+      "op": "system",
+      "sub": "clearAnime",
+      "value": null
+    },
+    {
+      "phase": "naviMain",
+      "line": 48,
+      "op": "system",
+      "sub": "end",
+      "value": null
+    }
+  ]
+}
