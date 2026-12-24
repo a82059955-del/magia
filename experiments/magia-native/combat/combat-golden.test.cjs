@@ -254,6 +254,24 @@ for (const c of DAMAGE_CASES) {
   const otOk = ot.result === 'SUCCESSFUL' && ot.totalTurn === 2 && ot.killNum === 1 && ot.waveList[0].totalDamage === 5000;
   otOk ? pass++ : fail++;
   console.log(`${otOk ? 'PASS' : 'FAIL'}  OnTurnHook      result=${ot.result} turn=${ot.totalTurn} dmg=${ot.waveList[0].totalDamage} (want SUCCESSFUL/2/5000)`);
+  // 目标锁定：onTurn 返回 {discs, target} → 伤害集中到锁定敌人（第 2 回合末 pos3 已掉 3000、pos1 无损）
+  let lockMid = null;
+  const lock = await resolveNativeBattle({
+    scenario: { limitTurn: 99 },
+    playerList: [{ cardId: 1, pos: 5, hp: 5000, attack: 1000, defence: 0, align: 'FIRE', blast: 0, charge: 0, mpup: 0, rateGainMpAtk: 1000, rateGainMpDef: 1000, discType1: 'NORMAL', discType2: 'NORMAL', discType3: 'NORMAL' }],
+    waveList: [{ enemyList: [
+      { pos: 1, enemyKey: 'l-w0-e0', hp: 5000, attack: 0, defence: 0, align: 'FIRE', ai: 0, discType1: 'NORMAL' },
+      { pos: 3, enemyKey: 'l-w0-e1', hp: 5000, attack: 0, defence: 0, align: 'FIRE', ai: 0, discType1: 'NORMAL' },
+    ] }],
+    onTurn: async (state) => {
+      if (state.turn === 2) lockMid = state.enemies.map(e => e.hp);
+      return { discs: ['NORMAL', 'NORMAL', 'NORMAL'], target: 3 };
+    },
+  });
+  const lockOk = lock.result === 'SUCCESSFUL' && lock.killNum === 2 &&
+    lockMid && lockMid[0] === 5000 && lockMid[1] === 2000;
+  lockOk ? pass++ : fail++;
+  console.log(`${lockOk ? 'PASS' : 'FAIL'}  TargetLock      mid=${lockMid ? lockMid.join('/') : '?'} (want 5000/2000) kill=${lock.killNum}`);
   // 特殊胜负规则（settlement.js victoryRule）：回合上限存活即胜（survive / rebel）
   const survBase = {
     players: [{ hp: 2000, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }],

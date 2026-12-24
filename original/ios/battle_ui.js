@@ -4,7 +4,7 @@
 // 引擎在页面 DOM 上运行；目标选择与技能/Magia 按钮为后续片。
 function createBattleUI() {
   const DISCS = { ACCELE: { label: "Accele", color: "#3b82c4" }, BLAST_V: { label: "纵Blast", color: "#d9578f" }, BLAST_H: { label: "横Blast", color: "#d9578f" }, CHARGE: { label: "Charge", color: "#e8934a" }, NORMAL: { label: "Normal", color: "#9a8fb0" } };
-  let root = null, picks = [], drawn = [], resolveTurn = null, armed = false;
+  let root = null, picks = [], drawn = [], resolveTurn = null, armed = false, lockPos = null;
   function el(tag, css, text) {
     const e = document.createElement(tag);
     e.style.cssText = css;
@@ -27,6 +27,12 @@ function createBattleUI() {
       if (e && e.hp > 0) {
         cell.style.background = "#7c2b4b";
         cell.textContent = (e.name || ("敌 " + pos)) + "\n" + e.hp;
+        if (lockPos === pos) cell.style.outline = "3px solid #ffd75e";
+        cell.onclick = ev => {
+          ev.stopPropagation();
+          lockPos = lockPos === pos ? null : pos;
+          render(state);
+        };
       } else cell.textContent = e && e.hp <= 0 ? "—" : "";
       grid.append(cell);
     }
@@ -53,10 +59,12 @@ function createBattleUI() {
       if (picks.length !== 3 || armed || !resolveTurn) return;
       armed = true;
       const chosen = picks.map(i => drawn[i]);
+      const target = lockPos;
       picks = [];
+      lockPos = null;
       const done = resolveTurn;
       resolveTurn = null;
-      done(chosen);
+      done({ discs: chosen, target });
     };
     box.append(fire);
   }

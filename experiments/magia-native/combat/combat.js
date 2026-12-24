@@ -542,7 +542,7 @@ function isBanned(unit, type) {
 }
 
 // 一回合：玩家抽 3 盘攻击（含 MP 回蓝，晕者跳过）+ Magia/Doppel 自动触发 + Connect 链接 + 敌方全体反击
-function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel, connect, rand, aiOpts }) {
+function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel, connect, rand, aiOpts, lockOnPos }) {
   let totalDamage = 0, mostDamage = 0, killNum = 0, deadNum = 0;
   let diskAccele = 0, diskBlast = 0, diskCharge = 0, magiaNum = 0, doppelNum = 0, connectNum = 0;
   const drawn = (discPool && discPool.length) ? drawDiscs(discPool, 3) : (discs || (effects && effects.discs) || ['NORMAL']);
@@ -556,13 +556,15 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     for (const u of (players || [])) if (!isDead(u)) u.mp = (u.mp || 0) + chain.mpGainAll;
   }
   let cc = chain.chargeCount;
+  // 锁定目标（UI 点选的敌方格位）：锁定=该单位；未锁定/已死=引擎自动（首个存活/挑衅/范围）
+  const lock = lockOnPos ? ((enemies || []).find(e => e.pos === lockOnPos && !isDead(e)) || null) : null;
   drawn.forEach((disc, i) => {
     const p = (players || []).find(x => !isDead(x) && !isImmobile(x));
     if (!p) return;
     if (disc === 'ACCELE') diskAccele++;
     else if (disc === 'BLAST_H' || disc === 'BLAST_V') diskBlast++;
     else if (disc === 'CHARGE') diskCharge++;
-    const r = resolveAttack({ attacker: p, enemies, disc, effects, rand, orderIndex: i, chargeCount: cc });
+    const r = resolveAttack({ attacker: p, enemies, disc, effects, rand, orderIndex: i, chargeCount: cc, lockOnTarget: lock });
     totalDamage += r.damage;
     if (r.damage > mostDamage) mostDamage = r.damage;
     if (r.killed) killNum += (r.kills || 0);
@@ -680,7 +682,10 @@ async function resolveQuest({ players, waves, discPool, discs, effects, magia, d
       turn++;
       let chosen = null;
       if (onTurn) chosen = await onTurn({ players, enemies: wave.enemyList, discPool, turn, wave: wi + 1, waveCount: waveList.length, limit });
-      const r = resolveTurn({ players, enemies: wave.enemyList, discPool, discs: chosen && chosen.length ? chosen : discs, effects, magia, doppel, connect, rand });
+      // onTurn 返回：盘数组，或 {discs, target}（目标=UI 点选的敌方格位）
+      const chosenDiscs = Array.isArray(chosen) ? chosen : (chosen && chosen.discs);
+      const lockOnPos = chosen && !Array.isArray(chosen) && chosen.target ? chosen.target : null;
+      const r = resolveTurn({ players, enemies: wave.enemyList, discPool, discs: chosenDiscs && chosenDiscs.length ? chosenDiscs : discs, effects, magia, doppel, connect, rand, lockOnPos });
       waveDamage += r.totalDamage;
       waveMax = Math.max(waveMax, r.mostDamage);
       killNum += r.killNum;
