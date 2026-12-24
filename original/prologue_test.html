@@ -24,10 +24,10 @@ section{display:grid;grid-template-columns:1fr 1.7fr;gap:14px;margin:10px 0}
 <main>
 <header><b>序章 · 隔离测试</b><label>读取 JSON<input type=file id=file hidden accept=".json"></label><select id=scene aria-label="场次"></select><button id=retry>重试</button><button id=exit>退出</button></header>
 <section><div id=grid></div><div>
-<div id=info role=status></div><div id=cards></div><div id=controls></div><p id=prompt></p><p id=queue></p>
+<div id=info role=status></div><div id=cards></div><div id=controls></div><p id=prompt></p><p id=queue></p><p id=stats></p>
 <footer><button id=undo>撤销</button><button id=pause>暂停</button><button id=next>继续</button></footer>
 </div></section>
-<small>使用模拟事件，时间按脚本单位推进。选盘和目标仅用于交互测试，不计算伤害。</small>
+<small>使用模拟事件，时间按脚本单位推进。仅回放随配置提供的实测数值，未提供时不推算伤害。</small>
 </main>
 <script src="ios/prologue_runner.js"></script>
 <script>
@@ -61,8 +61,8 @@ function render(s){
  if(live||paused){
   for(let i=1;i<=9;i++){
    const root=wave.targets[i];
-   const hp=wave.health[root];
-   const label=root?"目标 "+root+(hp?.start!=null?" · "+hp.start:""):"·";
+   const hp=s.values.enemies[w-1][root];
+   const label=root?"目标 "+root+(hp!=null?" · "+hp:""):"·";
    button("grid",label,!!root&&target===root,!live||!root,()=>input("target",i));
   }
   const cards=wave.hands[handIndex];
@@ -77,6 +77,12 @@ function render(s){
   s.last?"第"+s.last.wave+"波第"+(s.last.handIndex+1)+"手　"+
     (s.last.actions.map(describe).join(" → ")||"模拟跳过，未生成行动"):""
  ].filter(Boolean).join(" ｜ ");
+ const effect=s.last?.effect;
+ const summary=effect?.status==="applied"?("记录已回放 "+effect.changes.map(c=>
+  "行动"+(c.index+1)+" "+(c.stat==="HP"?"敌":"我")+c.pos+"格 "+c.stat+" "+c.before+"→"+c.after).join(" · ")):
+  effect?.status==="rejected"?"整手未应用，行动"+(effect.index+1)+" "+effect.reason:
+  effect?.status==="missing"?"没有对应记录，数值未变":"";
+ el("stats").textContent=[s.values.party.map(p=>"我方"+p.pos+"格 HP "+(p.hp??"?")+" MP "+(p.mp??"?")).join(" · "),summary].filter(Boolean).join(" ｜ ");
  el("undo").disabled=!live||s.cancelLocked||!chosen.length;el("undo").onclick=()=>input("undo");
  el("pause").disabled=!live&&!paused;el("pause").textContent=paused?"继续":"暂停";
  const send=(type,id)=>valid()?owner.send({revision:s.revision,type,id,parameter:s.step?.parameter,units:s.remaining}):runner.snapshot();
@@ -97,7 +103,7 @@ function restart(){
 }
 function load(items){
  if(!items.length)throw Error("缺少场次");
- items.forEach((c,i)=>compilePrologue(c,"scene"+(i+1)));
+ items.forEach((c,i)=>createActionLedger(c,compilePrologue(c,"scene"+(i+1))));
  scenes=items;el("scene").replaceChildren(...items.map((_,i)=>new Option("场次 "+(i+1),i)));
  restart();
 }

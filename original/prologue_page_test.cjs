@@ -15,8 +15,9 @@ const html = fs.readFileSync(path.join(__dirname,"prologue_test.html"),"utf8");
 const nodes = Object.fromEntries([...html.matchAll(/ id=(\w+)/g)].map(m => [m[1],new Element()]));
 const context = vm.createContext({
   document: {getElementById: id => nodes[id], createElement: () => new Element()},
-  Option: Element, ...require("./ios/prologue_runner.js")
+  Option: Element
 });
+vm.runInContext(fs.readFileSync(path.join(__dirname,"ios/prologue_runner.js"),"utf8"),context);
 vm.runInContext(html.split("<script>")[1].split("</script>")[0], context, {timeout:1000});
 const {grid,cards,undo,prompt,pause,next,retry,exit,scene} = nodes;
 grid.children[1].click();
@@ -83,3 +84,17 @@ if (process.argv[2]) {
   assert.equal(nodes.queue.textContent,"");
 }
 console.log("isolated page controls OK (mock DOM)");
+vm.runInContext(`load([{battleType:"PROLOGUE",playerList:[{pos:1,maxMp:100}],
+ waveList:[{enemyList:[{pos:5,hp:100},{pos:2,posBody:5}]}],
+ naviWaveList:[{openDisk:[hand],naviMain:["turn","disk"].map(commandSub=>({command:"wait",commandSub}))}],
+ observedTurns:[{wave:1,handIndex:0,actions:[0,1,2].map(slot=>({
+ slot,player:0,type:hand["type"+slot],cell:2,hits:[{cell:2,damage:10}],mpBefore:slot*10,mpDelta:10}))}]}])`,context);
+grid.children[1].click();
+for(const i of [0,1,2]) cards.children[i].click();
+next.click();
+assert.match(nodes.stats.textContent,/MP 30.*行动3.*80→70/);
+for(const i of [1,4]) assert.match(grid.children[i].textContent,/目标 5 · 70/);
+retry.click();
+assert.match(grid.children[1].textContent,/目标 5 · 100/);
+assert.match(nodes.stats.textContent,/MP \?/);
+console.log("observed turn display OK");

@@ -177,10 +177,66 @@ function createPrologueRunner(config, scene) {
   return {start, send, snapshot, history: () => trace.map(row => ({...row}))};
 }
 
+// Observed, per-action values only. Never infer coefficients from disk names.
+function createActionLedger(config, waves) {
+  const valid = n => Number.isSafeInteger(n) && n >= 0;
+  const initial = {
+    party: config.playerList.map(p => ({
+      pos:p.pos, hp:p.hpStart ?? p.hp ?? null, mp:p.mpStart ?? null, maxMp:p.maxMp ?? null
+    })),
+    enemies: waves.map(w => Object.fromEntries(Object.entries(w.health)
+      .map(([pos,h]) => [pos,h.start ?? null])))
+  };
+  const copy = data => JSON.parse(JSON.stringify(data));
+  const records = copy(config.observedTurns ?? []);
+  if (!Array.isArray(records)) throw Error("expected observedTurns array");
+  const byTurn = new Map();
+  for (const r of records) {
+    if (!valid(r?.wave) || !valid(r.handIndex) || !waves[r.wave-1]?.hands[r.handIndex] ||
+        !Array.isArray(r.actions) || r.actions.length !== 3) throw Error("invalid observed turn");
+    const key = r.wave + "/" + r.handIndex;
+    if (byTurn.has(key)) throw Error("duplicate observed turn");
+    byTurn.set(key,r.actions);
+  }
+  let values;
+  function apply(wave, handIndex, actions) {
+    const rows = byTurn.get(wave + "/" + handIndex);
+    if (!actions.length || !rows) return Object.freeze({status:actions.length?"missing":"skipped"});
+    const draft = copy(values), hp = draft.enemies[wave-1], changes = [];
+    const reject = (i,reason) => Object.freeze({status:"rejected",index:i,reason});
+    for (const [i,a] of actions.entries()) {
+      const row = rows[i], p = draft.party[a.player];
+      if (!row || ["slot","player","type","cell"].some(k=>row[k] !== a[k]))
+        return reject(i,"盘位、角色、类型或目标不一致");
+      if (!Array.isArray(row.hits)) return reject(i,"缺少命中列表");
+      for (const hit of row.hits) {
+        const root = waves[wave-1].targets[hit?.cell];
+        if (!valid(hit?.cell) || !root || !valid(hp[root]) || !valid(hit.damage))
+          return reject(i,"命中格、HP 或伤害无效");
+        const before = hp[root];
+        hp[root] = Math.max(0,before-hit.damage);
+        changes.push(Object.freeze({index:i,stat:"HP",cell:hit.cell,pos:root,before,after:hp[root]}));
+      }
+      if ("mpBefore" in row || "mpDelta" in row) {
+        const before = "mpBefore" in row ? row.mpBefore : p.mp;
+        if (!valid(before) || (p.mp !== null && p.mp !== before) ||
+            !Number.isSafeInteger(row.mpDelta) || !valid(p.maxMp) || before > p.maxMp)
+          return reject(i,"MP 起点、增量或上限无效");
+        p.mp = Math.min(p.maxMp,Math.max(0,before+row.mpDelta));
+        changes.push(Object.freeze({index:i,stat:"MP",pos:p.pos,before,after:p.mp}));
+      }
+    }
+    values = draft;
+    return Object.freeze({status:"applied",changes:Object.freeze(changes)});
+  }
+  return {reset(){values=copy(initial)}, snapshot:()=>copy(values), apply};
+}
+
 // Test host only. A simulated turn can advance the script with no actions.
 function createTurnReplay(config) {
   const waves = compilePrologue(config);
   const script = createPrologueRunner(config);
+  const ledger = createActionLedger(config,waves);
   const players = config.playerList.map(({pos, cardId}) => ({pos, cardId}));
   let revision = 0, state, wave, handIndex, cell, slots, last;
   const hand = () => waves[wave-1]?.hands[handIndex];
@@ -198,7 +254,7 @@ function createTurnReplay(config) {
       slots = [];
     }
     slots = slots.filter(available);
-    if (state.status === "exited") last = null;
+    if (state.status === "exited") {last = null; ledger.reset();}
     return snapshot();
   }
   function snapshot() {
@@ -207,9 +263,10 @@ function createTurnReplay(config) {
       const {player, type} = hand()[slot];
       return {slot, player, type, ...players[player], cell, target};
     });
-    return {...script.snapshot(), revision, handIndex, cell, target, slots: [...slots], preview, last};
+    return {...script.snapshot(), values:ledger.snapshot(), revision, handIndex, cell, target, slots: [...slots], preview, last};
   }
   function start() {
+    ledger.reset();
     wave = undefined;
     last = null;
     return sync(script.start());
@@ -236,7 +293,8 @@ function createTurnReplay(config) {
     const next = script.send({...event, token:state.token});
     if (next.token === state.token) return snapshot();
     if (type === "turn") {
-      last = Object.freeze({wave, handIndex, actions:Object.freeze(actions.map(Object.freeze))});
+      const effect = ledger.apply(wave,handIndex,actions);
+      last = Object.freeze({wave, handIndex, effect, actions:Object.freeze(actions.map(Object.freeze))});
       slots = [];
       handIndex++;
     }
