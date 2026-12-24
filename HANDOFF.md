@@ -44,7 +44,7 @@ python3 original/check_v185.py
 | [quest101.js](original/ios/quest101.js)、[build_quest.py](original/ios/build_quest.py) | 解析 `game:271,` 后的请求，检查准备记录，组装网页入口 |
 | [recovery103.js](original/ios/recovery103.js) | 区分普通已入场记录与 Scene 0 恢复 |
 | [battle106.js](original/ios/battle106.js)、[build_battle106.py](original/ios/build_battle106.py) | ZIP 局部读取、样本检查、资源页和出击入口的增量修改 |
-| [SDKPlayer.h](original/audio/SDKPlayer.h)、[aac105.js](original/ios/aac105.js)、[voice.js](original/ios/voice.js) | 原生音频、批量转换和播放请求 |
+| [SDKPlayer.h](original/audio/SDKPlayer.h)、[voice.js](original/ios/voice.js) | 原生音频（CRI ADX LE 直读 HCA）与播放请求 |
 | [quest101_test.cjs](original/quest101_test.cjs)、[questpacks106_test.cjs](original/questpacks106_test.cjs) | 独立存档和资源入口回归 |
 | [battle106_test.cjs](original/battle106_test.cjs)、[packui106_test.py](original/packui106_test.py) | 真实资源 ZIP 和模拟界面回归 |
 
@@ -87,7 +87,8 @@ python3 original/packui106_test.py "$web" packs
 set -eu
 base=Magia-0.9.15-43-Lite.ipa
 echo "6e893210edad37d8c3b35f2a5bc55c260a8186ef63ad632eaa6f1d12fbea3d0f  $base" | shasum -a 256 -c -
-bash original/audio/build_player.sh
+bash original/audio/build.sh   # 需要 CRI ADX LE 2.31.01 SDK（ADX_LE_ZIP）或 MAGIA_ADX_TEST
+mkdir -p build && cp original/ios/build/Payload/Magia.app/Magia build/Magia
 python3 original/ios/build_battle106.py "$base" build/Magia Magia-0.9.16-44-Lite.ipa
 python3 original/ios/cross/check_layout.py Magia-0.9.16-44-Lite.ipa
 ```

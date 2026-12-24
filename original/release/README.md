@@ -33,7 +33,8 @@
 
 ```sh
 python3 original/release/build.py extract Magia.ipa MagiaWeb46.zip
-bash original/audio/build_player.sh
+bash original/audio/build.sh   # 需要 CRI ADX LE 2.31.01 SDK（ADX_LE_ZIP）或 MAGIA_ADX_TEST
+mkdir -p build && cp original/ios/build/Payload/Magia.app/Magia build/Magia
 python3 original/release/build.py MagiaWeb46.zip build/Magia preview build/Magia-preview.ipa
 python3 original/release/build.py MagiaWeb46.zip build/Magia standard build/Magia-standard.ipa
 ```

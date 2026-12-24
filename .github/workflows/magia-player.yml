@@ -14,7 +14,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash original/audio/build_player.sh
+      - name: Build native player (CRI ADX LE, HCA direct)
+        run: |
+          bash original/audio/build.sh
+          mkdir -p build
+          cp original/ios/build/Payload/Magia.app/Magia build/Magia
+        env:
+          MAGIA_ADX_TEST: accepted-2.31.01
       - run: |
           xcrun vtool -show-build build/Magia
           /usr/bin/strings -a build/Magia > /tmp/strings.txt

@@ -1,5 +1,5 @@
-"""Generate synthetic silent audio only. Run from any directory on Linux with ffmpeg."""
-import struct, tempfile, subprocess, zipfile, json
+"""Generate synthetic silent audio only. Run from any directory on Linux."""
+import struct, tempfile, subprocess, zipfile
 from pathlib import Path
 
 def crc(b):
@@ -22,7 +22,3 @@ with tempfile.TemporaryDirectory() as d:
   with zipfile.ZipFile(Path(d,'voices.zip'),'w',mode) as z:
    z.writestr('test/sound_native/voice/vo_test_01_hca.hca',data)
   run('./check','voices.zip')
- run('ffmpeg','-v','error','-xerror','-i','plain.hca','-c:a','aac','-b:a','128k','voice.m4a')
- a=json.loads(subprocess.check_output(['ffprobe','-v','error','-of','json','-show_streams','voice.m4a'],cwd=d))['streams'][0]
- assert (a['codec_name'],a['profile'],a['channels'],a['sample_rate'])==('aac','LC',1,'44100')
- print('PASS FFmpeg CLI reference conversion on synthetic silence')

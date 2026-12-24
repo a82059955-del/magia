@@ -24,12 +24,13 @@
 
 ```sh
 set -eu
-bash original/audio/build_player.sh
+bash original/audio/build.sh   # 需要 CRI ADX LE 2.31.01 SDK（ADX_LE_ZIP）或 MAGIA_ADX_TEST
+mkdir -p build && cp original/ios/build/Payload/Magia.app/Magia build/Magia
 python3 original/ios/build_battle106.py Magia-0.9.15-43-Lite.ipa build/Magia Magia-0.9.16-44-Lite.ipa
 python3 original/ios/cross/check_layout.py Magia-0.9.16-44-Lite.ipa
 unzip -oq Magia-0.9.16-44-Lite.ipa -d qa106
 web=qa106/Payload/Magia.app/www/magica
-for t in questpacks106 aac105 voice104 voice97 batchui102 reading98 story102 recovery103 recoveryui103 batch102 pages100 inbox99 news99 pack99 completion99 background98 routes99 rewards99 archives97 progress100 quest101 questui101
+for t in questpacks106 voice104 voice97 batchui102 reading98 story102 recovery103 recoveryui103 batch102 pages100 inbox99 news99 pack99 completion99 background98 routes99 rewards99 archives97 progress100 quest101 questui101
 do
  node original/${t}_test.cjs "$web"
 done
