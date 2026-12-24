@@ -1,0 +1,53 @@
+{
+  "source": [
+    "com.bilibili.madoka",
+    "92"
+  ],
+  "preview": [
+    "local.kamihama.notebook.preview45",
+    "47"
+  ],
+  "pageFiles": 15,
+  "directCmdCalls": {
+    "magica/js/sa/main.js": [
+      "changeBg",
+      "getBaseData",
+      "getFontData",
+      "loadDataToLocal",
+      "playCharaMovie",
+      "setWebView",
+      "startBgm",
+      "stopBgm",
+      "stopVoice"
+    ],
+    "magica/js/sa/commonEvent.js": [
+      "startSe"
+    ]
+  },
+  "battleWrapperMentionsOutsideDefinitionFile": {
+    "checkQuestStored": [],
+    "endArena": [],
+    "endQuest": [],
+    "getQuestResult": [],
+    "hideSubQuestBg": [],
+    "moveSubQuestBg": [],
+    "pushMainQuestEventBranch": [],
+    "showSubQuestBg": [],
+    "startArena": [],
+    "startPrologue": [],
+    "startQuest": [],
+    "startQuestStory": [],
+    "weekQuestTopSet": [],
+    "weekQuestTopUnset": []
+  },
+  "sharedNames": 131,
+  "numberDifferences": [],
+  "nativeRouteStringsAlsoInEngine": {
+    "quest/native/continue/check": false,
+    "quest/native/get": true,
+    "quest/native/result/send": true,
+    "quest/native/resume/check": true
+  },
+  "documentTypesDeclared": false,
+  "frameworks": []
+}
