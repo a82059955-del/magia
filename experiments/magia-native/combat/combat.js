@@ -352,9 +352,18 @@ function applyDamage(unit, damage) {
   return before - unit.hp;
 }
 
-// 是否全灭（QbCamp::isElminate）：所有单位死亡
+// Boss 部位同步：本体死亡时部位一并消灭（linkBoss bit1；本体死亡即战斗结束）
+function syncParts(units) {
+  for (const u of (units || [])) {
+    if (u.part && u.body && isDead(u.body) && !isDead(u)) u.hp = 0;
+  }
+}
+
+// 是否全灭（QbCamp::isElminate）：所有非部位单位死亡（部位随本体消灭）
 function isEliminated(units) {
-  return (units || []).every(u => isDead(u));
+  syncParts(units);
+  const bodies = (units || []).filter(u => !u.part);
+  return bodies.length > 0 && bodies.every(u => isDead(u));
 }
 
 /**
@@ -591,7 +600,7 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     }
   }
   // 敌方反击（行动不能组 bit7：魅了/晕/束缚者跳过；AI 类型选目标；MP 攒满放 Magia/Doppel；盘池随机选盘）
-  for (const e of (enemies || []).filter(x => !isDead(x) && !isImmobile(x))) {
+  for (const e of (enemies || []).filter(x => !isDead(x) && !isImmobile(x) && !(x.part && (x.attack || 0) <= 0))) {
     const t = aiTarget(players, e.ai, e, aiOpts);
     if (!t) break;
     // 敌方 Magia/Doppel（isCastMagiaOrDoppel → checkEnabledMagia/Doppel：MP≥cost 且拥有该 art）
@@ -615,10 +624,26 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
 }
 
 // 多回合完整战斗（多波次，简化敌方 AI；每回合从盘池抽 3 张）
+// Boss 部位链接（QbCampEnemy::linkBoss）：部位 posBody>0 → 链到本体；部位 HP 从本体继承（数据里全部为 0，运行时取本体 maxHp）
+function linkBossParts(waves) {
+  for (const w of (waves || [])) {
+    for (const part of (w.enemyList || []).filter(e => e.part)) {
+      const body = (w.enemyList || []).find(e => !e.part && e.pos === part.posBody);
+      if (body) {
+        part.body = body;
+        part.maxHp = body.maxHp;
+        part.hp = body.maxHp;
+      }
+    }
+  }
+  return waves;
+}
+
 function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel, connect, turnLimit, rand }) {
   const waveList = (waves || []).map(w => ({
     enemyList: (w.enemyList || []).map(e => ({ ...e, hp: e.hpStart || e.hp })),
   }));
+  linkBossParts(waveList);
   let turn = 0, killNum = 0, deadNum = 0;
   let diskAcceleNum = 0, diskBlastNum = 0, diskChargeNum = 0, magiaNum = 0, doppelNum = 0, connectNum = 0;
   const resultWaveList = [];
@@ -850,11 +875,14 @@ function resolveNativeBattle(input) {
         attack: en.attack, defence: en.defence, align: en.align, enemyKey: en.enemyKey || String(en.enemyId),
         enemyKindType: en.enemyKindType, genericValue: en.genericValue,
         discPool: pool, ai: en.ai, action: en.action, mp: 0,
+        posBody: en.posBody || 0, part: (en.posBody || 0) > 0,
         rateGainMpAtk: (en.rateGainMpAtk || 1000) / 1000,
         rateGainMpDef: (en.rateGainMpDef || 1000) / 1000,
       };
     }),
   }));
+  // Boss 部位链接（QbCampEnemy::linkBoss）：部位 posBody>0 → 链到本体；部位 HP 从本体继承（数据里全部为 0，运行时取本体 maxHp）
+  linkBossParts(waves);
   const effects = parseArts(input.artList);
   // 盘池：所有玩家的盘集合（discType1..5，客户端名 → 原生枚举）
   const discPool = [];
@@ -874,4 +902,4 @@ function resolveNativeBattle(input) {
   return resolveQuest({ players, waves, discPool: discPool.length ? discPool : null, effects, magia, doppel, connect, turnLimit, rand: 0.05 });
 }
 
-module.exports = { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, findProvokeUnit, targetShape, gridOf, isDead, isStunned, isCharmed, isImmobile, isConditionBad, isDamageUpState, isNoHeal, hitRate, applyDamage, isEliminated, resolveAttack, resolveBattle, resolveTurn, resolveQuest, aiTarget, findProtector, resolveProtect, resolveMagia, dotDamage, healHp, resolveConnect, resolveStatusTurn, parseArts, parseMagia, parseDoppel, parseConnect, resolveNativeBattle, discName, discToType, clientDiscToNum, shuffleDiscs, drawDiscs, alignmentRate, K, DISC, STATUS, ALIGN, ALIGNMENT_MATRIX, chargeRate };
+module.exports = { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, findProvokeUnit, targetShape, gridOf, isDead, isStunned, isCharmed, isImmobile, isConditionBad, isDamageUpState, isNoHeal, hitRate, applyDamage, isEliminated, resolveAttack, resolveBattle, resolveTurn, resolveQuest, aiTarget, findProtector, resolveProtect, resolveMagia, dotDamage, healHp, resolveConnect, resolveStatusTurn, parseArts, parseMagia, parseDoppel, parseConnect, resolveNativeBattle, linkBossParts, discName, discToType, clientDiscToNum, shuffleDiscs, drawDiscs, alignmentRate, K, DISC, STATUS, ALIGN, ALIGNMENT_MATRIX, chargeRate };

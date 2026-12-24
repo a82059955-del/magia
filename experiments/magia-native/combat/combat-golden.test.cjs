@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, targetShape, resolveAttack, resolveBattle, resolveTurn, resolveQuest, resolveProtect, resolveMagia, dotDamage, resolveConnect, resolveStatusTurn, resolveNativeBattle, discName, discToType, drawDiscs, aiTarget, hitRate, alignmentRate, DISC, isImmobile } = require('./combat.js');
+const { calcDamage, calcMpGain, getAttackGainMp, adjustAddedMp, calcChargeComboValue, checkChainCombo, applyChain, resolveProvoke, resolveAttackTarget, targetShape, resolveAttack, resolveBattle, resolveTurn, resolveQuest, resolveProtect, resolveMagia, dotDamage, resolveConnect, resolveStatusTurn, resolveNativeBattle, linkBossParts, isDead, applyDamage, isEliminated, discName, discToType, drawDiscs, aiTarget, hitRate, alignmentRate, DISC, isImmobile } = require('./combat.js');
 
 const FIX = path.join(__dirname, 'fixtures');
 function loadFixture(file) {
@@ -203,6 +203,23 @@ for (const c of DAMAGE_CASES) {
   const ok = r.ok && r.damage === 3000 && r.mp === 0 && r.killed && r.win;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  Magia           damage=${r.damage} mp=${r.mp} killed=${r.killed} win=${r.win}`);
+  // Boss 部位：部位 HP=本体 maxHp；攻击部位不掉本体血；本体死即全灭（部位随本体消灭）
+  const waves = linkBossParts([{ enemyList: [
+    { pos: 2, hp: 0, maxHp: 0, attack: 0, defence: 100, align: 'WATER', part: true, posBody: 5 },
+    { pos: 5, hp: 5000, maxHp: 5000, attack: 0, defence: 100, align: 'WATER', part: false },
+  ] }]);
+  const parts = waves[0].enemyList;
+  const part = parts.find(e => e.part);
+  const body = parts.find(e => !e.part);
+  const partLinked = part.hp === 5000 && part.body === body;
+  const atk = resolveAttack({ attacker: { attack: 1000, align: 'FIRE' }, enemies: parts, disc: 'NORMAL', rand: 0.05 });
+  const partOnly = part.hp === 5000 - atk.damage && body.hp === 5000; // 首目标=部位，本体不掉血
+  const partHpAtk = part.hp, bodyHpAtk = body.hp;
+  applyDamage(body, 99999);
+  const elim = isEliminated(parts) && parts.every(p => isDead(p)); // 本体死 → 部位也消灭
+  const okBoss = partLinked && partOnly && elim;
+  okBoss ? pass++ : fail++;
+  console.log(`${okBoss ? 'PASS' : 'FAIL'}  BossParts       partHp=${partHpAtk}(want${5000 - atk.damage}) bodyHp=${bodyHpAtk}(want5000) elim=${elim}`);
   // Magia 目标类型：ALL 全体 / RANDOMn 随机 n / ONE 单体
   const allAtk = { attack: 1000, mp: 1000, align: 'FIRE' };
   const allEns = [{ pos: 2, hp: 10000, defence: 0, align: 'FIRE' }, { pos: 4, hp: 10000, defence: 0, align: 'FIRE' }, { pos: 5, hp: 10000, defence: 0, align: 'FIRE' }];

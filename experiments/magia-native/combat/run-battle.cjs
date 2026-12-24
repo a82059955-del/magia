@@ -21,14 +21,21 @@ const discPoolAll = [];
 for (const p of (obj.playerList || [])) {
   for (let i = 1; i <= 5; i++) { const t = p['discType' + i]; if (t) discPoolAll.push(C.clientDiscToNum(t)); }
 }
-const waves = (obj.waveList || []).map(w => ({
-  enemyList: (w.enemyList || []).map(en => ({
+const waves = (obj.waveList || []).map(w => {
+  const enemyList = (w.enemyList || []).map(en => ({
     pos: en.pos, hp: en.hp || en.hpStart, maxHp: en.hp || en.hpStart, attack: en.attack, defence: en.defence,
     align: en.align, mp: 0, ai: en.ai, action: en.action, bossType: en.bossType, posBody: en.posBody,
     isBody: (en.posBody || 0) === 0 && (en.bossType || 0) !== 0,
+    part: (en.posBody || 0) > 0,
     enemyKey: 'e' + en.pos, discPool: [1, 1, 1], rateGainMpAtk: 1.0, rateGainMpDef: 1.0, name: en.name,
-  })),
-}));
+  }));
+  // Boss 部位链接：HP 从本体继承
+  for (const part of enemyList.filter(e => e.part)) {
+    const body = enemyList.find(e => !e.part && e.pos === part.posBody);
+    if (body) { part.body = body; part.maxHp = body.maxHp; part.hp = body.maxHp; }
+  }
+  return { enemyList };
+});
 
 // 教学手牌（每波每手）
 function scriptHands() {
@@ -55,8 +62,8 @@ function fmtDmg(attack, defence, align, targetAlign, disc, chargeCount, order) {
 }
 
 function aliveTargets(list) {
-  // 部位（hp<=0 的 boss 部件）不作为目标；boss 本体正常
-  return (list || []).filter(e => !C.isDead(e) && e.hp > 0);
+  // 部位随本体消灭（combat.js 的 syncParts/isEliminated 处理）
+  return (list || []).filter(e => !C.isDead(e));
 }
 
 console.log('== ' + path.basename(jsonPath) + ' ==');
