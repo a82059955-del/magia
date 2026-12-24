@@ -5,9 +5,30 @@
 ## 从这里开始
 
 1. 运行 `git status -sb` 和 `git log -1 --oneline`。若当前为 main，先保留工作区改动，再切换到开发分支。项目入口见 [README](README.md)。
-2. 先看 [序章分析](docs/prologue-cn.md) 和 [下一批验收项](original/ROADMAP.md)。第一项工作是离线、可重放的教学指令执行器。可先用自建最小数据做状态机测试，无需下载全部资源。
+2. 阅读[安卓功能差异](docs/android-v185-parity.md)、[战斗结构](docs/qb-battle-map.md)和[验收清单](original/ROADMAP.md)。序章执行器和输入模型已存在，下一步核对预设盘与实际点击、拖动和技能操作。
 3. 核对手头输入。公开仓库不附 App Store IPA、Lite 底包、私人存档、账号凭据或原始报告。过去对话中的文件路径不会自动出现在新工作区。缺输入时在测试记录标明跳过了哪一步。
 4. 使用独立测试存档。常规准备、资源查看和原型退出均不得调用真实入场或结果提交接口。保留应用标识、资源位置、已有存档格式及恢复路径。
+
+## Build 44 之后的开发记录
+
+| 提交 | 内容 |
+|---|---|
+| [15d0d87](https://github.com/a82059955-del/magia/commit/15d0d87) | 序章执行器、独立测试页、18 项资源清单校验 |
+| [b243d74](https://github.com/a82059955-del/magia/commit/b243d74) | 教学输入限制、退场与复归、初始血量显示 |
+| [ba03ea3](https://github.com/a82059955-del/magia/commit/ba03ea3) | 独立存档下的入场、续关和结算接口测试 |
+| [e8045b6](https://github.com/a82059955-del/magia/commit/e8045b6) | 安卓版本差异清单与复核脚本 |
+| [e05700a](https://github.com/a82059955-del/magia/commit/e05700a) | 战斗输入解析、技能引用和多格敌人计数 |
+
+从仓库根目录复跑合成样本，无需原包。
+
+```sh
+node original/prologue_runner_test.cjs
+node original/prologue_page_test.cjs
+node original/battle_input_test.cjs
+python3 original/check_v185.py
+```
+
+最后一项不传资源目录时只核对宿主配置。真实输入的复跑方式见[序章说明](original/PROLOGUE-TEST.md)和[关卡验证](docs/qb-battle-map.md)。[329 个顶层名称的分组统计](docs/qb-types.md)用于定位职责。完整导出表与原包保留在仓库外。
 
 ## 代码导航
 
