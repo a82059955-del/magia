@@ -44,7 +44,9 @@
 - [ ] combat.js 接入 battle.js 作参考预测器：主机先预测，native 回执在随机范围内互校（自动化逐行对比）
 - [x] SINGLERAID 特殊胜负规则（survive-turn-limit-v1 / rebel1065-turn-or-elimination-v1 / bell1061 的回合上限）：resolveQuest 支持 victoryRule，combat-predict.verify 按规则放宽胜利条件
 - [x] nanoha1096 / 5061021（全灭或回合上限）：同 rebel 规则 + turnLimit=10/99，settlement.js 244-260、52-83 逐条核对；enemyCount 部位不计入 requiredKills、部位链接验证（invalid_enemy_body_link）已入 verify
-- [ ] 27 条无原生配置记录归类与分类取样；准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
+- [x] 27 条无原生配置记录逐项归类：全部 MAIN——103201「やちよの家・いろはの部屋」9 条、103202「海」6 条、103203「果てなしのミラーズ」1 条、103204「自動浄化システム・コア」7 条、103304「北養区・森」4 条（catalog.battle.quests 仅有 phasePolicy+repeat、无 native）
+- [x] 主机准入拒绝：battle.js 补 definition.native 检查 → quest_native_data_not_available（此前 undefined 穿透崩溃）；tests/missing-native-quests.test.js 27/27
+- [ ] 27 条的本体恢复：需要 CN 包的关卡 JSON（敌人配置/波次/脚本）逐条补 native 定义；准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
 
