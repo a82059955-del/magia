@@ -2,6 +2,14 @@
 
 [版本与资源摘要](version.json) · [播放器编译](../../.github/workflows/magia-player.yml) · [组装工作流](../../.github/workflows/ipa.yml)
 
+## 本次验证
+
+[macOS 新宿主](https://github.com/a82059955-del/magia/actions/runs/51571087498)和[无素材自动检查](https://github.com/a82059955-del/magia/actions/runs/51571823479)均通过。已在本地用新宿主生成 preview 和 standard 两个未签名 IPA，核对应用标识、可执行权限、ARM64 端口偏移、文件共享开关和 ZIP 完整性。两者的网页引擎与回归版本相同。其余 4,481 个未修改文件 CRC 与 Build 46 一致。资源和 IPA 没有提交到公开仓库。
+
+- 新网页通过 23 项 Node 回归、三档主页、独立备份、模拟迁移、磁盘满和隔离出击测试。
+- 在 Chrome 667×375 视口实测启动器、创建全解锁档、刷新、导出、文件导入和切换。原生消息由内存模拟。复测需要 Playwright 与 Chrome，运行 `node original/release/ui_test.cjs "$WEB"`。
+- 仍待实机签名安装、旧沙盒升级、iOS 文件选择器与实际文件导出、教学、跨日、系统中断和低空间验收。
+
 ## 选择安装包
 
 | 渠道 | 原始应用标识 | 存储和用途 |
