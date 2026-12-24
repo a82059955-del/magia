@@ -46,7 +46,10 @@
 - [x] nanoha1096 / 5061021（全灭或回合上限）：同 rebel 规则 + turnLimit=10/99，settlement.js 244-260、52-83 逐条核对；enemyCount 部位不计入 requiredKills、部位链接验证（invalid_enemy_body_link）已入 verify
 - [x] 27 条无原生配置记录逐项归类：全部 MAIN——103201「やちよの家・いろはの部屋」9 条、103202「海」6 条、103203「果てなしのミラーズ」1 条、103204「自動浄化システム・コア」7 条、103304「北養区・森」4 条（catalog.battle.quests 仅有 phasePolicy+repeat、无 native）
 - [x] 主机准入拒绝：battle.js 补 definition.native 检查 → quest_native_data_not_available（此前 undefined 穿透崩溃）；tests/missing-native-quests.test.js 27/27
-- [ ] 27 条的本体恢复：已排查 CN 包（base_01/02/05/06 共 3GB 已下载到 magia-packs/）——章节战斗数据不在任何已发布包内；chapter{N}_battle.json 只是 BGM/语音设置。10320151 的 openDate=2022/10/24（CN 关服前一周才开放的第 10 章后篇），战斗 JSON 从未被 CN 离线社区捕获。恢复候选：JP 版同章战斗数据、用户自有的 Pack68 导入包、或按 placeId（47108 等）重建
+- [x] 27 条的本体恢复（JP 侧）：igi712/magireco-api-data 的 quest_battles_by_id 103_part7/8/9/11 含全部 27 场（JP 原厂服务器回执，与 CN 同引擎同编号；CN 侧 10320151 开放于关服前一周、从未被 CN 社区捕获）。已提取到 magia-packs/jp-api/chapter10-27.json
+- [x] 目录合并：tools/jp-chapter11-native.js 把 27 条 native + 39 条 JP 后期艺并入目录（输出 magia-packs/catalog-with-chapter11.json，sha256 183cdbc1…）；tests/chapter11-native.test.js 27/27 跑通结算合同
+- [x] combat-predict.verify 修正：部位（posBody>0）的 hpRemain 按本体 hpStart 约束（settlement 的 nanoha 校验仅无部位波次）
+- [ ] 标题编号映射：JP 的 titleExtend 是「第11章」（日服编号），CN 侧显示编号需从 CN 章节表映射；主机运行时换成合并目录
 - [ ] 准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
