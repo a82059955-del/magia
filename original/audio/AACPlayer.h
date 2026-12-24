@@ -1,4 +1,5 @@
 #import "VoiceZip.h"
+#import "HcaDecrypt.h"
 #import "AACWriter.h"
 static void addVoice(void *ctx,const char *name,VEntry e){
  NSString *key=[NSString stringWithUTF8String:name];
