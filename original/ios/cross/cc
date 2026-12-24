@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+: "${ZIG:?Set ZIG to Zig 0.14.1 executable}"
+: "${LD64:?Set LD64 to ld64.lld 19 executable}"
+: "${REFERENCE:?Set REFERENCE to the 0.9.0 resource host executable}"
+"$ZIG" cc -target aarch64-ios.16.0 -Icross -isystem "$(dirname "$ZIG")/lib/libc/include/any-macos-any" -fobjc-arc -fblocks -Wno-incompatible-pointer-types -Os -c Main.m -o /tmp/main91.o
+python3 cross/link.py "$REFERENCE"
+python3 cross/check_layout.py /tmp/Magia91

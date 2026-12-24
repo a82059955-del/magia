@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
-app="$(cd "$here/../.." && pwd)"
+app="$(cd "$here/../ios" && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"

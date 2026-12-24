@@ -1,0 +1,8 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-ios ]
+install-name: '/usr/lib/libSystem.B.dylib'
+exports:
+  - targets: [ arm64-ios ]
+    symbols: [ dyld_stub_binder, __NSConcreteStackBlock, ___stack_chk_guard, ___stack_chk_fail, _memcpy, _memset, _accept, _bind, _close, _fclose, _fileno, _fopen, _fread, _fstat, _getsockname, _listen, _pthread_create, _pthread_detach, _recv, _send, _setsockopt, _snprintf, _socket, _sscanf, _strchr, _strcmp, _strcspn, _strlen, _strrchr, _strstr, _usleep, _strcasestr ]
+...
