@@ -331,7 +331,7 @@ function gridOf(pos) {
  * @param {string} shape  'SINGLE'|'ROW'(横排)|'COL'(纵排)|'CROSS'(十字)|'ALL'(全体)
  */
 function targetShape(units, targetPos, shape) {
-  const alive = (units || []).filter(Boolean);
+  const alive = (units || []).filter(u => u && !isDead(u));
   if (shape === 'ALL') return alive;
   const t = gridOf(targetPos);
   if (shape === 'ROW') return alive.filter(u => gridOf(u.pos).y === t.y);
@@ -818,7 +818,9 @@ function resolveNativeBattle(input) {
   const players = (input.playerList || []).map(p => ({
     attack: p.attack, defence: p.defence, hp: p.hp || p.hpStart, maxHp: p.hp || p.hpStart,
     align: p.align, mp: 0, pos: p.pos, disc: p.disc, cardId: p.cardId,
+    isLeader: !!p.leader,
     rateGainMpAtk: (p.rateGainMpAtk || 1000) / 1000,  // 千分比 → 倍率
+    rateGainMpDef: (p.rateGainMpDef || 1000) / 1000,
   }));
   const waves = (input.waveList || []).map(w => ({
     enemyList: (w.enemyList || []).map(en => {
@@ -830,7 +832,10 @@ function resolveNativeBattle(input) {
       return {
         pos: en.pos, hp: en.hp || en.hpStart, maxHp: en.hp || en.hpStart,
         attack: en.attack, defence: en.defence, align: en.align, enemyKey: en.enemyKey || String(en.enemyId),
-        discPool: pool, ai: en.ai, mp: 0, rateGainMpAtk: (en.rateGainMpAtk || 1000) / 1000,
+        enemyKindType: en.enemyKindType, genericValue: en.genericValue,
+        discPool: pool, ai: en.ai, action: en.action, mp: 0,
+        rateGainMpAtk: (en.rateGainMpAtk || 1000) / 1000,
+        rateGainMpDef: (en.rateGainMpDef || 1000) / 1000,
       };
     }),
   }));
