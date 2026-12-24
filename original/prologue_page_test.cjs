@@ -43,4 +43,22 @@ if (process.argv[2]) {
     assert.equal(prompt.textContent,"script exhausted");
   }
 }
+if (process.argv[2]) {
+  scene.selectedIndex = 0;
+  scene.onchange();
+  next.click();
+  const stale = nodes.controls.children[0];
+  assert.equal(stale.textContent,"点击 3");
+  retry.click();
+  const before = nodes.info.textContent;
+  stale.click();
+  assert.equal(nodes.info.textContent,before);
+  for (const id of [3,2,1]) {
+    next.click();
+    const button = nodes.controls.children[0];
+    assert.equal(button.textContent,"点击 "+id);
+    button.click();
+  }
+  assert.match(nodes.info.textContent,/wait\/turn/);
+}
 console.log("isolated page controls OK (mock DOM)");

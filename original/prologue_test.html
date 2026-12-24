@@ -24,7 +24,7 @@ section{display:grid;grid-template-columns:1fr 1.7fr;gap:14px;margin:10px 0}
 <main>
 <header><b>序章 · 隔离测试</b><label>读取 JSON<input type=file id=file hidden accept=".json"></label><select id=scene aria-label="场次"></select><button id=retry>重试</button><button id=exit>退出</button></header>
 <section><div id=grid></div><div>
-<div id=info role=status></div><div id=cards></div><p id=prompt></p>
+<div id=info role=status></div><div id=cards></div><div id=controls></div><p id=prompt></p>
 <footer><button id=undo>撤销</button><button id=pause>暂停</button><button id=next>继续</button></footer>
 </div></section>
 <small>使用模拟事件，时间按脚本单位推进。选盘和目标仅用于交互测试，不计算伤害。</small>
@@ -47,30 +47,42 @@ function render(s){
  const w=s.step?.wave, live=s.status==="waiting", paused=s.status==="paused";
  if(lastWave!==w){lastWave=w;chosen=[];target=null;handIndex=0}
  const wave=waves[w-1],sub=s.step?.commandSub;
+ const owner=runner;
+ const valid=()=>owner===runner && owner.snapshot().token===s.token;
+ el("controls").replaceChildren();
+ el("controls").textContent=[
+  s.autoDisabled?"自动禁用":"",s.cancelLocked?"禁止撤销":"",
+  s.retired.length?"退场序号 "+s.retired.join(","):""
+ ].filter(Boolean).join(" · ");
  el("info").textContent=s.step && (live||paused||s.status==="blocked") ?
   "波次 "+w+" · "+s.step.phase+" ["+s.step.index+"] · "+s.step.command+"/"+sub : "已结束 · "+s.cursor+" 条";
  el("grid").replaceChildren();el("cards").replaceChildren();
  if(live||paused){
   for(let i=1;i<=9;i++){
    const root=wave.targets[i];
-   button("grid",root?"目标 "+root:"·",!!root&&target===root,!live||!root,()=>{target=root;render(s)});
+   const hp=wave.health[root];
+   const label=root?"目标 "+root+(hp?.start!=null?" · "+hp.start:""):"·";
+   button("grid",label,!!root&&target===root,!live||!root,()=>{if(valid()){target=root;render(s)}});
   }
   const cards=wave.hands[handIndex];
   if(!cards)el("cards").textContent="当前没有预设发牌";
-  cards?.forEach((d,i)=>button("cards",(i+1)+" · "+d.type,chosen.includes(i),!live||chosen.includes(i)||chosen.length>=3,
-   ()=>{chosen.push(i);render(s)}));
+  cards?.forEach((d,i)=>button("cards",(i+1)+" · "+d.type,chosen.includes(i),!live||s.retired.includes(d.player)||chosen.includes(i)||chosen.length>=3,
+   ()=>{if(valid()&&!chosen.includes(i)&&chosen.length<3){chosen.push(i);render(s)}}));
  }
  el("prompt").textContent=paused?"已暂停":live?"目标 "+(target||"未选")+"　选盘 "+(chosen.map(i=>i+1).join(" → ")||"未选"):s.reason;
- el("undo").disabled=!live||!chosen.length;el("undo").onclick=()=>{chosen.pop();render(s)};
+ el("undo").disabled=!live||s.cancelLocked||!chosen.length;el("undo").onclick=()=>{if(valid()&&!s.cancelLocked){chosen.pop();render(s)}};
  el("pause").disabled=!live&&!paused;el("pause").textContent=paused?"继续":"暂停";
- const send=type=>runner.send({token:s.token,type,parameter:s.step?.parameter,units:s.remaining});
+ const send=(type,id)=>valid()?owner.send({token:s.token,type,id,parameter:s.step?.parameter,units:s.remaining}):runner.snapshot();
+ if(live&&sub==="tap")for(const id of s.tapIds){
+  button("controls","点击 "+id,false,false,()=>{if(valid())render(send("tap",id))});
+ }
  el("pause").onclick=()=>render(send(paused?"resume":"pause"));
  el("exit").disabled=!s.actions.includes("exit");el("exit").onclick=()=>render(send("exit"));
- el("next").disabled=!live;el("next").textContent=live?"模拟 "+sub+" "+(s.step.parameter??""):"等待";
+ el("next").disabled=!live;el("next").textContent=live?"模拟 "+sub+" "+(s.step.parameter??(sub==="tap"?s.tapIds[0]??"":"")):"等待";
  el("next").onclick=()=>{
-  if(runner.snapshot().token!==s.token)return;
+  if(!valid())return;
   if(sub==="turn"){chosen=[];handIndex++}
-  render(send(sub));
+  render(send(sub,s.tapIds[0]));
  };
 }
 function restart(){

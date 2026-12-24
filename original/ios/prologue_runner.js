@@ -78,18 +78,24 @@ function compilePrologue(config, scene = "prologue") {
     const steps = ["naviPrep", "naviPreview", "naviMain"].flatMap(phase =>
       list(nav[phase], prefix + phase).map(({command, commandSub, parameter}, index) =>
         ({wave: i + 1, phase, index, command, commandSub, parameter})));
-    return {targets, hands, steps};
+    const health = {};
+    for (const [pos, enemy] of enemies) {
+      if (!enemy.posBody) health[pos] = {start: enemy.hpStart ?? enemy.hp, max: enemy.hp};
+    }
+    return {targets, health, hands, steps};
   });
 }
 
 function createPrologueRunner(config, scene) {
   const steps = compilePrologue(config, scene).flatMap(w => w.steps);
   let cursor, status, remaining, trace, tap, reason;
-  let token = 0;
+  let token = 0, tapIds = [], cancelLocked = false, autoDisabled = false;
+  const retired = new Set();
   const current = () => steps[cursor];
   function snapshot() {
     const waiting = status === "waiting";
-    return {status, token, cursor, step: current() && {...current()}, reason, remaining, tap,
+    return {tapIds: [...tapIds], cancelLocked, autoDisabled, retired: [...retired],
+      status, token, cursor, step: current() && {...current()}, reason, remaining, tap,
       actions: waiting ? [current().commandSub, "pause", "exit"] :
         status === "paused" ? ["resume", "exit"] : status === "blocked" ? ["exit"] : []};
   }
@@ -113,9 +119,28 @@ function createPrologueRunner(config, scene) {
       let effect = "recorded";
       if (command === "system") {
         if (sub === "enabledTap" || sub === "disabledTap") {
-          tap = sub === "enabledTap"; effect = "tap flag";
+          tap = sub === "enabledTap";
+          tapIds = tap && parameter != null ? String(parameter).split(",").map(id => id.trim()) : [];
+          effect = "tap flag";
+        }
+        if (sub === "noCancelButton" || sub === "autoDisabled") {
+          if (!["0", "1"].includes(String(parameter))) {
+            status = "blocked"; reason = "invalid control flag"; return snapshot();
+          }
+          if (sub === "noCancelButton") cancelLocked = String(parameter) === "1";
+          else autoDisabled = String(parameter) === "1";
+          effect = "control flag";
         }
         if (sub === "end") effect = "phase end";
+      }
+      if (command === "gimmick" && (sub === "retire" || sub === "revive")) {
+        const player = Number(parameter);
+        if (!/^\d+$/.test(parameter) || !Number.isInteger(player) || player >= config.playerList.length) {
+          status = "blocked"; reason = "invalid roster index"; return snapshot();
+        }
+        if (sub === "retire") retired.add(player);
+        else retired.delete(player);
+        effect = "roster";
       }
       trace.push({...current(), effect});
       cursor++;
@@ -124,6 +149,7 @@ function createPrologueRunner(config, scene) {
   }
   function start() {
     cursor = 0; trace = []; reason = null; tap = null;
+    tapIds = []; cancelLocked = false; autoDisabled = false; retired.clear();
     return advance();
   }
   function send(event) {
@@ -134,6 +160,8 @@ function createPrologueRunner(config, scene) {
     if (event.type === "pause" || event.type === "resume") {
       status = event.type === "pause" ? "paused" : "waiting"; token++; return snapshot();
     }
+    if (event.type === "tap" && (tap === false ||
+        (tapIds.length && !tapIds.includes(String(event.id))))) return snapshot();
     if (event.type === "time") {
       if (!Number.isSafeInteger(event.units) || event.units < 0) return snapshot();
       remaining = Math.max(0, remaining - event.units);

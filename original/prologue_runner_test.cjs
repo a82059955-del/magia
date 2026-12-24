@@ -81,7 +81,7 @@ if (process.argv[2]) {
     const r = createPrologueRunner(c);
     let s = r.start();
     for (let k = 0; k < 204 && s.status === "waiting"; k++)
-      s = r.send({type:s.step.commandSub, token:s.token, units:s.remaining, parameter:s.step.parameter});
+      s = r.send({type:s.step.commandSub, id:s.tapIds[0], token:s.token, units:s.remaining, parameter:s.step.parameter});
     assert.equal(s.status, "finished");
     const history = r.history();
     for (const [j] of waves.entries()) counts.push(history.filter(x => x.wave === j+1).length);
@@ -92,5 +92,36 @@ if (process.argv[2]) {
   assert.deepEqual(counts, [50,65,38,50]);
   assert.equal(pairs.size, 31);
   console.log(counts, pairs.size);
+}
+
+{
+  const c = structuredClone(config);
+  c.naviWaveList[0].naviMain = [
+    step("system","enabledTap","3,14"), step("system","noCancelButton","1"),
+    step("gimmick","retire","0"), step("wait","tap")
+  ];
+  c.naviWaveList[1].naviMain = [
+    step("wait","touch"), step("gimmick","revive","0"),
+    step("system","noCancelButton","0"), step("system","autoDisabled","1"),
+    step("wait","turn")
+  ];
+  c.waveList[0].enemyList[1].hpStart = 0;
+  c.waveList[0].enemyList[1].hp = 120;
+  const wave = compilePrologue(c)[0];
+  assert.deepEqual(wave.health[wave.targets[2]], {start:0,max:120});
+  const r = createPrologueRunner(c);
+  const a = r.start();
+  assert.deepEqual(a.retired,[0]);
+  assert.ok(a.cancelLocked);
+  for (const id of [1,4,undefined]) assert.deepEqual(r.send({token:a.token,type:"tap",id}),a);
+  const b = r.send({token:a.token,type:"tap",id:14});
+  assert.equal(b.step.wave,2);
+  assert.deepEqual(b.retired,[0]);
+  const d = r.send({token:b.token,type:"touch"});
+  assert.deepEqual(d.retired,[]);
+  assert.ok(d.autoDisabled && !d.cancelLocked);
+  assert.equal(r.start().autoDisabled,false);
+  c.naviWaveList[0].naviMain[2].parameter = "9";
+  assert.equal(createPrologueRunner(c).start().status,"blocked");
 }
 console.log("prologue tests OK");
