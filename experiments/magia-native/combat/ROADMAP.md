@@ -1,47 +1,66 @@
-# combat.js 战斗还原路线图
+# combat.js 战斗还原路线图（对齐五阶段计划）
 
-对齐基准：安卓离线版（`magia-android-source/offline`：settlement.js 结算合同、battle.js 原生输入）+ CN iOS 2.2.1 Mach-O / 美服 1.0.0/1.2.0 armv7 二进制反编译。不抄 wiki，不凭空造规则；未实锤的推断一律标注「待实跑验证」。
+五阶段总计划见 [original/ROADMAP.md](../../../../original/ROADMAP.md)。本文件只列与战斗还原相关的项及其在五阶段里的位置。对齐基准：安卓离线版（`magia-android-source/offline`：settlement.js 结算合同、battle.js 原生输入）+ CN iOS 2.2.1 Mach-O / 美服 1.0.0/1.2.0 armv7 二进制反编译。不抄 wiki，不凭空造规则；未实锤的推断一律标注「待实跑验证」。
 
-## 已完成（金标准 46/46）
+## 阶段一　完善构建流程、存档迁移和版本管理（ROADMAP §1）
 
-| 领域 | 内容 |
-|---|---|
-| 伤害公式 | 基础=(攻−防/3)，钳 500；随机 0.95–1.05；元素克制合并钳制；暴击 debuff×2/buff+1；弱点合并；Charge 蓄力 1.4/1.6/2.0；Blast 顺序加成 1.0/1.1/1.2；增益总和×2 钳制；竞技场 Magia×0.5、蓄力×0.9 上限 5.5 |
-| 状态分组 | bit7 行动不能组（魅了/晕/束缚，isEnabledAction 0x80）；bit8 DOT 组（毒/燒傷/呪い）；bit9 雾系组（雾/暗闇/幻惑→miss）；bit12 各组第 2 档被伤害×1.2；bit13 第 3 档+HP回復禁止 |
-| MP | 队长+30/次攻击；被击方+40；盘种基础×顺序加成；Accele 链全体+200；MP 获得量 UP |
-| 攻击结算 | 锁定→挑衅→范围→保护→算伤害→扣血；Blast 横/纵排滤死亡单位；tickets 先定后打 |
-| 连携/Magia/Doppel | DEBUFF/REVOKE/HEAL/BUFF/DAMAGE_UP/ATTACK；Magia/Doppel 目标 ONE/ALL/RANDOMn；Doppel 需 MP≥200% |
-| AI | 1/2/3/10 均匀随机+30% 回落；4 最低 HP、5 队长、6 元素优势、7 最高 MP、8 挂异常、9 非队长 |
-| Boss 部位 | linkBoss bit1 链接；部位 hp 数据全为 0（2741 样本）；部位不参与反击（攻 0）；本体死→部位灭（syncParts） |
-| 苏生记忆 | RESURRECT/ONE/200~1000‰：死亡即 round(maxHp×effect/1000) 复活，一次性，deadNum 仍计击倒 |
-| 结算合同 | settlement.js validateResult 逐字段对齐（playerList 回显/胜负条件/部位链接验证） |
-| 教学战 runner | run-battle.cjs：三场序章战逐盘输出（精确+随机范围），多波/多编队/自动续战 |
+- [ ] 可重现预览包（宿主/网页/资源表/签名标识/输入摘要），区分正式与 preview45 沙盒
+- [ ] Build 44 备份导入副本 + 模拟损坏/写入失败，原档可恢复
+- [ ] 新号/100 级/全解锁三档 + 日期切换样本，确认无串档
+- 战斗无关。Build 47 已实现独立资源组装与分档备份；真机覆盖/跨标识迁移/日期切换待验收。
 
-## 待实跑验证（需安卓离线版实机数值，GPT 执行）
+## 阶段二　实现首场可操作战斗，同时修复剧情缺失（ROADMAP §2）
 
-1. **教学战三场逐行对比**：`node run-battle.cjs fixtures/prologueBattle{1,2,3}.json` 的每盘伤害/HP/MP/目标/胜负 vs 安卓实跑。
-2. **部位 HP 继承**：部位是否真为「本体 maxHp 独立血池」——这是唯一未经反编译实锤的推断（数据只证明 hp=0 由运行时派生）。
-3. **教学手 2 的选盘**：脚本 m_060 要求「选三张 Blast」（第 3/4/5 位），runner 默认取前 3 张，可用命令行覆盖。
-4. **魅了/雾系的实际表现**：bit7 行动不能、bit9 miss 的逐行确认。
+**首战（序章三场四波）**：
+- [x] prologueBattle1/2/3 逐行预测 runner（`run-battle.cjs`，精确值+随机范围）
+- [ ] 安卓离线版实跑逐行对比（盘型/命中/本体/伤害/HP/MP/状态/敌方选择/胜败）——GPT 执行
+- [ ] 按钮编号→横屏真实坐标，复核预设手牌/撤销/禁用/目标/拖动连携/技能开关/跨波状态
+- [ ] 教学手 2 的选盘确认（m_060「选三张 Blast」vs runner 默认前 3 张）
+- [ ] 部位 HP 继承规则的实跑确认（唯一未经反编译实锤的推断）
 
-## 待反编译补全（有二进制依据，按优先级）
+**剧情**：
+- [ ] 113 项 art 逐个标注来源与条件（先 914101-030、914101-032、902113-020_homura，再 400000-0）
+- [ ] 10421801、10422121 从入场连续走到返回且只记一次进度
 
-1. **Raid boss（心魔战）细节**：resolveAttackNormal 的 `isStatus(target,2) && hp≤1 → getBossParts` 分支中 `vtable+440(part, 1)` 的确切语义；本体 hp≤1（而非 ≤0）的判定。核心（本体死→部位灭）已由 syncParts 覆盖。
-2. **comparePredicate 的 field_440/448**：确认是否 speed 字段；结论已落地为「排序只影响演出序列」。
-3. **QbAiCommandAnalyzer 的指令来源**：CommandWordTable 只有 HP/REACT 两词；离线数据无 command 字段（commandType1-5 是玩家盘型）；指令数据不在现有数据内 → 不接入，待找到敌方 master 数据再评估。
-4. **魅了在目标选择/保护中的细节**：已确认不能行动；若有新数据再查。
+## 阶段三　完成战斗计算、敌方 AI、胜败及奖励结算（ROADMAP §3）
 
-## 接入任务（安卓离线版主机侧）
+**战斗计算（combat.js，金标准 47/47）**：
+- [x] 伤害公式（攻−防/3 钳 500、随机 0.95–1.05、元素克制合并钳制、暴击、弱点、蓄力、Blast 顺序、增益总和×2 钳制、竞技场特殊）
+- [x] 状态分组（bit7 行动不能/bit8 DOT/bit9 雾系/bit12 被伤×1.2/bit13 禁回复）
+- [x] MP（队长+30、被击+40、盘种×顺序、Accele 链+200）
+- [x] 攻击结算（锁定→挑衅→范围→保护；Blast 滤死亡单位；tickets 先定后打）
+- [x] 连携/Magia/Doppel（DEBUFF/REVOKE/HEAL/BUFF/ATTACK；ONE/ALL/RANDOMn 目标；敌方 magia 接线）
+- [x] Boss 部位（linkBoss、部位 HP 派生、本体死→部位灭、攻 0 部位不反击）
+- [x] 苏生记忆（RESURRECT round(maxHp×effect/1000) 一次性）
+- [x] 结算合同（settlement.js validateResult 逐字段）
 
-1. **combat.js 接入 battle.js 作参考预测器**：主机在发放 native 输入时用 combat.js 预测结算，native 回执与预测在随机范围内互相校验（自动化逐行对比）。
-2. **特殊规则回合**：settlement.js 的 SINGLERAID（bell1061/rebel1065）、nanoha1096、博物馆 carry HP 与 combat.js 的 resolveQuest 对齐（胜负条件目前是通用版）。
-3. **敌人盘池与 Magia**：敌方 magiaId/doppelMagiaId 的 parseMagia 接线（目前仅玩家侧）。
+**敌方 AI**：
+- [x] 1/2/3/10 均匀随机+30% 回落；4 最低 HP、5 队长、6 元素优势、7 最高 MP、8 挂异常、9 非队长
+- [ ] raid boss 细节（resolveAttackNormal 的 isStatus(target,2)&&hp≤1 分支的 vtable+440 语义）
+- [ ] QbAiCommandAnalyzer 指令来源（现有数据无 command 字段，待敌方 master 数据）
 
-## 外围还原（ROADMAP.md 的既有项）
+**胜败及奖励结算**：
+- [x] settlement.js 的 validateResult 对齐（胜负=全波全击杀；killNum 累计击破；deadNum≥结算时死亡数）
+- [ ] combat.js 接入 battle.js 作参考预测器：主机先预测，native 回执在随机范围内互校（自动化逐行对比）
+- [ ] SINGLERAID（bell1061/rebel1065）、nanoha1096、博物馆 carry HP 的特殊胜负规则对齐
+- [ ] 27 条无原生配置记录归类与分类取样；准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
 
-1. §2：113 项 art 逐个标注来源与条件（先修 914101-030、914101-032、902113-020_homura，再处理 400000-0）。
-2. §2：1011011 同编队逐行对比，扩到 1019641；实测回放作回归样本。
-3. §3：把准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连起来（iOS 侧）。
-4. §3：27 条无原生配置记录的归类与分类取样。
-5. §4：55 个页面差异 + 7 个未注册模块；媒体覆盖顺序与失败恢复。
-6. §5：真机发布验收（iPhone/iPad 全新安装/覆盖升级/离线冷启动/内存压力）。
+## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
+
+- [ ] 55 个页面差异 + 7 个未注册模块（原生命令/返回栈/抽卡动画回调；养成/商店/巡逻/好友/任务/礼物/历史活动）
+- [ ] 媒体覆盖顺序与失败恢复（下载暂停/损坏修复/低空间/补丁升级）；语音可播率、影片跳过/结束/后台恢复
+- [ ] 主页双人、图鉴、回忆、Live2D、相机、相扑、本地编辑器、剧情试播
+- 战斗相关仅剩：镜层（竞技场）的战斗结算已有 combat.js 基础（Magia×0.5、蓄力×0.9 上限 5.5），待镜层整体流程接入。
+
+## 阶段五　安卓与 iOS 真机逐项对照验收（ROADMAP §5）
+
+- [ ] iPhone/iPad 全新安装、覆盖升级、离线冷启动、锁屏、内存压力、回滚；双端录屏+状态摘要
+- [ ] 战斗验收样本：三场序章战 + 1011011 + 1019641 的逐行对照表入库（固定结果+随机范围）
+- [ ] 每个未验证项有结果或明确平台限制后才声明对齐
+
+## 实锤清单（附注）
+
+- 部位 HP 派生：离线数据 2741 条部位 hp 全为 0（运行时派生）——派生值=本体 maxHp 为推断，待实跑。
+- QbAiCommandAnalyzer：CommandWordTable 仅 HP/REACT；离线数据 commandType1-5 为玩家盘型非指令。
+- comparePredicate=(field_440 XOR field_448)：排序只影响演出序列（tickets 先定后打）。
+- 敌方 action：0=部位不行动、1/2 结算无差异（parseEnemy 读 "action" 默认 1）。

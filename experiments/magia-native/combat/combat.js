@@ -345,17 +345,21 @@ function isDead(unit) {
   return !unit || unit.hp <= 0;
 }
 
-// 扣血（QbUnit::applyDamage）：HP = max(0, HP - damage)，返回实际扣血量
+// 扣血（QbUnit::applyDamage）：HP = max(0, HP - damage)，返回实际扣血量；记录每次击倒事件（settlement 的 killNum 语义：计入击倒，含复活后再被击倒）
 function applyDamage(unit, damage) {
   const before = unit.hp;
   unit.hp = Math.max(0, before - damage);
+  if (unit.hp === 0 && before > 0) unit.defeatedCount = (unit.defeatedCount || 0) + 1;
   return before - unit.hp;
 }
 
 // Boss 部位同步：本体死亡时部位一并消灭（linkBoss bit1；本体死亡即战斗结束）
 function syncParts(units) {
   for (const u of (units || [])) {
-    if (u.part && u.body && isDead(u.body) && !isDead(u)) u.hp = 0;
+    if (u.part && u.body && isDead(u.body) && !isDead(u)) {
+      u.hp = 0;
+      u.defeatedCount = (u.defeatedCount || 0) + 1;
+    }
   }
 }
 
@@ -385,7 +389,7 @@ function resolveAttack({ attacker, enemies, disc, effects, rand, orderIndex, hit
     if (roll > hr) return { target: sel.target, damage: 0, dealt: 0, killed: false, win: false };
   }
   // 3) 逐目标：保护（scanProtectUnit）→ 伤害 → 扣血 → 被击方回蓝（40‰，竞技场 60‰ @0x100cef670/674）
-  let totalDamage = 0, dealt = 0, anyKilled = false;
+  let totalDamage = 0, dealt = 0, anyKilled = false, kills = 0;
   for (const t of targets) {
     const resolved = resolveProtect(t, enemies);
     // 限定敌人类型增伤（LIMITED_ENEMY_TYPE）：genericValue 匹配才生效
@@ -404,15 +408,16 @@ function resolveAttack({ attacker, enemies, disc, effects, rand, orderIndex, hit
       targetDamageUp: isDamageUpState(resolved),
       limitedBonus,
     });
+    const before = resolved.hp;
     dealt += applyDamage(resolved, damage);
     totalDamage += damage;
-    if (isDead(resolved)) anyKilled = true;
+    if (isDead(resolved)) { anyKilled = true; if (before > 0) kills++; }
     // 被击方回蓝：adjustAddedMp(被击方, 40/60, mode=2) = floor(40 × rateGainMpDef × buffs)
     if (!isDead(resolved)) {
       resolved.mp = (resolved.mp || 0) + Math.floor(40 * (resolved.rateGainMpDef || 1.0));
     }
   }
-  return { target: sel.target, damage: totalDamage, dealt, killed: anyKilled, win: isEliminated(enemies) };
+  return { target: sel.target, damage: totalDamage, dealt, killed: anyKilled, kills, win: isEliminated(enemies) };
 }
 
 /**
@@ -560,7 +565,7 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     const r = resolveAttack({ attacker: p, enemies, disc, effects, rand, orderIndex: i, chargeCount: cc });
     totalDamage += r.damage;
     if (r.damage > mostDamage) mostDamage = r.damage;
-    if (r.killed) killNum++;
+    if (r.killed) killNum += (r.kills || 0);
     if (disc === 'CHARGE') cc += 1; // 每张蓄力盘 +1 蓄力
     const mp = calcMpGain({ discType: discToType(disc), order: i, isLeader: !!p.isLeader, mp: p.mp, rateGainMpAtk: p.rateGainMpAtk || 1.0, over100Buff: p.over100Buff || 0, blastExtraMp: 0 });
     p.mp = (p.mp || 0) + mp; // addMp 无上限钳制（MP 可溢到 200% 放 Doppel）
@@ -572,7 +577,7 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     if (caster && !isEliminated(enemies)) {
       const m = resolveMagia({ attacker: caster, enemies, magiaEffect: magia.effect, mpCost: magia.cost, rand, targetType: magia.targetType });
       if (m.damage > 0) { totalDamage += m.damage; if (m.damage > mostDamage) mostDamage = m.damage; }
-      if (m.killed) killNum++;
+      if (m.killed) killNum += (m.kills || 0);
       magiaNum++;
     }
   }
@@ -582,7 +587,7 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     if (caster && !isEliminated(enemies)) {
       const m = resolveMagia({ attacker: caster, enemies, magiaEffect: doppel.effect, mpCost: doppel.cost, rand, isDoppel: true, doppelUp: (effects && effects.doppelUp) || 0, targetType: doppel.targetType });
       if (m.damage > 0) { totalDamage += m.damage; if (m.damage > mostDamage) mostDamage = m.damage; }
-      if (m.killed) killNum++;
+      if (m.killed) killNum += (m.kills || 0);
       doppelNum++;
     }
   }
@@ -682,13 +687,15 @@ function resolveQuest({ players, waves, discPool, discs, effects, magia, doppel,
   }
 
   const win = allClear && waveList.length > 0 && waveList.every(w => isEliminated(w.enemyList));
+  // killNum 语义（settlement）：累计击倒事件，含部位随本体消灭、复活后再被击倒
+  const killTotal = waveList.flatMap(w => w.enemyList).reduce((s, e) => s + (e.defeatedCount || 0), 0);
   const enemyList = [];
   waveList.forEach(w => w.enemyList.forEach(e => enemyList.push({ enemyKey: e.enemyKey, hpRemain: e.hp })));
   return {
     result: win ? 'SUCCESSFUL' : 'FAILED',
     failedType: win ? 'NONE' : 'GAMEOVER',
     totalWave: resultWaveList.length, totalTurn: turn, continueNum: 0, clearTime: 0,
-    killNum, deadNum,
+    killNum: killTotal, deadNum,
     waveList: resultWaveList,
     // 结算合同（offline/src/settlement.js validateResult）：每行回显输入属性 + pos/cardId 匹配
     playerList: players.map(p => ({
@@ -728,7 +735,7 @@ function resolveMagia({ attacker, enemies, magiaEffect, mpCost, rand, arena, isD
     const n = Math.min(parseInt(tt.slice(6), 10), alive.length);
     targets = shuffleDiscs(alive).slice(0, n);
   } else targets = alive.slice(0, 1);
-  let totalDamage = 0, anyKilled = false;
+  let totalDamage = 0, anyKilled = false, kills = 0;
   for (const t of targets) {
     const resolved = resolveProtect(t, enemies);
     const damage = calcDamage({
@@ -740,11 +747,12 @@ function resolveMagia({ attacker, enemies, magiaEffect, mpCost, rand, arena, isD
       targetDamageUp: isDamageUpState(resolved),
       targetConditionBad: isConditionBad(resolved),
     });
+    const before = resolved.hp;
     applyDamage(resolved, damage);
     totalDamage += damage;
-    if (isDead(resolved)) anyKilled = true;
+    if (isDead(resolved)) { anyKilled = true; if (before > 0) kills++; }
   }
-  return { ok: true, damage: totalDamage, mp: attacker.mp, killed: anyKilled, win: isEliminated(enemies) };
+  return { ok: true, damage: totalDamage, mp: attacker.mp, killed: anyKilled, kills, win: isEliminated(enemies) };
 }
 
 // 状态异常 DOT（毒/烧）每回合伤害（QbUnit::updateTurnEvent 的 applyDamage(mode=7)）
