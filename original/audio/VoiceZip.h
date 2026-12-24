@@ -40,7 +40,8 @@ static int vindex(FILE*f,VInsert insert,void*ctx){
    char path[512];memcpy(path,r+46,n);path[n]=0;
    if(strlen(path)!=n||!strstr(path,"/sound_native/"))continue;
    char*name=strrchr(path,'/')+1;size_t l=strlen(name);
-   if(l<=11||strncmp(name,"vo_",3)||strcmp(name+l-8,"_hca.hca"))continue;
+   // 语音 vo_* 与音乐 bgm*（同为 _hca.hca）；BGM 供主页/剧情配乐走同一条原生 HCA 通路
+   if(l<=11||(!(strncmp(name,"vo_",3)==0||strncmp(name,"bgm",3)==0))||strcmp(name+l-8,"_hca.hca"))continue;
    name[l-8]=0;
    VEntry e={v32(r+42),v32(r+20),v32(r+24),v32(r+16),v16(r+10)};
    if(e.length&&e.length<=16777216&&e.compressed&&e.compressed<=16777216&&

@@ -23,14 +23,32 @@
  function stop(){
   halt();queued='';paused=false;preview=false
   buffer=null;bufferId=''
+  window.webkit?.messageHandlers?.magiaVoice?.postMessage({op:'stop'}).catch(()=>{})
   report('已停止')
+ }
+ // 非内置曲目（bgm01_anime03 等）→ 原生 CRI HCA 通路（声音包 12 的 sound_native/bgm/<id>_hca.hca，循环播放）
+ function nativePlay(id){
+  const api=window.webkit?.messageHandlers?.magiaVoice
+  if(!api){report('未安装声音包或原生音频未接入');return}
+  queued=id;preview=false;paused=false;buffer=null;bufferId=''
+  report('加载中…')
+  const turn=generation
+  api.postMessage({op:'bgm',file:id}).then(outcome=>{
+   if(turn!==generation)return
+   if(outcome==='stopped'){queued='';report('已停止')}
+   else report(outcome==='notInstalled'?'未安装声音包 12':outcome==='notFound'?'声音包中无此曲目':outcome)
+  }).catch(()=>{if(turn===generation){queued='';report('音乐加载失败，请重试')}})
  }
  function resume(){
   if(!context||paused||document.hidden||!queued)return
   if(context.state!=='running')context.resume().catch(()=>report('请轻点屏幕继续播放'))
  }
  async function play(id,isPreview=false){
-  if(!Object.hasOwn(tracks,id)){stop();return}
+  if(!Object.hasOwn(tracks,id)){
+   if(/^bgm\d{2}_[A-Za-z0-9_]+$/.test(id))nativePlay(id);
+   else stop();
+   return
+  }
   if(id===queued&&(node||request)){preview=isPreview;paused=false;resume();return}
   halt()
   const turn=generation

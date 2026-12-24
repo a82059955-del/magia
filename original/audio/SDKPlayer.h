@@ -17,7 +17,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 @property(nonatomic,copy) void (^answer)(id,NSString*);
 @property(nonatomic) CriAtomPlayerHn player;
 @property(nonatomic) NSUInteger token,ticks;
-@property(nonatomic) BOOL started;
+@property(nonatomic) BOOL started,loopBgm;
 @end
 @implementation MagiaVoice
 - (instancetype)init {
@@ -41,7 +41,11 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  CriAtomPlayerStatus status=criAtomPlayer_GetStatus(self.player);
  CriSint64 count=0;CriSint32 hz=0;
  if(criAtomPlayer_GetNumPlayedSamples(self.player,&count,&hz)&&count>0)self.started=YES;
- if(status==CRIATOMPLAYER_STATUS_PLAYEND)[self finish:self.started?@"ended":@"noSamples"];
+ if(status==CRIATOMPLAYER_STATUS_PLAYEND){
+  // BGM 循环：PLAYEND 后重新 Start（数据不变），重置超时计数
+  if(self.loopBgm&&self.player){criAtomPlayer_Start(self.player);self.ticks=0;return;}
+  [self finish:self.started?@"ended":@"noSamples"];
+ }
  else if(status==CRIATOMPLAYER_STATUS_ERROR)[self finish:@"decoderError"];
  else if(++_ticks>7200||(!self.started&&self.ticks>180))[self finish:@"timeout"];
 }
@@ -69,6 +73,45 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  NSDictionary *args=m.body;
  [self finish:@"stopped"];
  if([args[@"op"] isEqual:@"stop"]){reply(@"stopped",nil);return;}
+ // BGM：声音包 12 的 sound_native/bgm/<file>_hca.hca，循环播放（PLAYEND 后重播，stop 才回执）
+ if([args[@"op"] isEqual:@"bgm"]){
+  NSString *file=args[@"file"];
+  if(![file isKindOfClass:NSString.class]||file.length>96||![file hasPrefix:@"bgm"]||
+     [file rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"] invertedSet]].location!=NSNotFound){reply(nil,@"无效音乐编号");return;}
+  self.answer=reply;self.loopBgm=YES;NSUInteger token=self.token;
+  dispatch_async(self.io,^{
+   NSMutableData *result=nil;NSString *reason=@"notInstalled";
+   NSArray *spec=self.packs.spec[@"12"];
+   if(spec){
+    NSURL *path=[self.packs.dir URLByAppendingPathComponent:spec[0]];
+    FILE *f=fopen(path.fileSystemRepresentation,"rb");
+    if(f){
+     if(!fseek(f,0,SEEK_END)&&ftell(f)==[spec[1] longValue]){
+      NSMutableDictionary *map=self.indexes[@"12"];
+      if(!map){
+       map=[NSMutableDictionary dictionary];
+       if(vindex(f,mgInsert,(__bridge void*)map))self.indexes[@"12"]=map;else reason=@"invalidPack";
+      }
+      if(map){
+       NSValue *v=map[file];
+       if(!v)reason=@"notFound";
+       else{
+        VEntry entry;[v getValue:&entry size:sizeof(entry)];
+        NSMutableData *data=[NSMutableData dataWithLength:entry.length];
+        if(vread(f,entry,data.mutableBytes))result=data;else reason=@"invalidPack";
+       }
+      }
+     }else reason=@"invalidPack";
+     fclose(f);
+    }
+   }
+   dispatch_async(dispatch_get_main_queue(),^{
+    if(token!=self.token)return;
+    if(result)[self play:result];else [self finish:reason];
+   });
+  });
+  return;
+ }
  NSString *cue=args[@"cue"];
  if(![args[@"op"] isEqual:@"play"]||![cue isKindOfClass:NSString.class]||cue.length>128||![cue hasPrefix:@"vo_"]||
     [cue rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"] invertedSet]].location!=NSNotFound){reply(nil,@"无效语音编号");return;}
@@ -96,7 +139,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
   }
   dispatch_async(dispatch_get_main_queue(),^{
    if(token!=self.token)return;
-   if(result)[self play:result];else [self finish:reason];
+   if(result){self.loopBgm=NO;[self play:result];}else [self finish:reason];
   });
  });
 }

@@ -11,8 +11,8 @@
  window.rememberIntro=()=>save(cookie,'seen')
  let observer,host,active='',requested='101450',engine,actor,seq=0,tap=0
  displayOnly=data.has(read(viewKey))?read(viewKey):''
- const first=cid=>{const list=data.get(cid).models;return (list.find(m=>m[2])||list[0])[0]}
- const available=cid=>data.get(cid)?.models.filter(m=>m[2]||expanded).map(m=>m[0])||[]
+ const first=cid=>{const list=data.get(cid)?.models||[];const m=list.find(x=>x[2])||list[0];return m?m[0]:''}
+ const available=cid=>data.get(cid)?.models?.filter(m=>m[2]||expanded).map(m=>m[0])||[]
  function clearUrls(list){for(const u of list.splice(0))URL.revokeObjectURL(u)}
  let partner=null,partnerUrls=[],wanted='',offset=-60
  const pairs=new Map()
@@ -93,13 +93,12 @@
    wanted=sub;delete target.dataset.partner
    const request=++seq
    observer?.disconnect()
-   if(host!==target){host=target;tap=0}
+   if(host!==target){host=target;tap=0;engine?.view.remove()}
    pending=null;host.dataset.pending='yes'
    mgTalk.stop();active=id;host.dataset.outfit=id
    mgTalk.attach({actor:()=>actor?.outfit===active?actor:null,host:()=>host,id:()=>active,layout:resize})
-   engine?.view.remove()
+   // 切换期间保留旧视图（引擎停止即可），失败才切立绘（见 catch）；成功切换不闪立绘
    engine?.stop()
-   portrait()
    const tmp=[]
    try{
      if(!engine){
