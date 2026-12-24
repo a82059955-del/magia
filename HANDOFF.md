@@ -1,4 +1,10 @@
-# Codex 交接 · Magia iOS
+# Build 46 预览包交接
+
+从[当前对照](docs/android-v185-parity.md)和[开发计划](original/ROADMAP.md)开始。预览包与 Build 44 的应用标识不同。运行 original/preview46_test.cjs 时传入解包后的 www/magica。原 prologue_page_test.cjs 仍用于仓库内合成页面。
+
+根目录的 0.5 阅读器、资源分片、配套工作流和 0.6.4 备份清单已移至 [Git 历史](https://github.com/a82059955-del/magia/tree/2bd8742d16b0c2f8b9595fa3bdd69ee5b1831e06)。保留 original/ios 下的宿主、server.c、Saves.h 和根目录 Vendor。以下为历史记录，版本、分支和路径以本节与首页为准。
+
+## Codex 交接 · Magia iOS
 
 更新于 2026-12-24。分支 `ios-0.9.1-resources`。最近交付 **0.9.16（44）Lite**，记录提交 [a9f3b61](https://github.com/a82059955-del/magia/commit/a9f3b61e5dd9f0f6e15d44b25550bf2596b65507)。这次文档更新没有发新包。
 

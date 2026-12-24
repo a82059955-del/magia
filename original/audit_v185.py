@@ -1,4 +1,4 @@
-"""Read-only coverage inventory of the private Android inputs and Build 44 IPA."""
+"""Read-only coverage inventory of the private Android inputs and Build 44 or 46 IPA."""
 import argparse
 from collections import Counter
 import hashlib
@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import re
+import plistlib
 from zipfile import ZipFile
 
 from check_v185 import PACKS
@@ -43,7 +44,7 @@ def inventory(ipa, source, directory):
         # Simple path comparison only. Runtime overrides, deletions and generated
         # files can change which revision the Android client actually selects.
         frontend = {}
-        for number in (2, 16, 18):
+        for number in (2, 16, 17, 18):
             with pack(number) as z:
                 for name in z.namelist():
                     path = name.split('/frontend/')[-1].removeprefix('magica/')
@@ -61,7 +62,8 @@ def inventory(ipa, source, directory):
                 steps = story.get('group_1',[]) if isinstance(story,dict) else []
                 omitted[key] = dict(kind=type(story).__name__, steps=len(steps),
                                     fields=sorted({f for item in steps for f in item}))
-        return dict(module_counts=Counter(modules.values()), path_counts=Counter(paths.values()),
+        return dict(build=plistlib.loads(app.read("Payload/Magia.app/Info.plist"))["CFBundleVersion"],
+                    module_counts=Counter(modules.values()), path_counts=Counter(paths.values()),
                     android_adv=len(adv), ios_index=len(index), omitted_count=len(omitted),
                     omitted_nonempty=sum(v['steps']>0 for v in omitted.values()),
                     modules=modules, frontend_differences={k:v for k,v in paths.items() if v!='identical'},

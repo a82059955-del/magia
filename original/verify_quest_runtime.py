@@ -9,12 +9,14 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 WEB = "Payload/Magia.app/www/magica/"
 ANDROID = "0b13d42a154d5de15748c03167aaaada8da6fac8ade64f5007af92a34c129dc0"
-IOS = "4241de903c48149b39a787e4660545310e7b2a567dd918d3af02eabb570871f0"
+IOS = ("4dfdf07d36fbf00d9ebfa53744a19bd9cb6dc603382d2eb161e5e796622d5f93",
+       "4241de903c48149b39a787e4660545310e7b2a567dd918d3af02eabb570871f0")
 
 
 def verify(path, expected):
     with path.open('rb') as stream:
-        if hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
+        allowed = expected if isinstance(expected, tuple) else (expected,)
+        if hashlib.file_digest(stream, 'sha256').hexdigest() not in allowed:
             raise ValueError(f"unexpected input {path.name}")
 
 
