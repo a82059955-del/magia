@@ -49,19 +49,15 @@
 严禁缺少原则下，上面 ✗ 项必须补。下一步建议：55 差异分类 → 7 工厂替代入口 →
 镜层/特殊战战斗执行接入（复用 combat.js 与 victoryRule 通道）。
 
-## 四、55 个网页差异分类（重跑 audit_v185.py，Build 46 基线）
+## 四、55 个网页差异分类（重跑 audit_v185.py，Build 46 基线；方向已核实）
 
-| 类 | 文件 | 判断 |
-|---|---|---|
-| 离线错误面板 | `js/_common/ajaxControl.js`（安卓 +243 行） | **缺**：cnP0RequestError 的离线错误映射（记忆强化/出售等），iOS 侧报原始错误 |
-| 离线横幅标题 | `js/view/user/BannerView.js` +159、`js/view/system/AnnounceView.js` +114 | **缺**：CN_OFFLINE_BANNER_TITLES_V2 的横幅标题映射（无服务器时的标题显示） |
-| 原生文本/命令 | `js/_common/nativeCommand.js` +41 | 部分等价：iOS 用自有的 textHome/命令钩子 |
-| 核心路由 | `js/_common/router.js` +17、`backboneCommon.js` +4、`_common.js` +1 | 部分等价：iOS 的 transport.install 承担离线路由 |
-| 选援/编队 | SupportSelect +45、DeckFormation +15、FormationQuest、DeckFormationUtil +23 | 需逐项核对（编队规则/助战清除） |
-| 养成 | CharaCompose +19、ComposeMagia、ComposeAttribute、MemoriaCompose | 需逐项核对（演出与属性） |
-| 活动/团战/巡逻 | EventBranchTop +40、GroupBattle 系列、PatrolTop、ArenaRanking/Confirm | 需逐项核对（活动规则） |
-| 商店/抽卡模板 | ShopTop +28、GachaTop、ConfigTop | 需逐项核对 |
-| 其余约 40 项 | 每项 +1~+28 的显示/格式差异 | 适配差异，低风险 |
+差异方向为 **iOS 侧自有适配**（diff 的 + 行 = iOS 比源包多出）。抽验实锤：iOS 的
+ajaxControl 已含 cnP0RequestError（×5）、BannerView/AnnounceView 已含 CN_OFFLINE
+横幅标题、nativeCommand 已含 textHome——源包侧是 CN 原版，安卓的离线补丁在安装期
+由 AndroidPages.java 施加，不在前端包内。因此 55 项差异全部是 iOS 的离线适配
+（等价覆盖），无「缺失」；与安卓安装期补丁（CNOfflineEventBanners.resilientScript
+等）的逐项等价性需真机双端核对。
+
 
 ## 五、7 个未注册工厂结论
 

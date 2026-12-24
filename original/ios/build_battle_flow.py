@@ -96,6 +96,15 @@ def patchCollection(s):
         s = once(s, "const keys=['5','4','11','12','13','6','9']", "const keys=['5','4','11','12','13','2','6','9']")
     return s
 
+def patchConsent(s):
+    # 使用条款确认只弹一次：接受后本地记录（magia_consent），下次直接放行
+    s = once(s, 'init:function(a){this.pageJson=a.pageJson;this.endCallback=a.endCallback;return d}',
+             'init:function(a){this.pageJson=a.pageJson;this.endCallback=a.endCallback;'
+             'if(localStorage.getItem("magia_consent")==="ok"){setTimeout(function(){a.endCallback()},0);return d}return d}')
+    s = once(s, 'h.remove(),b.endCallback())',
+             'localStorage.setItem("magia_consent","ok"),h.remove(),b.endCallback())')
+    return s
+
 def build(base, out):
     if out == base: raise ValueError('input collision')
     d = Path(out).with_name('build47-stage')
@@ -110,8 +119,9 @@ def build(base, out):
             engine = bindEngine(z.read(WEB + 'engine.js').decode())
             entry = patchQuest101(z.read(WEB + 'entry.js').decode())
             collection = patchCollection(z.read(WEB + 'collection.js').decode())
+            consent = patchConsent(z.read(WEB + 'js/etc/ConsentRules.js').decode())
             launcher = once(z.read(WEB + 'launcher.html').decode(), '0.9.17 · 47', '0.9.18 · 48 Battle')
-            for name, data in [(WEB + 'engine.js', engine), (WEB + 'entry.js', entry), (WEB + 'collection.js', collection), (WEB + 'launcher.html', launcher)]:
+            for name, data in [(WEB + 'engine.js', engine), (WEB + 'entry.js', entry), (WEB + 'collection.js', collection), (WEB + 'js/etc/ConsentRules.js', consent), (WEB + 'launcher.html', launcher)]:
                 patch[name] = data.encode()
             stage = tmp / 'stage'
             for n, data in patch.items():
