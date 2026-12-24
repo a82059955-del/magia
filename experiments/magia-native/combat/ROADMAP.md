@@ -46,7 +46,8 @@
 - [x] nanoha1096 / 5061021（全灭或回合上限）：同 rebel 规则 + turnLimit=10/99，settlement.js 244-260、52-83 逐条核对；enemyCount 部位不计入 requiredKills、部位链接验证（invalid_enemy_body_link）已入 verify
 - [x] 27 条无原生配置记录逐项归类：全部 MAIN——103201「やちよの家・いろはの部屋」9 条、103202「海」6 条、103203「果てなしのミラーズ」1 条、103204「自動浄化システム・コア」7 条、103304「北養区・森」4 条（catalog.battle.quests 仅有 phasePolicy+repeat、无 native）
 - [x] 主机准入拒绝：battle.js 补 definition.native 检查 → quest_native_data_not_available（此前 undefined 穿透崩溃）；tests/missing-native-quests.test.js 27/27
-- [ ] 27 条的本体恢复：需要 CN 包的关卡 JSON（敌人配置/波次/脚本）逐条补 native 定义；准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
+- [ ] 27 条的本体恢复：已排查 CN 包（base_01/02/05/06 共 3GB 已下载到 magia-packs/）——章节战斗数据不在任何已发布包内；chapter{N}_battle.json 只是 BGM/语音设置。10320151 的 openDate=2022/10/24（CN 关服前一周才开放的第 10 章后篇），战斗 JSON 从未被 CN 离线社区捕获。恢复候选：JP 版同章战斗数据、用户自有的 Pack68 导入包、或按 placeId（47108 等）重建
+- [ ] 准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
 
