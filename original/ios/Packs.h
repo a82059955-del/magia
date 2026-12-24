@@ -12,6 +12,8 @@
  if ((self=[super init])) {
   self.tasks=[NSMutableDictionary dictionary];self.errors=[NSMutableDictionary dictionary];
   self.spec=@{
+   @"6":@[@"cn_base_03.zip",@1422289288,@"3feca234ed824a26f27906d3108c9e83312015603f384dba23729cb73d923930"],
+   @"9":@[@"cn_base_06.zip",@1135265479,@"06222b97088eed93f316ec8040280bbccef1015918d37e58d139133ae8c70bd2"],
    @"11":@[@"cn_scenario_img.zip",@517376952,@"a0ced9fbbaec00f496d745b05123c73b4d78648cb10b02151fcefa7f44c30eaa"],
    @"2":@[@"cn_base_02.zip",@957669887,@"310495d71bd90cda15a9891cacd7fc53ffa8e9f2c8c9e0471ee38aae263f8391"],
    @"4":@[@"cn_base_04.zip",@790972163,@"3f5b12cc976a526b55721d5c1ad70e43af003ca6f8b99e02c9c909380d50362b"],
@@ -48,7 +50,7 @@
  NSDictionary *args=msg.body;
  NSString *key=[args[@"key"] description], *op=args[@"op"];
  NSArray *spec=self.spec[key];
- if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"2",@"4",@"5",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && !(([key isEqual:@"2"] || [key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
+ if(![op isKindOfClass:NSString.class] || !spec || (self.port && ![@[@"2",@"4",@"5",@"6",@"9",@"11",@"12",@"13"] containsObject:key]) || (game && ![op isEqual:@"status"] && !(([key isEqual:@"2"] || [key isEqual:@"4"] || [key isEqual:@"11"] || [key isEqual:@"5"] || [key isEqual:@"6"] || [key isEqual:@"9"]) && [op isEqual:@"read"]))){reply(nil,@"未知资源包");return;}
  NSURL *path=[self.dir URLByAppendingPathComponent:spec[0]];
  NSFileManager *fm=NSFileManager.defaultManager;
  NSURLSessionDownloadTask *task=self.tasks[key];
