@@ -44,6 +44,8 @@ static void addVoice(void *ctx,const char *name,VEntry e){
  FILE *f=fopen([self source:k].fileSystemRepresentation,"rb");if(!f)return @"notInstalled";
  NSMutableData *data=[NSMutableData dataWithLength:e.length];
  BOOL read=vread(f,e,data.mutableBytes);fclose(f);if(!read)return @"invalidPack";
+ int dr=hca_decrypt(data.mutableBytes,(unsigned)data.length,MAGIA_HCA_KEY);
+ if(dr<0)return @"unsupported";
  VoiceInfo v;
  if(!plainVoice(data.bytes,data.length,&v))return @"unsupported";
  NSNumber *free=nil;
@@ -147,13 +149,13 @@ static void addVoice(void *ctx,const char *name,VEntry e){
  NSURL *u=m.frameInfo.request.URL;
  if(!m.frameInfo.isMainFrame||!self.packs.port||![u.scheme isEqual:@"http"]||![u.host isEqual:@"127.0.0.1"]||
     u.port.integerValue!=self.packs.port||![@[@"/magica/index.html",@"/magica/collection.html"] containsObject:u.path]||
-    ![m.body isKindOfClass:NSDictionary.class]){reply(nil,@"无效来源");return;}
+    ![m.body isKindOfClass:NSDictionary.class]){reply(nil,@"æ ææ¥æº");return;}
  NSDictionary *a=m.body;
  [self finish:@"stopped"];
  if([a[@"op"] isEqual:@"stop"]||self.asleep){reply(@"stopped",nil);return;}
  NSString *cue=a[@"cue"];
  if(![a[@"op"] isEqual:@"play"]||![cue isKindOfClass:NSString.class]||cue.length>128||
-    ![a[@"volume"] isKindOfClass:NSNumber.class]){reply(nil,@"无效参数");return;}
+    ![a[@"volume"] isKindOfClass:NSNumber.class]){reply(nil,@"æ æåæ°");return;}
  self.answer=reply;NSUInteger token=self.token;
  NSArray *order=[a[@"pack"] isEqual:@"13"]?@[@"13",@"12"]:@[@"12",@"13"];
  dispatch_async(self.io,^{
