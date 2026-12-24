@@ -8,6 +8,8 @@ Magia 以 [ProgettoMagius-1](https://github.com/HiiragiNemu/ProgettoMagius-1) �
 
 > **目前能准备出击、撤销准备、检查战斗资源，还不能进行可操作战斗。** 普通关卡停在准备界面，查看资源不会消耗 AP。想试用主页、图鉴或剧情，可以先不下载战斗包。
 
+[查看最新开发进度](#开发进度)
+
 ## 先选对分支
 
 你正在浏览 **main**，这里保留 0.5.0 旧原型。请在 Codex 中选择 **`ios-0.9.1-resources`** 作为任务分支。以下是首次克隆命令。
@@ -50,10 +52,20 @@ git status -sb
 
 Build 44 记录了 23 个 Node 脚本通过、实包抽查、横屏界面和 ARM64 布局检查。原生音频测试只回读了合成静音样本。完整命令见 [Build 44 复测步骤](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/README-0916.md)。
 
+## 开发进度
+
+可安装版本仍为 **Build 44**。以下战斗代码已提交到开发分支，目前只在隔离环境运行。
+
+| 范围 | 已核对 | 尚未完成 |
+|---|---|---|
+| [全项目对照](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/docs/android-v185-parity.md) | 22 项 Node 回归通过。原包中找到了 Scene 0 缺失的 3 个脚本 | 113 个未进入剧情索引的条目需逐项核查，补纯演出转换 |
+| [战斗结构](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/docs/qb-battle-map.md) · [类型索引](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/docs/qb-types.md) | 国服 ARM64 的 4,248 条 Qb 导出，归入 329 个顶层名称、18 组职责 | 符号不能确定计算公式、随机数和执行顺序 |
+| [序章教学](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/PROLOGUE-TEST.md) | 三场四波、203 条指令，31 种组合，已用模拟事件回放 | 原生触控映射、发盘与选盘、演出时序 |
+| [战斗输入](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/ios/battle_input.js) | 9,233 条原生配置共 22,331 波，占格及本体计数与安卓逻辑一致 | 27 条无原生配置，实际操作和战斗规则待验 |
+| [会话与结算](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/quest_runtime_test.cjs) | 1011011、1019641 的 AP、续关、撤退、故障重试和模拟胜败回执 | 真实伤害、AI、胜败与正式出击入口 |
+
 ## 下一步
 
-优先完成**隔离的序章第一场交互验证**。从准备界面进入测试场景，按预设发牌选择和取消指令，支持退出重试，全程不改正式存档。再验证多波、Boss 多格占位、战斗演出和正式关卡结算。
-
-[国服序章分析](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/docs/prologue-cn.md) 记录了三份配置、四个波次和 203 条教学指令。这部分属于包外实验，尚未随 Build 44 发布。后续工作及验收条件见 [路线图](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/ROADMAP.md)。
+先核对序章的预设盘、输入限制、撤销、连携拖动和技能面板，再逐回合核对普通关卡。以安卓离线版 v1.8.5 的实际开放范围为准。详见[验收清单](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/original/ROADMAP.md)和[开发交接](https://github.com/a82059955-del/magia/blob/ios-0.9.1-resources/HANDOFF.md)。
 
 [历史 0.5.0 说明](https://github.com/a82059955-del/magia/blob/692c273e9d9fca3df1b8eaa60f7b09bf5ddc2c7c/README.md#神滨手记-050) · [Build 44 源码基线](https://github.com/a82059955-del/magia/tree/a9f3b61e5dd9f0f6e15d44b25550bf2596b65507)
