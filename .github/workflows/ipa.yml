@@ -46,7 +46,19 @@ jobs:
           SOURCE_URL: ${{ secrets.MAGIA_WEB_URL }}
         run: |
           test -n "$SOURCE_URL" || { echo 'Set MAGIA_WEB_URL to the resource ZIP URL'; exit 1; }
-          curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 300000000 "$SOURCE_URL" -o web.zip
+          rm -f web.zip
+          case "$SOURCE_URL" in
+            https://drive.google.com/*|https://drive.usercontent.google.com/*)
+              python3 -m pip install --disable-pip-version-check gdown==5.2.0
+              python3 -m gdown "$SOURCE_URL" -O web.zip
+              ;;
+            https://*)
+              curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 300000000 "$SOURCE_URL" -o web.zip
+              ;;
+            *) echo 'Resource URL must use HTTPS'; exit 1 ;;
+          esac
+          echo 'c8a95c3381462330796f301355d7284063c044b28272c8d324369423802a5195  web.zip' | shasum -a 256 -c -
+          python3 -m zipfile -t web.zip
       - name: Build native player (CRI ADX LE, HCA direct)
         run: |
           bash original/audio/build.sh
