@@ -1,0 +1,46 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+class Element {
+  children = [];
+  selectedIndex = 0;
+  setAttribute(k, v) { this[k] = v; }
+  append(child) { this.children.push(child); }
+  replaceChildren(...children) { this.children = children; this.textContent = ""; }
+  click() { if (!this.disabled) this.onclick(); }
+}
+const html = fs.readFileSync(path.join(__dirname,"prologue_test.html"),"utf8");
+const nodes = Object.fromEntries([...html.matchAll(/ id=(\w+)/g)].map(m => [m[1],new Element()]));
+const context = vm.createContext({
+  document: {getElementById: id => nodes[id], createElement: () => new Element()},
+  Option: Element, ...require("./ios/prologue_runner.js")
+});
+vm.runInContext(html.split("<script>")[1].split("</script>")[0], context, {timeout:1000});
+const {grid,cards,undo,prompt,pause,next,retry,exit,scene} = nodes;
+grid.children[1].click();
+cards.children[0].click();
+assert.match(prompt.textContent, /目标 2.*选盘 1/);
+undo.click();
+assert.match(prompt.textContent, /未选/);
+pause.click();
+assert.ok(next.disabled);
+pause.click();
+next.click();
+exit.click();
+assert.ok(next.disabled);
+retry.click();
+assert.ok(!next.disabled);
+assert.match(prompt.textContent, /目标 未选/);
+if (process.argv[2]) {
+  context.samples = JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
+  vm.runInContext("load(samples)",context);
+  for (let i=0; i<3; i++) {
+    scene.selectedIndex = i;
+    scene.onchange();
+    for (let k=0; k<204 && !next.disabled; k++) next.click();
+    assert.equal(prompt.textContent,"script exhausted");
+  }
+}
+console.log("isolated page controls OK (mock DOM)");
