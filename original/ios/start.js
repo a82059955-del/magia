@@ -11,7 +11,7 @@ async function run(){
  if(!resp.ok)throw Error('资源目录读取失败')
  const catalog=decode(await resp.arrayBuffer())
  const P=require('./profiles'),S=require('./session'),transport=require('./offline-transport')
- const session=await setupGame(P,S,catalog)
+ const session=await setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})
  window.CNOfflineHost={active:()=>true}
  transport.install(window,{session})
  if(!location.hash)location.hash='/MyPage'

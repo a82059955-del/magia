@@ -12,6 +12,23 @@
    try{row=window.iosGame.checkPreparation()}catch{issue=true}
    if(home&&(!row||page()!=='MyPage'))return
    const id=row?.userQuestBattleResultId
+   // 战斗已接线（setupGame 注入 mgQuestRuntime + mgQuestRunner + resolveNativeBattle）：
+   // 走 createQuestRuntime.open 的完整流程（加载→入场→战斗→结算→settlement 校验→存档）
+   if(!issue&&row&&window.mgQuestRuntime&&window.mgQuestRunner&&typeof window.resolveNativeBattle==='function'){
+     active=true
+     const busy=document.createElement('div')
+     busy.style.cssText='position:fixed;inset:0;width:100%;height:100%;display:grid;place-items:center;background:#190d236e;pointer-events:auto;z-index:2147483647'
+     busy.innerHTML='<p style="position:static;width:auto;height:auto;color:#fffcf6;font:17px/1.6 system-ui;margin:0">关卡 '+row.questBattleId+' · 战斗进行中</p>'
+     document.body.append(busy)
+     window.mgQuestRuntime.open(row,window.mgQuestRunner()).then(()=>{
+       busy.remove();active=false
+       return leave(request?.retireUrl==='/magica/index.html#/MainQuest'?'MainQuest':'MyPage')
+     }).catch(err=>{
+       busy.remove();active=false
+       showBlocked('战斗未完成，已保留存档。'+String(err&&err.message||''))
+     })
+     return
+   }
    const cancel=window.iosGame.canCancelPreparation(row)&&(home||id===request?.questId)
    active=true
    const panel=document.createElement('section')
@@ -46,6 +63,21 @@
      if(!committed){window.iosGame.cancelPreparation(id);committed=true}
      await leave(request?.retireUrl==='/magica/index.html#/MainQuest'?'MainQuest':'MyPage')
    })
+   for(const name of ['touchstart','touchmove','touchend','click'])panel.addEventListener(name,e=>e.stopPropagation())
+   document.body.append(panel)
+ }
+ function showBlocked(message){
+   const panel=document.createElement('section')
+   panel.id='questPreparation'
+   panel.style.cssText='position:fixed;inset:0;width:100%;height:100%;display:grid;place-items:center;background:#190d236e;pointer-events:auto;z-index:2147483647'
+   panel.innerHTML='<div role="dialog" aria-modal="true" style="position:relative;width:min(80vw,520px);height:auto;max-height:85vh;overflow:auto;background:#fffcf6;padding:24px;border-radius:18px;text-align:center"><p style="position:static;width:auto;height:auto;white-space:pre-line;color:#482f44;font:17px/1.6 system-ui;margin:0 0 18px"></p></div>'
+   const box=panel.firstChild,msg=box.firstChild
+   msg.textContent=message
+   const b=document.createElement('button')
+   b.style.cssText='position:static;display:inline-block;width:auto;height:auto;pointer-events:auto;touch-action:manipulation;background:#a83c66;color:white;border-radius:22px;padding:11px 20px;font:16px system-ui;margin:5px'
+   b.textContent='返回主页'
+   b.onclick=async e=>{e.stopPropagation();await leave('MyPage')}
+   box.append(b)
    for(const name of ['touchstart','touchmove','touchend','click'])panel.addEventListener(name,e=>e.stopPropagation())
    document.body.append(panel)
  }
