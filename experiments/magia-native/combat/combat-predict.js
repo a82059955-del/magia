@@ -33,8 +33,18 @@
       else if (w.mostDamage > w.totalDamage) bad('invalid_wave_damage');
       total += w.totalDamage;
     });
+    // enemyCount（settlement.js 37-47）：部位（posBody>0 且≠自身）不是独立击杀，不计入 requiredKills
     var enemies = 0;
-    native.waveList.forEach(function (w) { enemies += (w.enemyList || []).length; });
+    native.waveList.forEach(function (w) {
+      (w.enemyList || []).forEach(function (e) {
+        if (e.posBody && e.posBody !== e.pos) {
+          var body = (w.enemyList || []).find(function (b) { return b.pos === e.posBody; });
+          if (e.hp !== 0 || e.hpStart !== 0 || !body || !(body.hp > 0) || (body.posBody && body.posBody !== body.pos)) bad('invalid_enemy_body_link');
+          return;
+        }
+        enemies++;
+      });
+    });
     var requiredKills = enemies;
     var rule = victoryRule || null;
     var limit = (rule && rule.turnLimit) || (native.scenario && native.scenario.limitTurn) || 99;

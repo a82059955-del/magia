@@ -545,7 +545,7 @@ function isBanned(unit, type) {
 function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel, connect, rand, aiOpts }) {
   let totalDamage = 0, mostDamage = 0, killNum = 0, deadNum = 0;
   let diskAccele = 0, diskBlast = 0, diskCharge = 0, magiaNum = 0, doppelNum = 0, connectNum = 0;
-  const drawn = discPool ? drawDiscs(discPool, 3) : (discs || (effects && effects.discs) || ['NORMAL']);
+  const drawn = (discPool && discPool.length) ? drawDiscs(discPool, 3) : (discs || (effects && effects.discs) || ['NORMAL']);
   // 盘链（checkChainCombo + applyChain）：Accele 链全体 +200 MP；Charge 链加蓄力值
   const chain = applyChain({
     discTypes: drawn.map(discToType),

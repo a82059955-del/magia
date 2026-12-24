@@ -43,7 +43,8 @@
 - [x] settlement.js 的 validateResult 对齐（胜负=全波全击杀；killNum 累计击破；deadNum≥结算时死亡数）
 - [ ] combat.js 接入 battle.js 作参考预测器：主机先预测，native 回执在随机范围内互校（自动化逐行对比）
 - [x] SINGLERAID 特殊胜负规则（survive-turn-limit-v1 / rebel1065-turn-or-elimination-v1 / bell1061 的回合上限）：resolveQuest 支持 victoryRule，combat-predict.verify 按规则放宽胜利条件
-- [ ] nanoha1096（全灭或回合上限）的 resolveQuest 规则；27 条无原生配置记录归类与分类取样；准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
+- [x] nanoha1096 / 5061021（全灭或回合上限）：同 rebel 规则 + turnLimit=10/99，settlement.js 244-260、52-83 逐条核对；enemyCount 部位不计入 requiredKills、部位链接验证（invalid_enemy_body_link）已入 verify
+- [ ] 27 条无原生配置记录归类与分类取样；准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
 

@@ -261,6 +261,26 @@ for (const c of DAMAGE_CASES) {
   const survLoseOk = survLose.result === 'FAILED' && survLose.failedType === 'GAMEOVER'; // 回合内全灭 = 失败
   survLoseOk ? pass++ : fail++;
   console.log(`${survLoseOk ? 'PASS' : 'FAIL'}  SurviveLose     result=${survLose.result}/${survLose.failedType} (want FAILED/GAMEOVER)`);
+  // 5061021 同型（4+1 两波，全灭路径 = ELIMINATION）：rebel 规则 + 回合上限 99
+  const bell2Base = {
+    players: [{ hp: 99999, attack: 0, defence: 0, align: 'FIRE', pos: 1, cardId: 1, rateGainMpAtk: 1, rateGainMpDef: 1 }],
+    waves: [
+      { enemyList: [1, 2, 3, 4].map(p => ({ pos: p, hp: 100, attack: 0, defence: 0, align: 'FIRE', enemyKey: 'b-w0-e' + p, ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 })) },
+      { enemyList: [{ pos: 5, hp: 1000, attack: 0, defence: 0, align: 'FIRE', enemyKey: 'b-w1-e0', ai: 0, discPool: [1], mp: 0, rateGainMpAtk: 1, rateGainMpDef: 1 }] },
+    ],
+    discPool: [], discs: ['NORMAL', 'NORMAL', 'NORMAL'], rand: 0.05,
+  };
+  const bell2 = resolveQuest(Object.assign(JSON.parse(JSON.stringify(bell2Base)), { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 99 } }));
+  const bell2Ok = bell2.result === 'SUCCESSFUL' && bell2.totalWave === 2 && bell2.killNum === 5 && bell2.totalTurn <= 99;
+  bell2Ok ? pass++ : fail++;
+  console.log(`${bell2Ok ? 'PASS' : 'FAIL'}  BellSecond      result=${bell2.result} wave=${bell2.totalWave} kill=${bell2.killNum} (want SUCCESSFUL/2/5)`);
+  // nanoha1096 同型（1 波 5 体，回合上限 10 存活路径）
+  const nanoBase = JSON.parse(JSON.stringify(survBase));
+  nanoBase.players[0].hp = 99999;
+  const nano = resolveQuest(Object.assign(nanoBase, { victoryRule: { policy: 'rebel1065-turn-or-elimination-v1', turnLimit: 10 } }));
+  const nanoOk = nano.result === 'SUCCESSFUL' && nano.totalTurn === 10;
+  nanoOk ? pass++ : fail++;
+  console.log(`${nanoOk ? 'PASS' : 'FAIL'}  NanohaLimit     result=${nano.result} turn=${nano.totalTurn} (want SUCCESSFUL/10)`);
   // Boss 部位：部位 HP=本体 maxHp；攻击部位不掉本体血；本体死即全灭（部位随本体消灭）
   const waves = linkBossParts([{ enemyList: [
     { pos: 2, hp: 0, maxHp: 0, attack: 0, defence: 100, align: 'WATER', part: true, posBody: 5 },
