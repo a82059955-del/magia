@@ -73,16 +73,21 @@
     if (result.deadNum < dead) bad('inconsistent_dead_count');
     if (Array.isArray(result.enemyList)) {
       var keys = {};
-      native.waveList.forEach(function (w) { (w.enemyList || []).forEach(function (e) { keys[e.enemyKey] = e; }); });
+      native.waveList.forEach(function (w, wi) {
+        (w.enemyList || []).forEach(function (e, ei) {
+          keys[e.enemyKey || ('w' + wi + '-e' + ei)] = e;
+        });
+      });
       result.enemyList.forEach(function (e) {
         var orig = e && typeof e.enemyKey === 'string' ? keys[e.enemyKey] : null;
         if (!orig || !integer(e.hpRemain) || e.hpRemain < 0) bad('foreign_or_invalid_enemy');
         // settlement 的 hpRemain≤hpStart 校验只作用于 nanoha 的无部位波次；部位（posBody>0）
-        // 的 hpStart 为 0、HP 运行时派生，按本体上限约束
-        else if (!(orig.posBody > 0) && e.hpRemain > orig.hpStart) bad('foreign_or_invalid_enemy');
+        // 的 hpStart 为 0、HP 运行时派生。CN 数据里 Boss 本体也可能 hpStart=0（真实 HP 在 hp），
+        // 边界取 (hpStart||hp)。
+        else if (!(orig.posBody > 0) && e.hpRemain > (orig.hpStart || orig.hp)) bad('foreign_or_invalid_enemy');
         else if (orig.posBody > 0) {
           var body = (native.waveList[0] && native.waveList[0].enemyList || []).find(function (b) { return b.pos === orig.posBody; });
-          if (body && e.hpRemain > body.hpStart) bad('foreign_or_invalid_enemy');
+          if (body && e.hpRemain > (body.hpStart || body.hp)) bad('foreign_or_invalid_enemy');
         }
       });
     }

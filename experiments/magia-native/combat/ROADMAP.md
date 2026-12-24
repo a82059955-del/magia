@@ -52,7 +52,10 @@
 - [x] 标题编号：核对 CN 章节表（chapter 32/33 =「第11章 喜びと悲しみの終幕流転」/「第12章 結ぶ永久の彩り」）与 CN 既有 native（1032011 的 titleExtend=「第11章 1話」）——CN 沿用日服编号，JP 回执的 titleExtend 无需映射
 - [x] 运行时目录替换：magia-apk/assets/magia/offline/catalog.json ← 合并版（原版备份为 catalog.json.before-chapter11）；missing-native-quests.test.js 改为自适应（未合并=27/27 干净拒绝、已合并=27/27 有 native 且可跑结算）
 - [x] iOS 关卡连线（第一片，自动战斗）：quest_runner.js 宿主（combat.js 作引擎、回执经 events.finish → quest/native/result/send → settlement.js 校验）；quest101.js 的出击停点改为 runtime.open 全流程（未接线时保留原面板兜底）；start.js 接受 runtime；bind_battle_flow.cjs 注入引擎全局。测试：quest_runner.test.cjs 4/4（含 combat-predict.verify 合同校验）+ battle_flow.test.cjs 2/2
-- [ ] iOS 关卡连线（第二片）：build 脚本把绑定链接入 IPA 构建（Build 47+ 步骤）、真机验证、特殊关卡的 victoryRule 来源接线、交互战斗 UI（选盘/目标/撤销）
+- [x] iOS 关卡连线（第二片）：build_battle_flow.py 从用户 Build 47（Magia-0.9.17-47-preview.ipa）产出 Build 48（Magia-48-battle.ipa，0.9.18·48 Battle，纯 Python 重写 zip、node --check、CRC 逐条核对）
+- [x] 特殊关卡 victoryRule 来源：主机 battle.js 的 get() 随入场回执下发 rewardPlan.victoryRule（同一对象，客户端不自造）；quest_runner 的 resolveNativeBattle 透传 input.victoryRule；测试含 survive-turn-limit-v1 存活判胜
+- [x] 键派发与边界修正：resolveNativeBattle 缺 enemyKey 时按 w<波>-e<序> 补派；verify 的 hpRemain 边界取 (hpStart||hp)（CN 数据 Boss 本体 hpStart=0、真实 HP 在 hp）
+- [ ] 交互战斗 UI（选盘/目标/撤销——现为自动战斗）+ 真机验证
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
 

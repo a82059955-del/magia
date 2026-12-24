@@ -902,8 +902,8 @@ function resolveNativeBattle(input) {
     rateGainMpDef: (p.rateGainMpDef || 1000) / 1000,
     rateGainMpAtkRaw: p.rateGainMpAtk || 1000, rateGainMpDefRaw: p.rateGainMpDef || 1000,
   }));
-  const waves = (input.waveList || []).map(w => ({
-    enemyList: (w.enemyList || []).map(en => {
+  const waves = (input.waveList || []).map((w, wi) => ({
+    enemyList: (w.enemyList || []).map((en, ei) => {
       const pool = [];
       for (let i = 1; i <= 3; i++) {
         const t = en['discType' + i];
@@ -911,7 +911,9 @@ function resolveNativeBattle(input) {
       }
       return {
         pos: en.pos, hp: en.hp || en.hpStart, maxHp: en.hp || en.hpStart,
-        attack: en.attack, defence: en.defence, align: en.align, enemyKey: en.enemyKey || String(en.enemyId),
+        attack: en.attack, defence: en.defence, align: en.align,
+        // 键缺省时按主机入场约定补派 w<波>-e<序>（battle.js：enemyKey=id+'-w'+wi+'-e'+ei 的前缀格式）
+        enemyKey: en.enemyKey || ('w' + wi + '-e' + ei),
         enemyKindType: en.enemyKindType, genericValue: en.genericValue,
         discPool: pool, ai: en.ai, action: en.action, mp: 0,
         posBody: en.posBody || 0, part: (en.posBody || 0) > 0,
