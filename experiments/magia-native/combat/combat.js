@@ -561,7 +561,7 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
   if (magia) {
     const caster = (players || []).find(x => !isDead(x) && !isImmobile(x) && !isBanned(x, 'BAN_MAGIA') && (x.mp || 0) >= (magia.cost || 1000));
     if (caster && !isEliminated(enemies)) {
-      const m = resolveMagia({ attacker: caster, enemies, magiaEffect: magia.effect, mpCost: magia.cost, rand });
+      const m = resolveMagia({ attacker: caster, enemies, magiaEffect: magia.effect, mpCost: magia.cost, rand, targetType: magia.targetType });
       if (m.damage > 0) { totalDamage += m.damage; if (m.damage > mostDamage) mostDamage = m.damage; }
       if (m.killed) killNum++;
       magiaNum++;
@@ -571,7 +571,7 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
   if (doppel) {
     const caster = (players || []).find(x => !isDead(x) && !isImmobile(x) && !isBanned(x, 'BAN_MAGIA') && (x.mp || 0) >= (doppel.cost || 2000));
     if (caster && !isEliminated(enemies)) {
-      const m = resolveMagia({ attacker: caster, enemies, magiaEffect: doppel.effect, mpCost: doppel.cost, rand });
+      const m = resolveMagia({ attacker: caster, enemies, magiaEffect: doppel.effect, mpCost: doppel.cost, rand, isDoppel: true, doppelUp: (effects && effects.doppelUp) || 0, targetType: doppel.targetType });
       if (m.damage > 0) { totalDamage += m.damage; if (m.damage > mostDamage) mostDamage = m.damage; }
       if (m.killed) killNum++;
       doppelNum++;
@@ -596,11 +596,11 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     if (!t) break;
     // 敌方 Magia/Doppel（isCastMagiaOrDoppel → checkEnabledMagia/Doppel：MP≥cost 且拥有该 art）
     if (e.doppel && (e.mp || 0) >= (e.doppel.cost || 2000)) {
-      resolveMagia({ attacker: e, enemies: players, magiaEffect: e.doppel.effect, mpCost: e.doppel.cost, rand });
+      resolveMagia({ attacker: e, enemies: players, magiaEffect: e.doppel.effect, mpCost: e.doppel.cost, rand, isDoppel: true, targetType: e.doppel.targetType });
       continue;
     }
     if (e.magia && (e.mp || 0) >= (e.magia.cost || 1000)) {
-      resolveMagia({ attacker: e, enemies: players, magiaEffect: e.magia.effect, mpCost: e.magia.cost, rand });
+      resolveMagia({ attacker: e, enemies: players, magiaEffect: e.magia.effect, mpCost: e.magia.cost, rand, targetType: e.magia.targetType });
       continue;
     }
     const disc = (e.discPool && e.discPool.length) ? drawDiscs(e.discPool, 1)[0] : 'NORMAL';
@@ -675,20 +675,36 @@ function resolveProtect(target, units) {
 
 // Magia / Doppel 结算：消耗 MP，造成伤害（复用 calcDamage + artEffect；Doppel 计入 doppelUp）
 // magiaEffect/doppelEffect 为效果千分比（如 3000 = 300%），mpCost 为千分比 MP（Magia 1000=100%，Doppel 2000=200%）
-function resolveMagia({ attacker, enemies, magiaEffect, mpCost, rand, arena, isDoppel, doppelUp }) {
+// targetType 来自 Magia/Doppel 的 ATTACK art 的 target 字段：'ONE' 单体、'ALL' 全体、'RANDOMn' 随机 n 个（每目标全额伤害，一次随机）
+function resolveMagia({ attacker, enemies, magiaEffect, mpCost, rand, arena, isDoppel, doppelUp, targetType }) {
   if ((attacker.mp || 0) < (mpCost || 0)) return { ok: false, damage: 0, mp: attacker.mp || 0 };
   attacker.mp = (attacker.mp || 0) - (mpCost || 0);
-  const target = (enemies || []).find(e => !isDead(e));
-  if (!target) return { ok: true, damage: 0, mp: attacker.mp, win: true };
-  const damage = calcDamage({
-    attack: attacker.attack, defence: target.defence || 0,
-    align: attacker.align, targetAlign: target.align,
-    disc: 'NORMAL', artEffect: (magiaEffect || 0) / 1000, rand,
-    arena: arena || 0, magia: true, // 竞技场 Magia ×0.5
-    isDoppel: !!isDoppel, doppelUp: doppelUp || 0, // Doppel伤害UP 仅 Doppel 攻击计入
-  });
-  applyDamage(target, damage);
-  return { ok: true, damage, mp: attacker.mp, killed: isDead(target), win: isEliminated(enemies) };
+  const alive = (enemies || []).filter(e => !isDead(e));
+  if (!alive.length) return { ok: true, damage: 0, mp: attacker.mp, win: true };
+  const tt = targetType || 'ONE';
+  let targets;
+  if (tt === 'ALL') targets = alive;
+  else if (/^RANDOM([1-9])$/.test(tt)) {
+    const n = Math.min(parseInt(tt.slice(6), 10), alive.length);
+    targets = shuffleDiscs(alive).slice(0, n);
+  } else targets = alive.slice(0, 1);
+  let totalDamage = 0, anyKilled = false;
+  for (const t of targets) {
+    const resolved = resolveProtect(t, enemies);
+    const damage = calcDamage({
+      attack: attacker.attack, defence: resolved.defence || 0,
+      align: attacker.align, targetAlign: resolved.align,
+      disc: 'NORMAL', artEffect: (magiaEffect || 0) / 1000, rand,
+      arena: arena || 0, magia: true, // 竞技场 Magia ×0.5
+      isDoppel: !!isDoppel, doppelUp: doppelUp || 0, // Doppel伤害UP 仅 Doppel 攻击计入
+      targetDamageUp: isDamageUpState(resolved),
+      targetConditionBad: isConditionBad(resolved),
+    });
+    applyDamage(resolved, damage);
+    totalDamage += damage;
+    if (isDead(resolved)) anyKilled = true;
+  }
+  return { ok: true, damage: totalDamage, mp: attacker.mp, killed: anyKilled, win: isEliminated(enemies) };
 }
 
 // 状态异常 DOT（毒/烧）每回合伤害（QbUnit::updateTurnEvent 的 applyDamage(mode=7)）
@@ -789,20 +805,20 @@ function parseArts(artList) {
   return e;
 }
 
-// 解析 Magia/Doppel：从 magiaList/doppelList 里找指定 id，artId 解析成 art 对象，取 ATTACK 效果 + MP 消耗
+// 解析 Magia/Doppel：从 magiaList/doppelList 里找指定 id，artId 解析成 art 对象，取 ATTACK 效果 + 目标类型 + MP 消耗
 function parseMagia(magiaList, magiaId, artList) {
   const m = (magiaList || []).find(x => x.magiaId === magiaId);
   if (!m) return null;
   const arts = (m.artList || []).map(id => (artList || []).find(a => a.artId === id)).filter(Boolean);
   const attack = arts.find(a => a.code === 'ATTACK');
-  return { effect: attack ? attack.effect : 0, cost: 1000 };
+  return { effect: attack ? attack.effect : 0, targetType: attack && attack.target ? attack.target : 'ONE', cost: 1000 };
 }
 function parseDoppel(doppelList, doppelId, artList) {
   const d = (doppelList || []).find(x => x.doppelId === doppelId);
   if (!d) return null;
   const arts = (d.artList || []).map(id => (artList || []).find(a => a.artId === id)).filter(Boolean);
   const attack = arts.find(a => a.code === 'ATTACK');
-  return { effect: attack ? attack.effect : 0, cost: 2000 };  // checkEnabledDoppel 需 MP≥200%
+  return { effect: attack ? attack.effect : 0, targetType: attack && attack.target ? attack.target : 'ONE', cost: 2000 };  // checkEnabledDoppel 需 MP≥200%
 }
 
 // 解析连携(Connect)：connectList 的 artId → artList 里的 art 对象

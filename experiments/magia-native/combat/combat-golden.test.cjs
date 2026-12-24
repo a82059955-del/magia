@@ -203,6 +203,17 @@ for (const c of DAMAGE_CASES) {
   const ok = r.ok && r.damage === 3000 && r.mp === 0 && r.killed && r.win;
   ok ? pass++ : fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  Magia           damage=${r.damage} mp=${r.mp} killed=${r.killed} win=${r.win}`);
+  // Magia 目标类型：ALL 全体 / RANDOMn 随机 n / ONE 单体
+  const allAtk = { attack: 1000, mp: 1000, align: 'FIRE' };
+  const allEns = [{ pos: 2, hp: 10000, defence: 0, align: 'FIRE' }, { pos: 4, hp: 10000, defence: 0, align: 'FIRE' }, { pos: 5, hp: 10000, defence: 0, align: 'FIRE' }];
+  const rAll = resolveMagia({ attacker: allAtk, enemies: allEns, magiaEffect: 3000, mpCost: 1000, rand: 0.05, targetType: 'ALL' });
+  const okAll = rAll.damage === 9000 && allEns.every(x => x.hp === 7000);
+  const rndAtk = { attack: 1000, mp: 1000, align: 'FIRE' };
+  const rndEns = [{ pos: 1, hp: 5000, defence: 0, align: 'FIRE' }, { pos: 2, hp: 5000, defence: 0, align: 'FIRE' }, { pos: 3, hp: 5000, defence: 0, align: 'FIRE' }];
+  const rRnd = resolveMagia({ attacker: rndAtk, enemies: rndEns, magiaEffect: 3000, mpCost: 1000, rand: 0.05, targetType: 'RANDOM2' });
+  const okRnd = rRnd.damage === 6000 && rndEns.filter(x => x.hp === 2000).length === 2 && rndEns.filter(x => x.hp === 5000).length === 1;
+  ok && okAll && okRnd ? pass++ : fail++;
+  console.log(`${ok && okAll && okRnd ? 'PASS' : 'FAIL'}  MagiaTarget     all=${rAll.damage}(want9000) random2=${rRnd.damage}(want6000)`);
 }
 
 // ── 状态异常 DOT（毒/烧）每回合伤害 ──
