@@ -617,7 +617,16 @@ function resolveTurn({ players, enemies, discPool, discs, effects, magia, doppel
     if (tk.kind === 'magia') { resolveMagia({ attacker: e, enemies: players, magiaEffect: e.magia.effect, mpCost: e.magia.cost, rand, targetType: e.magia.targetType }); continue; }
     // 目标段（锁定=AI选择 → 挑衅 → 范围 → 保护）复用 resolveAttack
     const r = resolveAttack({ attacker: e, enemies: players, disc: tk.disc, effects: {}, rand, lockOnTarget: tk.target });
-    if (r.killed) deadNum++;
+    if (r.killed) {
+      deadNum++;
+      // 苏生记忆：死者持有 RESURRECT 时以 round(maxHp×effect/1000) 复活，一次性消耗（QbUnit::revive）
+      for (const p of players) {
+        if (isDead(p) && (p.resurrect || 0) > 0) {
+          p.hp = Math.round((p.maxHp || p.hp) * p.resurrect / 1000);
+          p.resurrect = 0;
+        }
+      }
+    }
     // 敌方 MP 回蓝（盘种基础 × rateGainMpAtk）
     e.mp = (e.mp || 0) + calcMpGain({ discType: discToType(tk.disc), order: 0, mp: e.mp, rateGainMpAtk: e.rateGainMpAtk || 1.0, over100Buff: 0 });
   }
@@ -810,8 +819,9 @@ function resolveStatusTurn(unit) {
 }
 
 // 解析 artList → 战斗效果（两遍：先探测弱化=异常状态，再汇总增伤；CONDITION_GOOD 仅目标无异常、CONDITION_BAD 仅目标异常时生效）
+// 另取 RESURRECT 苏生记忆：code=RESURRECT、target=ONE、effect=复活量千分比（QbArtBehaviorResurrect::resolve → round(maxHp×effect/1000)）
 function parseArts(artList) {
-  const e = { damageUp: 0, damageDown: 0, doppelUp: 0, vsBadConditionUp: 0, chargeDiscUp: 0, chargeDiscDown: 0, weakWater: 0, weakBlast: 0, weakCharge: 0, limitedUp: {} };
+  const e = { damageUp: 0, damageDown: 0, doppelUp: 0, vsBadConditionUp: 0, chargeDiscUp: 0, chargeDiscDown: 0, weakWater: 0, weakBlast: 0, weakCharge: 0, limitedUp: {}, resurrect: 0 };
   let targetBad = false;
   for (const a of (artList || [])) {
     if (a.sub === 'WEAK_WATER' || a.sub === 'WEAK_BLAST' || a.sub === 'WEAK_CHARGE_DONE') targetBad = true;
@@ -832,6 +842,7 @@ function parseArts(artList) {
     else if (sub === 'WEAK_CHARGE_DONE') e.weakCharge = -eff;
     else if (sub === 'CHARGING') { code === 'DEBUFF' ? e.chargeDiscDown += eff : e.chargeDiscUp += eff; } // Charge盘伤害UP/DOWN
     else if (sub === 'DOPPEL') e.doppelUp += eff;  // Doppel伤害UP（仅 Doppel 攻击时计入 gain sum）
+    if (code === 'RESURRECT') e.resurrect = Math.max(e.resurrect, eff);  // 苏生记忆：复活量千分比（取最大）
   }
   return e;
 }
@@ -891,6 +902,23 @@ function resolveNativeBattle(input) {
   }));
   // Boss 部位链接（QbCampEnemy::linkBoss）：部位 posBody>0 → 链到本体；部位 HP 从本体继承（数据里全部为 0，运行时取本体 maxHp）
   linkBossParts(waves);
+  // 苏生记忆：玩家的 memoriaList → RESURRECT art 的复活量千分比（QbArtBehaviorResurrect::resolve）
+  const resMap = {};
+  for (const a of (input.artList || [])) {
+    if (a.code === 'RESURRECT') resMap[a.artId] = a.effect || 0;
+  }
+  for (const p of players) {
+    const ids = (input.playerList || []).find(x => x.pos === p.pos)?.memoriaList || [];
+    let eff = 0;
+    for (const mid of ids) {
+      const mem = (input.memoriaList || []).find(m => m.memoriaId === mid);
+      if (!mem) continue;
+      for (const aid of (mem.artList || [])) {
+        if (resMap[aid] > eff) eff = resMap[aid];
+      }
+    }
+    p.resurrect = eff;
+  }
   const effects = parseArts(input.artList);
   // 盘池：所有玩家的盘集合（discType1..5，客户端名 → 原生枚举）
   const discPool = [];

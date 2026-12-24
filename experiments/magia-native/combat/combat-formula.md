@@ -150,3 +150,17 @@ condition 1-13 → 状态位 7,7,7, 8,8,8, 9,9,9, 10, 11, 13, 14
 - 结果字段：`result`(SUCCESSFUL/FAILED)、`failedType`(NONE/RETIRE/GIVEUP/GAMEOVER)、`totalWave/totalTurn/continueNum/clearTime/killNum/deadNum`、`waveList[{totalDamage,mostDamage}]`(mostDamage≤totalDamage)、`playerList` 每行回显输入属性（cardId/pos/hp=入场 HP/hpRemain≤hp/mpRemain/attack/defence/blast/charge/mpup/rateGainMpAtk/rateGainMpDef）、`enemyList[{enemyKey,hpRemain}]`(hpRemain≤hpStart)。
 - 胜负：`SUCCESSFUL` 要求 `totalWave === 输入波数` 且 `killNum ≥ requiredKills`（全部本体击杀）；`deadNum ≥ 结算时 hpRemain=0 的玩家人数`；killNum 累计击破（含复活后再被击破）。
 - 部位链接验证（enemyCount）：部位必须 `hp===0 && hpStart===0` 且本体 `hp>0`（否则 invalid_enemy_body_link）。
+
+
+## 苏生记忆（RESURRECT）
+
+- 数据：`code:RESURRECT,target:ONE,effect:200~1000`（如 200100601=200、200100603=250、200100613=500、9772=1000，均为玩家记忆结晶）。
+- 反编译 QbArtBehaviorResurrect::resolve（0x10011bc00）：目标 = getResurrectTargetList(死者)，`QbUnit::revive(round(maxHp × effect/1000), false)`。
+- 触发：死者持有苏生记忆时，死亡立即复活；一次性消耗；deadNum 仍计这次击倒（settlement 的「deadNum 计入击倒」）。
+
+## 敌方 action 与行动顺序（已核实边界）
+
+- 数据 action 取值：0=部位、1=普通敌人、2=Boss。parseEnemy 读 "action"（默认 1，QbJsonKey::UNIT_ACTION）→ QbCampEnemy::setActionType（存储取反布尔）。
+- 结算影响：action=0 的部位不行动（攻击力 0）；1/2 均按盘池+AI 选目标行动，数值无差异。
+- QbAiCommandAnalyzer（CommandWordTable/fnCommandTable/fnActionTable + analyze/apply）是脚本化敌方指令子系统，输入来源是敌方 AI 指令数据而非 action 数字，未接入（对结算数值无影响，属演出/AI 流程）。
+- 行动排序：QbUnit::comparePredicate = (field_440 XOR field_448) 降序。resolveBattle 先给全部单位定盘定目标（tickets）再按序结算，因此排序只影响演出序列，不影响结算数值；combat.js 已按 tickets 先定后打实现。

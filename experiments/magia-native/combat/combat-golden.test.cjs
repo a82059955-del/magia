@@ -228,6 +228,13 @@ for (const c of DAMAGE_CASES) {
   const tkOk = tkPlayers[0].hp === 0 && tkPlayers[1].hp === 10 && tkPlayers[2].hp === 100; // 两个敌人先定同目标 pos1，pos1 死后第二发不改目标
   tkOk ? pass++ : fail++;
   console.log(`${tkOk ? 'PASS' : 'FAIL'}  EnemyTickets    hp=${tkPlayers.map(p => p.hp).join('/')} (want 0/10/100)`);
+  // 苏生记忆：持有 RESURRECT 的玩家死亡时以 round(maxHp×effect/1000) 复活（一次性）
+  const rsPlayer = { hp: 100, maxHp: 1000, attack: 0, defence: 0, align: 'FIRE', pos: 1, resurrect: 500 };
+  const rsEnemy = { pos: 2, hp: 99999, attack: 100, defence: 0, align: 'FIRE', ai: 0, discPool: [1], mp: 0 };
+  const rs = resolveTurn({ players: [rsPlayer], enemies: [rsEnemy], discPool: [], discs: [], rand: 0.05, aiOpts: { rand100: 0, randPick: 0 } });
+  const rsOk = rs.deadNum === 1 && rsPlayer.hp === 500 && rsPlayer.resurrect === 0; // 死了 1 次，复活到 50% = 500
+  rsOk ? pass++ : fail++;
+  console.log(`${rsOk ? 'PASS' : 'FAIL'}  Resurrect       hp=${rsPlayer.hp}(want500) deadNum=${rs.deadNum} left=${rsPlayer.resurrect}`);
   // Boss 部位：部位 HP=本体 maxHp；攻击部位不掉本体血；本体死即全灭（部位随本体消灭）
   const waves = linkBossParts([{ enemyList: [
     { pos: 2, hp: 0, maxHp: 0, attack: 0, defence: 100, align: 'WATER', part: true, posBody: 5 },
