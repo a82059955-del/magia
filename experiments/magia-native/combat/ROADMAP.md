@@ -49,7 +49,8 @@
 - [x] 27 条的本体恢复（JP 侧）：igi712/magireco-api-data 的 quest_battles_by_id 103_part7/8/9/11 含全部 27 场（JP 原厂服务器回执，与 CN 同引擎同编号；CN 侧 10320151 开放于关服前一周、从未被 CN 社区捕获）。已提取到 magia-packs/jp-api/chapter10-27.json
 - [x] 目录合并：tools/jp-chapter11-native.js 把 27 条 native + 39 条 JP 后期艺并入目录（输出 magia-packs/catalog-with-chapter11.json，sha256 183cdbc1…）；tests/chapter11-native.test.js 27/27 跑通结算合同
 - [x] combat-predict.verify 修正：部位（posBody>0）的 hpRemain 按本体 hpStart 约束（settlement 的 nanoha 校验仅无部位波次）
-- [ ] 标题编号映射：JP 的 titleExtend 是「第11章」（日服编号），CN 侧显示编号需从 CN 章节表映射；主机运行时换成合并目录
+- [x] 标题编号：核对 CN 章节表（chapter 32/33 =「第11章 喜びと悲しみの終幕流転」/「第12章 結ぶ永久の彩り」）与 CN 既有 native（1032011 的 titleExtend=「第11章 1話」）——CN 沿用日服编号，JP 回执的 titleExtend 无需映射
+- [x] 运行时目录替换：magia-apk/assets/magia/offline/catalog.json ← 合并版（原版备份为 catalog.json.before-chapter11）；missing-native-quests.test.js 改为自适应（未合并=27/27 干净拒绝、已合并=27/27 有 native 且可跑结算）
 - [ ] 准备/扣 AP/进行中/续关/撤退/胜败/奖励/返回连线（iOS 侧）
 
 ## 阶段四　补齐活动、镜层、抽卡、商店、影片、语音和编辑器（ROADMAP §4）
