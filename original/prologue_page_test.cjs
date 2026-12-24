@@ -33,6 +33,19 @@ assert.ok(next.disabled);
 retry.click();
 assert.ok(!next.disabled);
 assert.match(prompt.textContent, /目标 未选/);
+const obsolete = cards.children[4];
+grid.children[1].click();
+obsolete.click();
+assert.match(prompt.textContent,/选盘 未选/);
+for (const slot of [2,0,4]) cards.children[slot].click();
+assert.ok(cards.children.every(b=>b.disabled));
+assert.match(nodes.queue.textContent,/待执行.*盘3.*盘1.*盘5/);
+next.click();
+next.click();
+next.click();
+assert.match(nodes.queue.textContent,/第1波第1手.*盘3.*盘1.*盘5/);
+retry.click();
+assert.equal(nodes.queue.textContent,"");
 if (process.argv[2]) {
   context.samples = JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
   vm.runInContext("load(samples)",context);
@@ -60,5 +73,13 @@ if (process.argv[2]) {
     button.click();
   }
   assert.match(nodes.info.textContent,/wait\/turn/);
+  grid.children[1].click();
+  for (const i of [4,0,2]) cards.children[i].click();
+  next.click();
+  assert.match(nodes.queue.textContent,/盘5 RANGE_V.*盘1 CHARGE.*盘3 MPUP/);
+  assert.match(cards.children[0].textContent,/MPUP/);
+  assert.match(cards.children[3].textContent,/RANGE_H/);
+  exit.click();
+  assert.equal(nodes.queue.textContent,"");
 }
 console.log("isolated page controls OK (mock DOM)");

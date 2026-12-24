@@ -176,4 +176,72 @@ function createPrologueRunner(config, scene) {
   status = "idle"; cursor = 0; trace = [];
   return {start, send, snapshot, history: () => trace.map(row => ({...row}))};
 }
-if (typeof module !== "undefined") module.exports = {compilePrologue, createPrologueRunner};
+
+// Test host only. A simulated turn can advance the script with no actions.
+function createTurnReplay(config) {
+  const waves = compilePrologue(config);
+  const script = createPrologueRunner(config);
+  const players = config.playerList.map(({pos, cardId}) => ({pos, cardId}));
+  let revision = 0, state, wave, handIndex, cell, slots, last;
+  const hand = () => waves[wave-1]?.hands[handIndex];
+  const available = i => Number.isInteger(i) && !!hand()?.[i] &&
+    !state.retired.includes(hand()[i].player);
+
+  function sync(next) {
+    state = next;
+    revision++;
+    const current = ["waiting","paused"].includes(state.status) ? state.step.wave : null;
+    if (wave !== current) {
+      wave = current;
+      handIndex = 0;
+      cell = null;
+      slots = [];
+    }
+    slots = slots.filter(available);
+    if (state.status === "exited") last = null;
+    return snapshot();
+  }
+  function snapshot() {
+    const target = waves[wave-1]?.targets[cell] ?? null;
+    const preview = slots.map(slot => {
+      const {player, type} = hand()[slot];
+      return {slot, player, type, ...players[player], cell, target};
+    });
+    return {...script.snapshot(), revision, handIndex, cell, target, slots: [...slots], preview, last};
+  }
+  function start() {
+    wave = undefined;
+    last = null;
+    return sync(script.start());
+  }
+  function send(event) {
+    if (event.revision !== revision) return snapshot();
+    const {type, index} = event;
+    if (["target","pick","undo"].includes(type)) {
+      if (state.status !== "waiting") return snapshot();
+      if (type === "target") {
+        if (!Number.isInteger(index) || !waves[wave-1].targets[index]) return snapshot();
+        cell = index;
+      } else if (type === "pick") {
+        if (!available(index) || slots.includes(index) || slots.length >= 3) return snapshot();
+        slots.push(index);
+      } else {
+        if (state.cancelLocked || !slots.length) return snapshot();
+        slots.pop();
+      }
+      revision++;
+      return snapshot();
+    }
+    const actions = type === "turn" && cell && slots.length === 3 ? snapshot().preview : [];
+    const next = script.send({...event, token:state.token});
+    if (next.token === state.token) return snapshot();
+    if (type === "turn") {
+      last = Object.freeze({wave, handIndex, actions:Object.freeze(actions.map(Object.freeze))});
+      slots = [];
+      handIndex++;
+    }
+    return sync(next);
+  }
+  return {start, send, snapshot};
+}
+if (typeof module !== "undefined") module.exports = {compilePrologue, createPrologueRunner, createTurnReplay};

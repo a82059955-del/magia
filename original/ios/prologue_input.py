@@ -49,5 +49,5 @@ if __name__ == '__main__':
     with TemporaryDirectory() as folder:
         fixture = Path(folder) / 'scenes.json'
         fixture.write_text(json.dumps(scenes), encoding='utf-8')
-        for name in ('prologue_runner_test.cjs', 'prologue_page_test.cjs'):
+        for name in ('prologue_runner_test.cjs', 'turn_queue_test.cjs', 'prologue_page_test.cjs'):
             subprocess.run(['node', Path(__file__).resolve().parents[1] / name, fixture], check=True)

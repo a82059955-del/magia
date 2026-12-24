@@ -24,7 +24,7 @@ section{display:grid;grid-template-columns:1fr 1.7fr;gap:14px;margin:10px 0}
 <main>
 <header><b>序章 · 隔离测试</b><label>读取 JSON<input type=file id=file hidden accept=".json"></label><select id=scene aria-label="场次"></select><button id=retry>重试</button><button id=exit>退出</button></header>
 <section><div id=grid></div><div>
-<div id=info role=status></div><div id=cards></div><div id=controls></div><p id=prompt></p>
+<div id=info role=status></div><div id=cards></div><div id=controls></div><p id=prompt></p><p id=queue></p>
 <footer><button id=undo>撤销</button><button id=pause>暂停</button><button id=next>继续</button></footer>
 </div></section>
 <small>使用模拟事件，时间按脚本单位推进。选盘和目标仅用于交互测试，不计算伤害。</small>
@@ -37,7 +37,7 @@ const hand = {};
 for(let j=0;j<5;j++){hand["char"+j]=0;hand["type"+j]=["MPUP","CHARGE","RANGE_H","RANGE_V","MPUP"][j]}
 let scenes = [{battleType:"PROLOGUE",playerList:[{pos:1}],waveList:[{enemyList:[{pos:2},{pos:5},{pos:8}]}],
  naviWaveList:[{openDisk:[hand],naviMain:["tap","disk","turn"].map(commandSub=>({command:"wait",commandSub}))}]}];
-let runner, waves, target, chosen, lastWave, handIndex;
+let runner, waves;
 function button(parent,label,active,disabled,fn){
  const b=document.createElement("button");
  b.textContent=label;b.disabled=disabled;b.setAttribute("aria-pressed",active);b.onclick=fn;
@@ -45,10 +45,11 @@ function button(parent,label,active,disabled,fn){
 }
 function render(s){
  const w=s.step?.wave, live=s.status==="waiting", paused=s.status==="paused";
- if(lastWave!==w){lastWave=w;chosen=[];target=null;handIndex=0}
+ const {target,slots:chosen,handIndex}=s;
  const wave=waves[w-1],sub=s.step?.commandSub;
  const owner=runner;
- const valid=()=>owner===runner && owner.snapshot().token===s.token;
+ const valid=()=>owner===runner && owner.snapshot().revision===s.revision;
+ const input=(type,index)=>{if(valid())render(owner.send({revision:s.revision,type,index}))};
  el("controls").replaceChildren();
  el("controls").textContent=[
   s.autoDisabled?"自动禁用":"",s.cancelLocked?"禁止撤销":"",
@@ -62,17 +63,23 @@ function render(s){
    const root=wave.targets[i];
    const hp=wave.health[root];
    const label=root?"目标 "+root+(hp?.start!=null?" · "+hp.start:""):"·";
-   button("grid",label,!!root&&target===root,!live||!root,()=>{if(valid()){target=root;render(s)}});
+   button("grid",label,!!root&&target===root,!live||!root,()=>input("target",i));
   }
   const cards=wave.hands[handIndex];
   if(!cards)el("cards").textContent="当前没有预设发牌";
   cards?.forEach((d,i)=>button("cards",(i+1)+" · "+d.type,chosen.includes(i),!live||s.retired.includes(d.player)||chosen.includes(i)||chosen.length>=3,
-   ()=>{if(valid()&&!chosen.includes(i)&&chosen.length<3){chosen.push(i);render(s)}}));
+   ()=>input("pick",i)));
  }
  el("prompt").textContent=paused?"已暂停":live?"目标 "+(target||"未选")+"　选盘 "+(chosen.map(i=>i+1).join(" → ")||"未选"):s.reason;
- el("undo").disabled=!live||s.cancelLocked||!chosen.length;el("undo").onclick=()=>{if(valid()&&!s.cancelLocked){chosen.pop();render(s)}};
+ const describe=a=>"盘"+(a.slot+1)+" "+a.type+"（我方"+a.pos+"格 → "+(a.cell??"?")+"格）";
+ el("queue").textContent=[
+  s.preview.length?"待执行　"+s.preview.map(describe).join(" → "):"",
+  s.last?"第"+s.last.wave+"波第"+(s.last.handIndex+1)+"手　"+
+    (s.last.actions.map(describe).join(" → ")||"模拟跳过，未生成行动"):""
+ ].filter(Boolean).join(" ｜ ");
+ el("undo").disabled=!live||s.cancelLocked||!chosen.length;el("undo").onclick=()=>input("undo");
  el("pause").disabled=!live&&!paused;el("pause").textContent=paused?"继续":"暂停";
- const send=(type,id)=>valid()?owner.send({token:s.token,type,id,parameter:s.step?.parameter,units:s.remaining}):runner.snapshot();
+ const send=(type,id)=>valid()?owner.send({revision:s.revision,type,id,parameter:s.step?.parameter,units:s.remaining}):runner.snapshot();
  if(live&&sub==="tap")for(const id of s.tapIds){
   button("controls","点击 "+id,false,false,()=>{if(valid())render(send("tap",id))});
  }
@@ -81,13 +88,12 @@ function render(s){
  el("next").disabled=!live;el("next").textContent=live?"模拟 "+sub+" "+(s.step.parameter??(sub==="tap"?s.tapIds[0]??"":"")):"等待";
  el("next").onclick=()=>{
   if(!valid())return;
-  if(sub==="turn"){chosen=[];handIndex++}
   render(send(sub,s.tapIds[0]));
  };
 }
 function restart(){
  const c=scenes[el("scene").selectedIndex];
- waves=compilePrologue(c); runner=createPrologueRunner(c);lastWave=null;render(runner.start());
+ waves=compilePrologue(c); runner=createTurnReplay(c);render(runner.start());
 }
 function load(items){
  if(!items.length)throw Error("缺少场次");
