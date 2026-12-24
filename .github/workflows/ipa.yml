@@ -1,0 +1,70 @@
+name: Magia IPA
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        description: Build and upload an unsigned IPA using MAGIA_WEB_URL
+        options: [preview, standard]
+        required: true
+  push:
+    branches: [main, 'phase1/**']
+    paths: ['original/release/**', '.github/workflows/ipa.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          python3 -m py_compile original/release/build.py
+          for f in original/release/*.js original/release/*.cjs; do node --check "$f"; done
+          node original/release/slots_test.cjs
+  package:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch pinned web resources
+        env:
+          SOURCE_URL: ${{ secrets.MAGIA_WEB_URL }}
+        run: |
+          test -n "$SOURCE_URL" || { echo 'Set MAGIA_WEB_URL to the resource ZIP URL'; exit 1; }
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 300000000 "$SOURCE_URL" -o web.zip
+      - run: bash original/audio/build_player.sh
+      - name: Assemble and check
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          python3 original/release/build.py web.zip build/Magia "$CHANNEL" build/Magia.ipa
+          unzip -q build/Magia.ipa -d qa
+          web=qa/Payload/Magia.app/www/magica
+          node original/release/profiles_test.cjs "$web"
+          node original/quest101_test.cjs "$web"
+          node original/quest_runtime_test.cjs "$web"
+          node original/preview46_test.cjs "$web"
+          python3 original/ios/cross/check_layout.py build/Magia.ipa
+          shasum -a 256 build/Magia.ipa > build/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Magia-${{ inputs.channel }}-${{ github.run_number }}
+          path: |
+            build/Magia.ipa
+            build/SHA256.txt
+          retention-days: 3

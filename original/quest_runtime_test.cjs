@@ -33,6 +33,7 @@ console.log("PASS native catalog layout",tally);
 let disk = "", writes = 0, failWrite = false;
 const routes = [];
 global.window = {webkit:{messageHandlers:{magiaSaves:{async postMessage({op,slot,value}){
+  if(slot==="profiles" && op==="read") return ""; // legacy installation before the first switch
   assert.equal(slot,"auto");
   if (op==="read") return disk;
   assert.equal(op,"write");
