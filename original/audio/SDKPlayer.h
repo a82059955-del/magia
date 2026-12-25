@@ -17,7 +17,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 @property(nonatomic,strong) NSData *audio;
 @property(nonatomic,strong) NSData *acf;
 @property(nonatomic,copy) void (^answer)(id,NSString*);
-@property(nonatomic) CriAtomPlayerHn player;
+@property(nonatomic) CriAtomExPlayerHn player;
 @property(nonatomic) NSUInteger token,ticks;
 @property(nonatomic) BOOL started,loopBgm;
 @property(nonatomic) float volume;
@@ -35,18 +35,17 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 - (void)finish:(NSString*)status {
  self.token++;
  [self.timer invalidate];self.timer=nil;
- if(self.player){criAtomPlayer_Stop(self.player);criAtomPlayer_Destroy(self.player);self.player=NULL;}
+ if(self.player){criAtomExPlayer_Stop(self.player);criAtomExPlayer_Destroy(self.player);self.player=NULL;}
  self.audio=nil;
  if(self.answer){void (^reply)(id,NSString*)=self.answer;self.answer=nil;reply(status,nil);}
 }
 - (void)background:(NSNotification*)n {[self finish:@"stopped"];}
 - (void)tick:(NSTimer*)timer {
  criAtomEx_ExecuteMain();
- CriAtomPlayerStatus status=criAtomPlayer_GetStatus(self.player);
- CriSint64 count=0;CriSint32 hz=0;
- if(criAtomPlayer_GetNumPlayedSamples(self.player,&count,&hz)&&count>0)self.started=YES;
- if(status==CRIATOMPLAYER_STATUS_PLAYEND)[self finish:self.started?@"ended":@"noSamples"];
- else if(status==CRIATOMPLAYER_STATUS_ERROR)[self finish:@"decoderError"];
+ CriAtomExPlayerStatus status=criAtomExPlayer_GetStatus(self.player);
+ if(criAtomExPlayer_GetTime(self.player)>0)self.started=YES;
+ if(status==CRIATOMEXPLAYER_STATUS_PLAYEND)[self finish:self.started?@"ended":@"noSamples"];
+ else if(status==CRIATOMEXPLAYER_STATUS_ERROR)[self finish:@"decoderError"];
  // 与安卓离线版一致：BGM 带 HCA 循环点，由 CRI 原生无限循环（PLAYEND 不会触发），
  // 只保留「始终没出样本」超时；语音无循环点，PLAYEND 即结束，7200 帧仍作兜底。
  else if((!self.started&&self.ticks>180)||(!self.loopBgm&&_ticks>7200))[self finish:@"timeout"];
@@ -70,24 +69,20 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
   NSMutableData *acfData=raw?[raw mutableCopy]:nil;
   if(acfData.length&&criAtomEx_RegisterAcfData(acfData.mutableBytes,(CriSint32)acfData.length,NULL,0))self.acf=acfData;
  }
- // 游戏语音/BGM 是 HCA v2.0（CRIATOM_FORMAT_HCA_MX），必须用 HCA-MX 播放器
- // 走 HCA-MX mixer（与安卓离线版/国服一致，ACF 的 Hcamx 配置作用于该 mixer）；
- // 旧 HCA 播放器解码 v1 格式，对 v2 数据会解出杂音。
- // HCA-MX 播放器要求 max_sampling_rate 与数据完全一致（语音 44100 单声道、
- // BGM 44100 立体声），默认 48000 会导致解码失败，按 HCA 头实际值配置。
- CriAtomHcaMxPlayerConfig hc={0};criAtomPlayer_SetDefaultConfigForHcaMxPlayer(&hc);
- hc.max_channels=(CriSint32)info.channels;
- hc.max_sampling_rate=(CriSint32)info.rate;
- self.player=criAtomPlayer_CreateHcaMxPlayer(&hc,NULL,0);
+ // 与国服/安卓一致的 AtomEx 播放器层级（国服二进制即 CRIATOMEX_* 符号集）：
+ // SetFormat(HCA-MX) + 实际声道/采样率，再喂解密后的数据；HCA-MX 解码与 mixer
+ // 路由（ACF 的 Hcamx 配置）由 AtomEx 运行时统一处理。
+ CriAtomExPlayerConfig pc={0};criAtomExPlayer_SetDefaultConfig(&pc);
+ self.player=criAtomExPlayer_Create(&pc,NULL,0);
  if(!self.player){[self finish:@"playerError"];return;}
- criAtomPlayer_SetHcaMxMixerId(self.player,0);
  self.audio=data;self.ticks=0;self.started=NO;
- // 循环与安卓离线版一致：BGM 按 HCA 头部循环点无限循环（CRI 默认即如此，这里显式声明）；
- // 语音无循环点，单次播放结束即回执。
- criAtomPlayer_LimitLoopCount(self.player,self.loopBgm?CRIATOMPLAYER_NO_LOOP_LIMITATION:CRIATOMPLAYER_IGNORE_LOOP);
- criAtomPlayer_SetVolume(self.player,self.volume);
- criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)data.length);
- criAtomPlayer_Start(self.player);
+ criAtomExPlayer_SetFormat(self.player,CRIATOMEX_FORMAT_HCA_MX);
+ criAtomExPlayer_SetNumChannels(self.player,(CriSint32)info.channels);
+ criAtomExPlayer_SetSamplingRate(self.player,(CriSint32)info.rate);
+ criAtomExPlayer_LimitLoopCount(self.player,self.loopBgm?CRIATOMPLAYER_NO_LOOP_LIMITATION:CRIATOMPLAYER_IGNORE_LOOP);
+ criAtomExPlayer_SetVolume(self.player,self.volume);
+ criAtomExPlayer_SetData(self.player,data.mutableBytes,(CriSint32)data.length);
+ criAtomExPlayer_Start(self.player);
  self.timer=[NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
 }
 - (void)userContentController:(WKUserContentController*)ctl didReceiveScriptMessage:(WKScriptMessage*)m replyHandler:(void (^)(id,NSString*))reply {
@@ -101,7 +96,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
   if(![v isKindOfClass:NSNumber.class]){reply(nil,@"无效音量");return;}
   float level=v.floatValue;if(level<0)level=0;else if(level>1)level=1;
   self.volume=level;
-  if(self.player)criAtomPlayer_SetVolume(self.player,self.volume);
+  if(self.player)criAtomExPlayer_SetVolume(self.player,self.volume);
   reply(@"ok",nil);return;
  }
  [self finish:@"stopped"];
