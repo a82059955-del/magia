@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""重打包国服 IPA：替换主二进制（注入版）+ 放入 MagiaOffline.dylib。
+
+用法: repack_cn_ipa.py <解压目录> <补丁二进制> <dylib路径> <输出IPA>
+解压目录需含 Payload/<app>.app/。主二进制 = app 根层唯一 >20MB 且无扩展名的文件。
+"""
+import os
+import sys
+import shutil
+import zipfile
+
+def main():
+    root, patched_bin, dylib, out = sys.argv[1:5]
+    payload = os.path.join(root, 'Payload')
+    apps = [d for d in os.listdir(payload) if d.endswith('.app')]
+    if len(apps) != 1:
+        raise SystemExit(f'预期唯一 .app，实际: {apps}')
+    app = os.path.join(payload, apps[0])
+    # 找主二进制：无扩展名且 >20MB
+    binary = None
+    for name in os.listdir(app):
+        p = os.path.join(app, name)
+        if os.path.isfile(p) and '.' not in name and os.path.getsize(p) > 20 * 1024 * 1024:
+            binary = p
+            break
+    if not binary:
+        raise SystemExit('未找到主二进制')
+    print(f'主二进制: {os.path.basename(binary)} ({os.path.getsize(binary)} 字节)')
+    shutil.copyfile(patched_bin, binary)
+    print(f'已替换为: {os.path.basename(patched_bin)}')
+    dst = os.path.join(app, os.path.basename(dylib))
+    shutil.copyfile(dylib, dst)
+    print(f'已放入: {os.path.basename(dst)}')
+    # 打 zip（保留符号链接与压缩）
+    if os.path.exists(out):
+        os.unlink(out)
+    import time
+    T1980 = 315532800   # 1980-01-01 00:00:00 UTC
+    T2107 = 4102444799  # 2107-12-31 23:59:59 UTC
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        for dirpath, dirnames, filenames in os.walk(root):
+            for f in sorted(filenames):
+                full = os.path.join(dirpath, f)
+                arc = os.path.relpath(full, root)
+                if os.path.islink(full):
+                    z.writestr(arc, os.readlink(full))
+                    continue
+                st = os.stat(full)
+                ts = max(T1980, min(T2107, int(st.st_mtime)))
+                zi = zipfile.ZipInfo(arc, time.localtime(ts)[:6])
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                zi.external_attr = (st.st_mode & 0xFFFF) << 16
+                with open(full, 'rb') as fh:
+                    z.writestr(zi, fh.read())
+    print(f'输出: {out} ({os.path.getsize(out)} 字节)')
+
+if __name__ == '__main__':
+    main()

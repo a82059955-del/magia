@@ -9,3 +9,8 @@ parts/
 *.mobileprovision
 .DS_Store
 index.html
+# 国服离线化构建产物（不提交二进制）
+build/cn-offline/extracted/
+build/cn-offline/*.ipa
+build/cn-offline/MagiaCN.patched
+build/cn-offline/MagiaOffline.dylib
