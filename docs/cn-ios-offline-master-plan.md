@@ -1,0 +1,269 @@
+# 国服 iOS 离线化总规划（Master Map）
+
+> 目标：把用户持有的国服 iOS 图鉴版客户端（com.bilibili.madoka 2.2.1，解密 IPA），
+> 按「完全还原安卓离线版」的准则，改造为完整游戏的本地离线客户端。
+> 本文档整合 2026-12-25/26 全部分析结论，作为后续工作的唯一基准图。
+
+---
+
+## 0. 目标与准则
+
+- **绝对标准**：安卓离线版 v1.8.5（b1713001087）+ 其全部 18 个资源包。
+- **实现形态**（已定，决策见第 6 节）：**真原生 + 注入导管**——
+  不动国服原生引擎，注入一个自研 dylib，进程内应答 `/magica/api/*`，
+  让图鉴客户端变回完整游戏。这是安卓离线版（DEX 补丁 + Rhino 引擎 +
+  shadowhook + 打包网页）在 iOS 上的逐项对应物。
+- **许可纪律**：不发布国服二进制/资源；补丁以脚本与源码形式存在于仓库；
+  借用 GPL 组件（Story Studio 等）时遵守其许可证。
+
+---
+
+## 1. 双端完整对比
+
+### 1.1 总体形态
+
+| 维度 | 安卓离线版 | 国服 iOS（图鉴版） |
+|---|---|---|
+| 载体 | 原版 CN 客户端 + 补丁 DEX（209MB） | 原版 CN 客户端解密 IPA（1.79GB） |
+| 性质 | 完整游戏客户端 | 完整游戏引擎 + 图鉴专用资源子集（关服纪念版） |
+| 网页 | 完整游戏网页打包进 APK（assets/magia） | 只有图鉴网页（standalone_collection，860 文件 15MB） |
+| 游戏资源 | 不打包，安装时下载 18 包（≈12.7GB） | 打包图鉴子集 2.66GB（见 1.3） |
+| 网络 | 无网络：进程内应答 | 依赖已死的 biligame 服务器（启动即落入图鉴兜底） |
+| 登录 | 被进程内引擎旁路 | SDK 登录链（域名已死 + 证书锁定）失败后静默降级 |
+
+### 1.2 架构逐项对应（安卓四件套 → iOS 对应物）
+
+| # | 安卓组件 | 实现 | iOS 对应物 | 状态 |
+|---|---|---|---|---|
+| 1 | 代码注入 | 补丁 DEX（CNOfflineEntry 等） | Mach-O 加 `LC_LOAD_DYLIB` 注入自研 dylib | ❌ 未做（主要工程） |
+| 2 | 离线引擎宿主 | Rhino 跑 service.js（offline/src 打包） | **JavaScriptCore**（系统自带）跑 engine.js | ❌ 未接（引擎本身已备好） |
+| 3 | 网页 API 路由 | WebView 注入 `CNOfflineHost.dispatch` JS 接口 | 网页由本地托管/打包，ajax 层直接指向本地 | ⚠️ 网页有（web46），托管未定 |
+| 4 | 原生直呼 API 路由 | shadowhook 钩游戏原生 HTTP（MagiaOffline.so） | dylib swizzle **NSURLSession** 拦 `/magica/api/*` | ❌ 未做 |
+| 5 | 启动选档 | `CNOfflineEntry.beforeGame` 启动前选档菜单 | dylib 在游戏启动前弹选档 UIWindow | ❌ 未做 |
+| 6 | 资源安装 | aria2 下载 + CNArchiveInstallTx 解包 + madomagi.db 登记 | 同构：解包导入 + `madomagi.db` 登记（原生 DB 已在） | ❌ 未做（机制明确） |
+| 7 | 存档 | 原生 DB + CNOfflineSlots 多档 | 原生 DB 或注入层本地文件 + engine.js profiles | ⚠️ 引擎侧已有，存储待接 |
+| 8 | BGM 浮层 | CNBgm.java（预转 OGG） | **不需要**：真原生 CRI 直接播 HCA（game:100） | ✅ 原生自带 |
+
+### 1.3 资源对比（全量核对）
+
+**安卓 18 包（≈12.7GB，完整全集）：**
+
+| 包 | 大小 | 内容 | iOS 包内对应 |
+|---|---|---|---|
+| cn_base_00_db | 7.4MB | 数据库基座 | 原生 madomagi.db 部分重叠 |
+| cn_base_01_json | 5.7MB | JSON 基座 | — |
+| cn_base_02 | 958MB | 图鉴图片 | card/ 152MB + 部分有 |
+| cn_base_03 | 1.42GB | 资源 | 部分（mini 等） |
+| cn_base_04 | 791MB | 背景图 | bg/ 2.6MB（**大缺**） |
+| cn_base_05 | 916MB | 资源 | 部分 |
+| cn_base_06 | 1.14GB | 战斗模型/特效 | effect/ 仅 story+quest（**缺演出类**） |
+| cn_js_update_v2 | 312MB | 网页/JS 更新 | —（网页需自备） |
+| cn_magica_resource | 399MB | 资源 | 部分 |
+| cn_offline_update | 488MB | 离线更新 | — |
+| cn_scenario_img | 517MB | 剧情图 | scenario 157MB（**缺 ¾**） |
+| cn_scenario_update | 193MB | 剧情更新 | — |
+| cn_voice_01 | 1.99GB | 语音① | voice/ 293 条（**缺 2 万+**） |
+| cn_voice_02_done | 1.80GB | 语音② | 同上 |
+| movie | 1.42GB | 动画① | movie/ 3 段序章（**大缺**） |
+| movie2 | 1.40GB | 动画② | 同上 |
+| magia-1.8.0-*（2 个） | 0.3GB | 安卓安装器输入 | —（iOS 不需要安装器） |
+
+**iOS 包内资源（2.66GB，图鉴子集）：**
+- image_native 2.35GB：mini 1.24GB/3298（迷你动画，✅近全）、live2d 587MB/10197（✅近全）、card 152MB/1624（✅近全）、effect 354MB（**仅 story 759 + quest 146**）、chara/scene/bg/art 少量
+- sound_native 128MB：jingle 1236、surround 814、**voice 仅 293**、**bgm 仅 8**、se 2、fullvoice 101
+- scenario 157MB、movie 3 段、quest 9.2MB、fonts 33MB、standalone_collection 15MB
+
+**结论**：图鉴已覆盖「角色展示所需」（卡面/Live2D/迷你动画）；完整游戏需补
+≈7–10GB（全语音、252 首 BGM、全剧情图、演出特效与动画、战斗模型）。
+补法 = 安卓同款导入机制（1.2 第 6 行）；图鉴已覆盖部分按 `madomagi.db` 登记项跳过。
+
+### 1.4 网页对比
+
+| 项 | 安卓 | iOS |
+|---|---|---|
+| 游戏网页 | CN 原版网页（打包进 APK） | **仓库 web46**（CN 网页转换版，协议已逐条比对一致） |
+| 图鉴网页 | — | standalone_collection（图鉴模式兜底用） |
+| 协议一致度 | 原生自配 | config.js 指令编号 11 项抽查全中；gameCommand/nativeCallback 同构 |
+
+### 1.5 音频对比
+
+| 项 | 安卓 | iOS |
+|---|---|---|
+| 播放 | 真原生 CRI（游戏内）+ CNBgm 浮层 OGG | **真原生 CRI**（完整版 ADX2 在二进制内，HCA v2 原生可解） |
+| 解密 | CRI decrypter + key | CRI 原生链路（key 0x01393A51 已确认） |
+| 仓库后备 | — | FFmpeg HCA→AAC 路（已验证可用，仅兜底） |
+| 结论 | — | 音频**零开发**：原生直通；LE 版 CRI 的教训全部作废 |
+
+### 1.6 数据/引擎模块对比
+
+- 安卓 offline/src = **82 个模块**（含 bootstrap/entry/service/state/transport 基础设施、
+  gacha 系列 6 个细分、arena 系列 6 个、group-battle 系列 4 个等）。
+- 仓库 engine.js（web46 产物）= **56 个引擎模块**（含 session/offline-transport/profiles
+  基础设施），为同源移植，与安卓 82 个是**合并/拆分对应**，功能面已基本对齐。
+- **引擎侧确认缺口（3 个路由）**：`/magica/api/user/login`（伪造登录应答）、
+  `/magica/api/bili/order/*`（离线支付返回失败即可）、
+  `/magica/api/quest/native/continue/check`（nativeContinue 模块疑似已覆盖，
+  需实测确认；若非，补一个路由）。
+- UI 类模块（sumo-ui/stone-purchase-ui/player-input-ui）由 web46 的 CN 原版页面承担，无需移植。
+
+### 1.7 附加功能对比（安卓超原版的加装件）
+
+| 安卓加装 | iOS 复刻路径 | 状态 |
+|---|---|---|
+| 多档存档 + 启动选档 | engine.js profiles 已有 + 注入层启动菜单 | 引擎✅/入口❌ |
+| 进度预设（新号/100级/全解锁） | createInitial/materializeTemplate 已实现 | ✅ |
+| 剧情编辑器 Story Studio | 独立网页应用，照搬（GPL 合规），任意 WebView 可跑 | 未搬 |
+| 存档编辑器 magiasave | Python 桌面工具复用 或 网页化 | 未搬 |
+| 回归卡池/登录故事/周年数据 | engine.js loginStories/activityTimeline/eventRecords 等已覆盖 | ✅ |
+
+### 1.8 网络与安全对比
+
+| 项 | 安卓 | iOS |
+|---|---|---|
+| API 主机 | 进程内，无网络 | `http://line1-realtime-api.biligame.net`（明文，ATS 全关） |
+| SDK 登录 | 旁路 | 域名已死；登录域证书锁定（GSSecurityPolicy + 内嵌 RSA 公钥） |
+| 进程内化后 | — | 锁定/登录问题**整体消失**（请求不出进程） |
+| 图鉴兜底 | 无 | 登录失败 → standalone_collection（需注入层把游戏模式强制出来） |
+
+---
+
+## 2. 资产盘点（全部可复用，附来源）
+
+| 资产 | 来源 | 用途 |
+|---|---|---|
+| engine.js（web46 构建产物，56 模块） | 仓库/安卓同源移植 | 进程内离线引擎本体（JSC 宿主加载） |
+| master.bin | 18 包生成 | 资源/数据目录（catalog） |
+| web46 网页 + MagiaWeb46.zip | 仓库 | 打包进 IPA 的游戏网页 |
+| patch.py 七补丁（bind_engine/nativeCallback 补发等） | 仓库 | 网页补丁管线复用 |
+| server.c / Packs.h | 仓库 | 过渡期 Mac 侧应答器；包校验逻辑复用 |
+| 五套回归 + check_layout | 仓库 | JSC 侧引擎验收标准 |
+| tools/mitm_proxy.py | 本轮 | 注入层验证的抓包/伪造工具 |
+| 二进制分析结论（UrlConfig 偏移、GSSecurityPolicy、GameConfig 混淆规则、API 主机清单、指令协议 config.js） | 本轮 | 注入层 hook 目标已全部定位 |
+| HCA 解密 key（0x01393A51）、HCA v2 结论 | 前轮 | 音频后备链（不需要原生时） |
+| FFmpeg AAC 播放器（AACPlayer 等） | 前轮 | 音频兜底（预计退役） |
+| 18 资源包 + 图鉴 IPA + 安卓源码 ZIP | 用户 | 资源导入源 + 对照基准 |
+
+---
+
+## 3. 差距清单（按层，全部条目）
+
+**A. 注入层（本轮工作的主体）**
+1. Mach-O `LC_LOAD_DYLIB` 注入工具（自写或移植，需处理 arm64 单一架构、代码签名后重签）
+2. dylib 骨架：加载即运行（+load/constructor）、日志、最小 UI 能力
+3. JSC 宿主：加载 engine.js、注入 window/桥对象、跑 dispatch
+4. NSURLSession swizzle：拦 `/magica/api/*` 路由到 JSC 引擎
+5. 启动选档 UI（对应安卓 beforeGame）
+6. 游戏模式强制（绕过图鉴兜底：改 UrlConfig 消费侧或拦截 checkLoginCallback 路径）
+7. 存储对接（engine.js profiles 的本地持久化）
+
+**B. 引擎层（小补丁）**
+8. `/magica/api/user/login` 应答
+9. `/magica/api/bili/order/*` 失败应答
+10. continue/check 实测与补全（若缺）
+
+**C. 网页层**
+11. web46 打包进 IPA（+patch.py 管线）
+12. 网页加载路径接入（本地托管或包内加载）
+
+**D. 资源层**
+13. 18 包导入机制（解包 → 原生目录 → madomagi.db 登记 → 跳过图鉴已有项）
+14. 完整性校验（复用 Packs.h 的 SHA-256 清单）
+
+**E. 验证层**
+15. 全功能实机验收（见第 5 节）
+
+---
+
+## 4. 路线图（7 个阶段，含验收与风险）
+
+### Phase 0 — 基线冻结（0.5 天）
+- [ ] 仓库现状提交冻结；五套回归 + check_layout 全绿复跑
+- [ ] 三份输入校验：图鉴 IPA SHA、18 包 SHA、安卓源码可用性
+- 验收：`node` 全测试通过；SHA 清单落档
+
+### Phase 1 — 最小注入验证（1–2 天）★首个技术关口
+- [ ] 写/移植 LC_LOAD_DYLIB 注入器（改 Mach-O 头 + 重签）
+- [ ] 空 dylib：`+load` 打日志、显示 toast/弹窗（证明代码能跑）
+- [ ] Sideloadly 装机验证
+- 验收：打开图鉴客户端出现我们的标记
+- 风险：重签/注入失败（对策：改用 LC_MAIN/constructor 顺序、objc runtime 注入调试）；免费 Apple ID 签名对 dylib 的兼容性（对策：用 Sideloadly 同款签名链）
+
+### Phase 2 — JSC 引擎 + 登录旁路 + 游戏网页加载（2–3 天）
+- [ ] dylib 内启动 JSC、加载 engine.js、注入存储桥
+- [ ] 应答 `/magica/api/user/login` + bili/order（引擎小补丁 8–10）
+- [ ] 强制游戏模式：定位并拦截图鉴兜底（先试字符串补丁法：`standalone_collection` 消费侧；备选 checkLoginCallback 拦截）
+- [ ] web46 打包进 IPA；游戏网页成功加载
+- 验收：客户端启动后出现**完整游戏主页**（web46），档案创建可用
+- 风险：游戏模式切换点与预期不符（对策：备选两条路——真实登录凭证缓存 / GSSecurityPolicy 解锁后伪造登录）；JSC 与引擎的 Node API 差异（对策：补齐 polyfill）
+
+### Phase 3 — 原生直呼接口接线（1–2 天）
+- [ ] NSURLSession swizzle 实现 `/magica/api/*` 进程内路由
+- [ ] quest/native/get·result/send·resume/check·money/process 全链路
+- 验收：真原生战斗从发起到结算全通（第一次真打验证 quest/native 返回格式）
+- 风险：iOS 原生对战斗数据的解析与安卓有差异（对策：抓包对比修复引擎字段）
+
+### Phase 4 — 资源导入（1–2 天）
+- [ ] 18 包导入器（解包 → 原生目录 → madomagi.db 登记 → 跳过已有项）
+- [ ] 完整度校验报告
+- 验收：抽卡/养成/战斗演出资源、全语音、全 BGM 就位
+- 风险：iOS 原生资源路径约定与安卓有差异（对策：以二进制内 resource/ 路径字符串为准）
+
+### Phase 5 — 全功能验收（2–3 天，逐项对照安卓）
+- [ ] 战斗（普通/竞技场/活动）、养成（强化/精神强化/属性强化/合成）、抽卡（含演出）、
+  剧情（主线/支线/登录故事）、商店/任务/礼物、档案管理、图鉴
+- [ ] 音频：语音（game:120/121）、BGM（game:100）真 CRI 播放
+- [ ] 性能：满记档全解锁的响应速度（原生 DB vs JSON 的差距是否消失）
+- 验收：对照安卓离线版逐项打勾；仓库回归移植到 JSC 侧全绿
+
+### Phase 6 — 附加功能（2–3 天）
+- [ ] 启动选档 UI（对应安卓 beforeGame）
+- [ ] Story Studio 移植（GPL 合规声明）
+- [ ] 存档编辑器（桌面工具复用或网页化）
+- 验收：三档预设切换、备份恢复、编辑器基本流程
+
+### Phase 7 — 收尾（1 天）
+- [ ] 文档：安装步骤（用户侧）、资源导入说明、许可清单
+- [ ] CI：补丁脚本可重复构建（注入器 + 打包脚本）
+- [ ] 仓库纪律复核：无国服二进制/资源入库
+
+**总工期预估：10–16 个工作日（瓶颈在 Phase 1/2 的注入与模式切换，其余阶段高度并行可压缩）。**
+
+---
+
+## 5. 总验收标准
+
+1. 完全离线：断网状态下客户端从启动到战斗/抽卡/剧情全流程可用；
+2. 功能对齐：对照安卓离线版 82 模块功能面逐项无缺失（引擎三缺口补完）；
+3. 资源对齐：18 包全部导入且校验通过；
+4. 音频对齐：语音/BGM/SE 原生 CRI 播放，与国服原版行为一致；
+5. 存档对齐：多档/预设/备份/恢复可用；
+6. 附加功能：选档菜单、Story Studio、存档编辑器可用；
+7. 回归全绿：五套测试移植 JSC 侧通过。
+
+---
+
+## 6. 决策记录（含弃用方案）
+
+| 决策 | 结论 | 依据 |
+|---|---|---|
+| 目标架构 | 真原生 + 注入导管 | 安卓离线版同构；技术上三件套（资源/引擎/网页）已齐备 |
+| 弃：本地 HTTP 服务器 + 域名替换 | 仅作过渡 | 需要常驻服务器/TLS 处理，且登录链仍被锁定 |
+| 弃：伪造 SDK 登录（MITM） | 仅作观察手段 | 登录域证书锁定（GSSecurityPolicy+内嵌公钥），进程内化后无意义 |
+| 弃：FFmpeg 音频（仓库现役） | 降级为兜底 | 真原生 CRI 完整版可用 |
+| 弃：LE 版 CRI SDK | 彻底退出 | LE 解不了 HCA v2，三路全败已证 |
+| 弃：逆向/链接国服二进制、安卓 .so | 不可行/不可为 | 可执行文件不可链接、iOS 限制、版权与 CRI 授权 |
+| 保留：仓库 Magia app | 双轨 | 作为开发工具宿主与编辑器载体，不并入主线 |
+
+---
+
+## 7. 风险登记表
+
+| 风险 | 概率 | 影响 | 缓解 |
+|---|---|---|---|
+| 图鉴模式切换点与预期不符 | 中 | 高 | 三条备选（字符串/回调/凭证）已列 |
+| 重签后 dylib 注入被拒 | 低 | 高 | Phase 1 先行验证；fallback 改 LC_MAIN |
+| iOS 原生战斗数据格式差异 | 中 | 中 | 抓包对比修复引擎字段 |
+| 资源路径约定差异 | 低 | 中 | 以二进制路径字符串为准 |
+| JSC 与 Node API 差异 | 中 | 中 | polyfill 层 |
+| 满记档性能 | 低 | 中 | 原生 DB 与增量写盘方案 |
+| 许可合规（GPL/CRI/版权） | — | — | 仓库纪律第 0 节，附许可清单 |
