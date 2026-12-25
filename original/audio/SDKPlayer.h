@@ -14,6 +14,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 @property(nonatomic,strong) dispatch_queue_t io;
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) NSData *audio;
+@property(nonatomic,strong) NSData *acf;
 @property(nonatomic,copy) void (^answer)(id,NSString*);
 @property(nonatomic) CriAtomPlayerHn player;
 @property(nonatomic) NSUInteger token,ticks;
@@ -58,6 +59,14 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
   criAtomEx_Initialize_IOS(&cfg,NULL,0);
  }
  if(!criAtomEx_IsInitialized()){[self finish:@"initError"];return;}
+ // 注册 magireco.acf（国服与安卓离线版同款）：HCA-MX mixer 与 DSP/Bus 配置。
+ // 缺它时 44.1kHz 单声道语音与 BGM 经默认 mixer 输出会成杂音。
+ if(!self.acf){
+  NSString *acfPath=[NSBundle.mainBundle pathForResource:@"magireco" ofType:@"acf"];
+  NSData *raw=acfPath?[NSData dataWithContentsOfFile:acfPath]:nil;
+  NSMutableData *acfData=raw?[raw mutableCopy]:nil;
+  if(acfData.length&&criAtomEx_RegisterAcfData(acfData.mutableBytes,(CriSint32)acfData.length,NULL,0))self.acf=acfData;
+ }
  CriAtomHcaPlayerConfig hc={0};criAtomPlayer_SetDefaultConfigForHcaPlayer(&hc);
  self.player=criAtomPlayer_CreateHcaPlayer(&hc,NULL,0);
  if(!self.player){[self finish:@"playerError"];return;}

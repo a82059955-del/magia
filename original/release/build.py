@@ -76,6 +76,7 @@ def build(assets,host,channel,dest):
                 manifest.update(name.encode()+b'\0'+hashlib.sha256(data).digest())
                 out.writestr(ROOT+name,transform(name,data,channel))
             out.writestr(ROOT+'Info.plist',plistlib.dumps(info))
+            out.writestr(ROOT+'magireco.acf',(HERE/'magireco.acf').read_bytes())
             exe=zipfile.ZipInfo(ROOT+'Magia')
             exe.create_system=3
             exe.external_attr=0o100755<<16
