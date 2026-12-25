@@ -267,3 +267,31 @@
 | JSC 与 Node API 差异 | 中 | 中 | polyfill 层 |
 | 满记档性能 | 低 | 中 | 原生 DB 与增量写盘方案 |
 | 许可合规（GPL/CRI/版权） | — | — | 仓库纪律第 0 节，附许可清单 |
+
+---
+
+## 第 9 节：执行进度记录（截至 Phase 2 打包）
+
+### 已完成
+- **Phase 0**：基线冻结（回归 5/5 + 20 份 SHA 清单，docs/phase0-baseline.md）。
+- **Phase 1**：注入器（tools/inject_dylib.py，macOS 二进制实证 constructor 执行）、
+  dylib 编译、重打包（tools/repack_cn_ipa.py）；**真机标记窗口确认出现**（phase1b）。
+- **Phase 2/3 核心栈（macOS 全栈验证 PASS）**：
+  - MagiaEngine.m：JSC 宿主跑通 engine.js（polyfill：setTimeout/setInterval/
+    TextDecoder/crypto.randomUUID/内置 base64；master.bin 长度按 == 修正）。
+  - MagiaInterceptor.m：**swizzle NSURLSessionConfiguration 注入 protocolClasses**
+    （关键发现：现代 NSURLSession 不再自动采用 registerClass 的协议——与安卓
+    shadowhook 等价的接管点）。
+  - MagiaURLProtocol.m：进程内应答（API→引擎；静态→offline-web/www；
+    body 从 HTTPBodyStream 单次绑定读取）。
+  - 全栈验证：真 NSURLSession → 注入 → 协议 → JSC 引擎 → 200 真实数据；
+    静态网页服务 200。
+- **Phase 2 打包**：offline-web（engine.js+master.bin+web46 www，368MB）入包。
+
+### 修订（与原计划的差异）
+- 第 1.2 节第 4 行「swizzle NSURLSession」修正为「swizzle
+  NSURLSessionConfiguration + NSURLProtocol 协议类注入」——实测 registerClass
+  在现代系统上不再自动生效。
+- 第 3 节 B 项（引擎三缺口）：安卓离线引擎同样无 user/login、bili/order 路由，
+  推断这两个接口在离线流程中不需要（原生容忍失败或本就不调用）；
+  以 Phase 3 真机观察为准，不再预先补写。

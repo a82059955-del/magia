@@ -15,6 +15,7 @@
 
 @interface MagiaURLProtocol : NSURLProtocol
 + (void)setEngine:(id)engine;
++ (void)setWebRoot:(NSString *)webRoot;
 @end
 
 @interface MagiaInterceptor : NSObject
@@ -30,8 +31,8 @@ static void pump(NSDate *deadline) {
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        if (argc < 3) {
-            fprintf(stderr, "用法: engine_macos_test <engine.js> <master.bin>\n");
+        if (argc < 4) {
+            fprintf(stderr, "用法: engine_macos_test <engine.js> <master.bin> <www目录>\n");
             return 2;
         }
         NSMutableDictionary *slots = [NSMutableDictionary dictionary];
@@ -57,6 +58,7 @@ int main(int argc, const char *argv[]) {
         }
         NSLog(@"OK prepare: %@", detail);
         [MagiaURLProtocol setEngine:engine];
+        [MagiaURLProtocol setWebRoot:[NSString stringWithUTF8String:argv[3]]]; // offline-web/www
         [MagiaInterceptor install];   // swizzle NSURLSessionConfiguration 注入协议
         NSLog(@"== 真 NSURLSession 请求（经 swizzle+NSURLProtocol 进程内应答）==");
         __block NSInteger status = 0;
@@ -81,8 +83,30 @@ int main(int argc, const char *argv[]) {
             }
         }
         NSLog(@"HTTP %ld %@", (long)status, [fragment substringToIndex:MIN(120, fragment.length)]);
-        BOOL pass = status == 200 && [fragment containsString:@"gameUser"];
-        NSLog(@"%@", pass ? @"PASS 全栈（NSURLSession→NSURLProtocol→JSC引擎）" : @"FAIL");
+        BOOL apiPass = status == 200 && [fragment containsString:@"gameUser"];
+        // 静态网页服务测试
+        __block NSInteger webStatus = 0;
+        __block NSString *webFrag = @"";
+        __block BOOL webDone = NO;
+        NSMutableURLRequest *webReq = [NSMutableURLRequest requestWithURL:
+            [NSURL URLWithString:@"http://line1-realtime-api.biligame.net/magica/index.html"]];
+        NSURLSession *webSession = [NSURLSession sessionWithConfiguration:
+                                    NSURLSessionConfiguration.defaultSessionConfiguration];
+        [[webSession dataTaskWithRequest:webReq completionHandler:^(NSData *data, NSURLResponse *resp, NSError *e) {
+            webStatus = [(NSHTTPURLResponse *)resp statusCode];
+            webFrag = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            webDone = YES;
+        }] resume];
+        {   NSDate *dl = [NSDate dateWithTimeIntervalSinceNow:15.0];
+            while (!webDone && [dl timeIntervalSinceNow] > 0) {
+                [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                         beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+            }
+        }
+        NSLog(@"网页 HTTP %ld 长度=%lu", (long)webStatus, (unsigned long)webFrag.length);
+        BOOL webPass = webStatus == 200 && webFrag.length > 500;
+        BOOL pass = apiPass && webPass;
+        NSLog(@"%@", pass ? @"PASS 全栈（API+静态网页）" : @"FAIL");
         return pass ? 0 : 1;
     }
 }

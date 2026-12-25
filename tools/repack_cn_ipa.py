@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""重打包国服 IPA：替换主二进制（注入版）+ 放入 MagiaOffline.dylib。
+"""重打包国服 IPA：替换主二进制（注入版）+ 放入 MagiaOffline.dylib + 可选离线网页目录。
 
-用法: repack_cn_ipa.py <解压目录> <补丁二进制> <dylib路径> <输出IPA>
+用法: repack_cn_ipa.py <解压目录> <补丁二进制> <dylib路径> <输出IPA> [离线网页目录]
+离线网页目录（如 offline-web）会整体复制为 app/offline-web/。
 解压目录需含 Payload/<app>.app/。主二进制 = app 根层唯一 >20MB 且无扩展名的文件。
 """
 import os
@@ -11,6 +12,7 @@ import zipfile
 
 def main():
     root, patched_bin, dylib, out = sys.argv[1:5]
+    extra = sys.argv[5] if len(sys.argv) > 5 else None
     payload = os.path.join(root, 'Payload')
     apps = [d for d in os.listdir(payload) if d.endswith('.app')]
     if len(apps) != 1:
@@ -31,6 +33,12 @@ def main():
     dst = os.path.join(app, os.path.basename(dylib))
     shutil.copyfile(dylib, dst)
     print(f'已放入: {os.path.basename(dst)}')
+    if extra:
+        extra_dst = os.path.join(app, 'offline-web')
+        if os.path.exists(extra_dst):
+            shutil.rmtree(extra_dst)
+        shutil.copytree(extra, extra_dst)
+        print(f'已放入离线网页: {extra} -> offline-web/')
     # 打 zip（保留符号链接与压缩）
     if os.path.exists(out):
         os.unlink(out)

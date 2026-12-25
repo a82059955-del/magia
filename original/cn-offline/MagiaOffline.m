@@ -18,6 +18,7 @@
 
 @interface MagiaURLProtocol : NSURLProtocol
 + (void)setEngine:(id)engine;
++ (void)setWebRoot:(NSString *)webRoot;
 @end
 
 static void magiaLog(NSString *fmt, ...) {
@@ -71,14 +72,16 @@ static void bootEngine(void) {
         magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
         if (ok) {
             [MagiaURLProtocol setEngine:gEngine];
-            magiaLog(@"网络接管就绪（NSURLProtocol 已接引擎）");
+            [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
+            magiaLog(@"网络接管就绪（NSURLProtocol 已接引擎与静态网页）");
         }
     }];
 }
 
 static void showMarker(void) {
     static UIWindow *win;
-    for (double delay in @[@1.0, @3.0, @6.0]) {
+    for (NSNumber *delayNumber in @[@1.0, @3.0, @6.0]) {
+        double delay = delayNumber.doubleValue;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             if (!win) {

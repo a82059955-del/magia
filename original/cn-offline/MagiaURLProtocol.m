@@ -8,6 +8,7 @@
 @end
 @interface MagiaURLProtocol : NSURLProtocol
 + (void)setEngine:(id)engine;
++ (void)setWebRoot:(NSString *)webRoot;   // 游戏网页静态目录（offline-web/www）
 @end
 
 @implementation MagiaURLProtocol {
@@ -15,9 +16,14 @@
 }
 
 static MagiaEngine *gEngine;
+static NSString *gWebRoot;
 
 + (void)setEngine:(id)engine {
     gEngine = engine;
+}
+
++ (void)setWebRoot:(NSString *)webRoot {
+    gWebRoot = [webRoot copy];
 }
 
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
@@ -35,6 +41,17 @@ static MagiaEngine *gEngine;
 
 - (void)startLoading {
     NSLog(@"[MagiaURLProtocol] startLoading %@ %@", self.request.HTTPMethod, self.request.URL.path);
+    NSString *path = self.request.URL.path ?: @"/";
+    // 游戏 API → 引擎；游戏网页/静态资源 → 包内 offline-web/www
+    if ([path hasPrefix:@"/magica/api/"]) {
+        [self answerFromEngine];
+        return;
+    }
+    [self answerStatic:path];
+}
+
+- (void)answerFromEngine {
+    NSString *path = self.request.URL.path ?: @"/";
     if (!gEngine) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:1
                                        userInfo:@{NSLocalizedDescriptionKey: @"engine not ready"}];
@@ -43,7 +60,6 @@ static MagiaEngine *gEngine;
     }
     NSURLRequest *req = self.request;
     NSString *method = req.HTTPMethod ?: @"GET";
-    NSString *path = req.URL.path ?: @"/";
     NSData *bodyData = req.HTTPBody;
     if (!bodyData && req.HTTPBodyStream) {  // NSURLSession 把 body 挪到流里；流必须单次绑定读取
         NSInputStream *stream = req.HTTPBodyStream;
@@ -87,6 +103,44 @@ static MagiaEngine *gEngine;
 }
 
 - (void)stopLoading {
+}
+
+- (void)answerStatic:(NSString *)path {
+    NSString *rel = path;
+    if ([rel isEqualToString:@"/magica"] || [rel isEqualToString:@"/magica/"]) rel = @"/magica/index.html";
+    NSString *file = rel;
+    if (!gWebRoot) {
+        NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:3
+                                       userInfo:@{NSLocalizedDescriptionKey: @"web root missing"}];
+        [self.client URLProtocol:self didFailWithError:err];
+        return;
+    }
+    NSString *full = [gWebRoot stringByAppendingPathComponent:rel];
+    BOOL isDir = NO;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir] || isDir) {
+        full = [gWebRoot stringByAppendingPathComponent:@"/magica/index.html"];
+    }
+    NSData *data = [NSData dataWithContentsOfFile:full];
+    if (!data) {
+        NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:404
+                                       userInfo:@{NSLocalizedDescriptionKey: [@"未找到静态资源: " stringByAppendingString:rel]}];
+        [self.client URLProtocol:self didFailWithError:err];
+        return;
+    }
+    NSString *mime = @"application/octet-stream";
+    if ([full hasSuffix:@".html"]) mime = @"text/html; charset=utf-8";
+    else if ([full hasSuffix:@".js"]) mime = @"application/javascript";
+    else if ([full hasSuffix:@".json"]) mime = @"application/json";
+    else if ([full hasSuffix:@".png"]) mime = @"image/png";
+    else if ([full hasSuffix:@".jpg"] || [full hasSuffix:@".jpeg"]) mime = @"image/jpeg";
+    else if ([full hasSuffix:@".css"]) mime = @"text/css";
+    NSHTTPURLResponse *resp = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL
+                                                          statusCode:200
+                                                         HTTPVersion:@"HTTP/1.1"
+                                                        headerFields:@{@"Content-Type": mime}];
+    [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:NSURLCacheStorageAllowed];
+    [self.client URLProtocol:self didLoadData:data];
+    [self.client URLProtocolDidFinishLoading:self];
 }
 
 @end
