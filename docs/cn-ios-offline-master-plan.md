@@ -311,3 +311,24 @@
 已知坑（防再犯）：grep -c 的退出码语义（0 匹配=exit 1，不能用 && 串联）；
 构造器里不许做耗时操作（引擎启动必须后台线程）；JSContext 一切操作
 限定引擎专用队列。
+
+---
+
+## 第 11 节：Phase 3 拦截层的重大修订（二进制实证）
+
+- **游戏原生 API 不走 NSURLSession**：二进制内为自研网络栈——
+  `http2::Http2Session/Http2Request`（getDomainType 与 UrlConfig::DomainType
+  对应）+ `tcp::Socket`（boost::asio 风格）+ **静态链接的 nghttp2**
+  （434 T + 404 t 符号，全部定义于二进制内，无独立 dylib）。
+- 因此 NSURLProtocol 注入（swizzle NSURLSessionConfiguration）只能覆盖
+  **SDK 与网页层**（WKWebView 的请求走 NSURLSession）；**原生直呼的
+  /magica/api/*（user/login、quest/native/*、money/process）走 http2 栈，
+  需要另一层接管**。
+- 选定方案：**connect 级插桩 + 进程内 h2c 服务端**——
+  DYLD_INTERPOSE `connect`（libSystem 符号，可插桩）把指向游戏 API 主机的
+  连接重定向到 127.0.0.1:本地端口；dylib 内嵌 nghttp2（开源，可编译进
+  dylib）起 HTTP/2 cleartext 服务，应答交给 MagiaEngine。与安卓 shadowhook
+  同为「栈底接管」。
+- 已落地第一步：MagiaConnectObserve.m（connect 被动观察器，仅记日志不改
+  行为）——下一次装机即可从设备日志确认原生网络的真实目标，验证该判断。
+- NSURLProtocol 层保留：SDK 死域名伪造与网页静态服务仍走它。
