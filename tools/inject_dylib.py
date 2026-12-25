@@ -51,7 +51,9 @@ def patch(src: str, dst: str, dylib: str) -> None:
     entry += b'\x00' * (cmdsize - len(entry))
     data[used:used + cmdsize] = entry
     struct.pack_into('<II', data, 16, ncmds + 1, sizeofcmds + cmdsize)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    d = os.path.dirname(dst)
+    if d:
+        os.makedirs(d, exist_ok=True)
     open(dst, 'wb').write(data)
     print(f'已注入 LC_LOAD_DYLIB: {dylib}（cmdsize={cmdsize}, 空闲 {free} 字节, ncmds {ncmds}→{ncmds + 1}）')
     print(f'输出: {dst}')

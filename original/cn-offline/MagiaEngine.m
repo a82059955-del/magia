@@ -39,6 +39,7 @@
 }
 
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body {
+    NSLog(@"[MagiaEngine] dispatch %@ %@ body=%@", method, path, body);
     if (!_session) return @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
     JSValue *fn = _session[@"dispatch"];
     JSValue *res = [fn callWithArguments:@[method ?: @"", path ?: @"", body ?: @""]];

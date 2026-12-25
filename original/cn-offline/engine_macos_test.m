@@ -1,5 +1,7 @@
-// MagiaEngine 的 macOS 验证壳：用 web46 的 engine.js + master.bin 全流程验证 JSC 宿主。
-// 编译：clang -fobjc-arc -framework JavaScriptCore -framework Foundation MagiaEngine.m engine_macos_test.m -o engine_macos_test
+// MagiaEngine 全栈 macOS 验证壳 v2：
+// JSC 引擎 prepare → 注册 NSURLProtocol → 真 NSURLSession 请求走进程内应答。
+// 编译：clang -fobjc-arc -framework JavaScriptCore -framework Foundation \
+//        MagiaEngine.m MagiaURLProtocol.m MagiaInterceptor.m engine_macos_test.m -o engine_macos_test
 // 运行：./engine_macos_test <engine.js路径> <master.bin路径>
 #import <Foundation/Foundation.h>
 
@@ -10,6 +12,21 @@
 - (void)prepare:(void (^)(BOOL, NSString *))done;
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body;
 @end
+
+@interface MagiaURLProtocol : NSURLProtocol
++ (void)setEngine:(id)engine;
+@end
+
+@interface MagiaInterceptor : NSObject
++ (void)install;
+@end
+
+static void pump(NSDate *deadline) {
+    while ([deadline timeIntervalSinceNow] > 0) {
+        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                 beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    }
+}
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
@@ -24,37 +41,48 @@ int main(int argc, const char *argv[]) {
                 slots[slot] = value ?: @"";
                 return @"";
             };
-        __block NSString *lastEvent = @"";
         MagiaEngine *engine = [[MagiaEngine alloc]
             initWithEnginePath:[NSString stringWithUTF8String:argv[1]]
                     masterPath:[NSString stringWithUTF8String:argv[2]]
                        storage:storage
-                       onEvent:^(NSString *kind) { lastEvent = kind; }];
-        NSLog(@"== prepare（JSC 加载 engine.js + 建档 + setupGame）==");
+                       onEvent:^(NSString *kind) { }];
+        NSLog(@"== prepare ==");
         __block BOOL prepared = NO;
         __block NSString *detail = @"";
-        [engine prepare:^(BOOL ok, NSString *d) {
-            prepared = ok;
-            detail = d;
-        }];
-        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:120.0];
-        while (!prepared && [deadline timeIntervalSinceNow] > 0) {
-            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
-                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-        }
+        [engine prepare:^(BOOL ok, NSString *d) { prepared = ok; detail = d; }];
+        pump([NSDate dateWithTimeIntervalSinceNow:120.0]);
         if (!prepared) {
             NSLog(@"FAIL prepare: %@", detail);
             return 1;
         }
         NSLog(@"OK prepare: %@", detail);
-        NSString *page = [engine dispatch:@"GET" path:@"/magica/api/page/MyPage" body:@"{\"value\":[]}"];
-        NSLog(@"MyPage → %@", [page substringToIndex:MIN(160, page.length)]);
-        NSString *tree = [engine dispatch:@"POST" path:@"/magica/api/page/CharaEnhancementTree"
-                                     body:@"{\"charaId\":\"1001\"}"];
-        NSLog(@"精神强化页 → %@", [tree substringToIndex:MIN(160, tree.length)]);
-        BOOL pass = [page containsString:@"\"status\":200"]
-                 && [tree containsString:@"\"status\":200"];
-        NSLog(@"%@", pass ? @"PASS JSC 宿主全流程" : @"FAIL 响应异常");
+        [MagiaURLProtocol setEngine:engine];
+        [MagiaInterceptor install];   // swizzle NSURLSessionConfiguration 注入协议
+        NSLog(@"== 真 NSURLSession 请求（经 swizzle+NSURLProtocol 进程内应答）==");
+        __block NSInteger status = 0;
+        __block NSString *fragment = @"";
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
+            [NSURL URLWithString:@"http://line1-realtime-api.biligame.net/magica/api/page/MyPage"]];
+        req.HTTPMethod = @"POST";
+        req.HTTPBody = [@"{\"value\":[]}" dataUsingEncoding:NSUTF8StringEncoding];
+        NSURLSession *session = [NSURLSession sessionWithConfiguration:
+                                 NSURLSessionConfiguration.defaultSessionConfiguration];
+        __block BOOL finished = NO;
+        [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *e) {
+            status = [(NSHTTPURLResponse *)resp statusCode];
+            fragment = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            finished = YES;
+        }] resume];
+        {   // 主线程泵 runloop 直到完成（最多 30 秒）
+            NSDate *dl = [NSDate dateWithTimeIntervalSinceNow:30.0];
+            while (!finished && [dl timeIntervalSinceNow] > 0) {
+                [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                         beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+            }
+        }
+        NSLog(@"HTTP %ld %@", (long)status, [fragment substringToIndex:MIN(120, fragment.length)]);
+        BOOL pass = status == 200 && [fragment containsString:@"gameUser"];
+        NSLog(@"%@", pass ? @"PASS 全栈（NSURLSession→NSURLProtocol→JSC引擎）" : @"FAIL");
         return pass ? 0 : 1;
     }
 }
