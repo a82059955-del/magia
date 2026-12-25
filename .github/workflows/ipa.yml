@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
       - run: |
-          python3 -m py_compile original/release/build.py
+          python3 -m py_compile original/release/build.py original/release/patch.py
           for f in original/release/*.js original/release/*.cjs; do node --check "$f"; done
           node original/release/slots_test.cjs
   package:

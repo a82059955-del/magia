@@ -6,7 +6,10 @@ const assert = require("node:assert/strict");
 const bind = require("./ios/bind_quest_runtime.cjs");
 const read = file => fs.readFileSync(path.join(process.argv[2], file));
 const original = read("engine.js").toString();
-const code = bind(original);
+// 发布组装（release/patch.py 的 bind_engine）已注入 runtime：直接测，不再二次绑定
+const code = original.includes('async function setupGame(P,S,catalog,acceptBattleRuntime){')
+  ? original
+  : bind(original);
 assert.throws(() => bind(code));
 new Function(code);
 const api = Function("return " + code.split("async function run(){")[0] +

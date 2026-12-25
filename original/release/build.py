@@ -1,6 +1,8 @@
 """Extract a reusable, host-free asset set once, then assemble an unsigned IPA."""
-import hashlib, json, plistlib, sys, zipfile, os
+import hashlib, json, plistlib, subprocess, sys, zipfile, os
 from pathlib import Path
+from patch import (bind_engine, patch_quest101, patch_home, patch_collection,
+                   patch_consent, patch_music, patch_voice)
 
 HERE = Path(__file__).resolve().parent
 V = json.loads((HERE/'version.json').read_text())
@@ -38,7 +40,20 @@ def transform(name, data, channel):
  const io=profiles.gameIO""")
         s=once(s,' const session=await setupGame(P,S,catalog)',""" if(location.search==='?profiles')return manageProfiles(await profileStore(P,catalog,await connectStorage()))
  const session=await setupGame(P,S,catalog)""")
+        s=bind_engine(s)
         return s.encode()
+    if name==WEB+'entry.js':
+        s=patch_quest101(data.decode().replace('\r\n','\n'))
+        s=patch_home(s)
+        return s.encode()
+    if name==WEB+'collection.js':
+        return patch_collection(data.decode().replace('\r\n','\n')).encode()
+    if name==WEB+'js/etc/ConsentRules.js':
+        return patch_consent(data.decode().replace('\r\n','\n')).encode()
+    if name==WEB+'music/player.js':
+        return patch_music(data)
+    if name==WEB+'talk/voice.js':
+        return patch_voice(data.decode().replace('\r\n','\n')).encode()
     if name==WEB+'launcher.html':
         tag='独立测试' if channel=='lab' else '预览' if channel=='preview' else '标准'
         s=once(data.decode(),'离线测试版 · 0.9.16 · 46 Rebuilt · 2bd8742',f"{tag} · {V['version']} · {V['build']}")
@@ -74,7 +89,11 @@ def build(assets,host,channel,dest):
             for name in sorted(src.namelist()):
                 data=src.read(name)
                 manifest.update(name.encode()+b'\0'+hashlib.sha256(data).digest())
-                out.writestr(ROOT+name,transform(name,data,channel))
+                patched=transform(name,data,channel)
+                if patched!=data and name.endswith('.js'):
+                    r=subprocess.run(['node','--check'],input=patched,capture_output=True)
+                    if r.returncode: raise ValueError((name, r.stderr[-460:]))
+                out.writestr(ROOT+name,patched)
             out.writestr(ROOT+'Info.plist',plistlib.dumps(info))
             out.writestr(ROOT+'magireco.acf',(HERE/'magireco.acf').read_bytes())
             exe=zipfile.ZipInfo(ROOT+'Magia')
