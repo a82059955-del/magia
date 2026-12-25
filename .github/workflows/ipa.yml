@@ -61,16 +61,26 @@ jobs:
           python3 -m zipfile -t web.zip
       - name: Build native player (CRI ADX LE, HCA direct)
         run: |
-          bash original/audio/build.sh
+          set -eu
           mkdir -p build
+          rm -f build/Magia build/Magia.ipa original/ios/build/Payload/Magia.app/Magia
+          bash original/audio/build.sh > build/native-build.log 2>&1 || { cat build/native-build.log; exit 1; }
+          cat build/native-build.log
+          grep -Fx 'Magia voice host linked' build/native-build.log
+          test -s original/ios/build/Payload/Magia.app/Magia
           cp original/ios/build/Payload/Magia.app/Magia build/Magia
+          ls -l build/Magia
+          shasum -a 256 build/Magia
+          cmp original/ios/build/Payload/Magia.app/Magia build/Magia
         env:
           MAGIA_ADX_TEST: accepted-2.31.01
       - name: Assemble and check
         env:
           CHANNEL: ${{ inputs.channel }}
         run: |
+          set -eu
           python3 original/release/build.py web.zip build/Magia "$CHANNEL" build/Magia.ipa
+          unzip -p build/Magia.ipa Payload/Magia.app/Magia | cmp - build/Magia
           unzip -q build/Magia.ipa -d qa
           web=qa/Payload/Magia.app/www/magica
           node original/release/profiles_test.cjs "$web"
