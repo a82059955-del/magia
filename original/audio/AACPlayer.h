@@ -14,7 +14,9 @@ static void addVoice(void *ctx,const char *name,VEntry e){
 @property(nonatomic,strong) dispatch_queue_t io;
 @property(nonatomic,strong) NSMutableDictionary *maps,*jobs,*states;
 @property(nonatomic,strong) AVAudioPlayer *player;
+@property(nonatomic,strong) AVAudioPlayer *bgm;
 @property(nonatomic,copy) void (^answer)(id,NSString*);
+@property(nonatomic,copy) void (^bgmAnswer)(id,NSString*);
 @property(nonatomic) NSUInteger token;
 @property(atomic) BOOL asleep;
 @end
@@ -142,6 +144,11 @@ static void addVoice(void *ctx,const char *name,VEntry e){
  self.token++;self.player.delegate=nil;[self.player stop];self.player=nil;
  if(self.answer){void (^reply)(id,NSString*)=self.answer;self.answer=nil;reply(s,nil);}
 }
+// BGM 通道与语音通道相互独立（安卓的 BGM 同为独立通道）：语音停/换不打断 BGM
+- (void)finishBgm:(NSString*)s {
+ self.bgm.delegate=nil;[self.bgm stop];self.bgm=nil;
+ if(self.bgmAnswer){void (^reply)(id,NSString*)=self.bgmAnswer;self.bgmAnswer=nil;reply(s,nil);}
+}
 - (void)audioPlayerDidFinishPlaying:(AVAudioPlayer*)p successfully:(BOOL)ok {
  if(p==self.player)[self finish:ok?@"ended":@"playerError"];
 }
@@ -154,23 +161,31 @@ static void addVoice(void *ctx,const char *name,VEntry e){
     u.port.integerValue!=self.packs.port||![@[@"/magica/index.html",@"/magica/collection.html"] containsObject:u.path]||
     ![m.body isKindOfClass:NSDictionary.class]){reply(nil,@"无效来源");return;}
  NSDictionary *a=m.body;
- // 音量即时调节：不打断正在播放的语音/BGM（与安卓/国服一致的实时生效行为）
+ // 音量即时调节：target='bgm' 调 BGM 通道，否则调语音（两通道互不打断）
  if([a[@"op"] isEqual:@"volume"]){
   NSNumber *v=a[@"value"];
   if(![v isKindOfClass:NSNumber.class]){reply(nil,@"无效音量");return;}
   float level=v.floatValue;if(level<0)level=0;else if(level>1)level=1;
-  self.player.volume=level;
+  if([a[@"target"] isEqual:@"bgm"])self.bgm.volume=level;else self.player.volume=level;
   reply(@"ok",nil);return;
  }
+ // stop：target='bgm' 只停 BGM；否则停语音（与安卓一致，两通道独立）
+ if([a[@"op"] isEqual:@"stop"]){
+  if([a[@"target"] isEqual:@"bgm"]){[self finishBgm:@"stopped"];reply(@"stopped",nil);return;}
+  [self finish:@"stopped"];
+  if(self.asleep){reply(@"stopped",nil);return;}
+  reply(@"stopped",nil);return;
+ }
  [self finish:@"stopped"];
- if([a[@"op"] isEqual:@"stop"]||self.asleep){reply(@"stopped",nil);return;}
+ if(self.asleep){reply(@"stopped",nil);return;}
  // BGM：声音包 12 的 sound_native/bgm/<file>_hca.hca，转码后整体循环
  // （与安卓安装浮层一致：整曲循环、尾部 padding 不播）
  if([a[@"op"] isEqual:@"bgm"]){
   NSString *file=a[@"file"];
   if(![file isKindOfClass:NSString.class]||file.length>96||![file hasPrefix:@"bgm"]||
      [file rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"] invertedSet]].location!=NSNotFound){reply(nil,@"无效音乐编号");return;}
-  self.answer=reply;NSUInteger token=self.token;
+  [self finishBgm:@"stopped"];
+  self.bgmAnswer=reply;NSUInteger token=self.token;
   dispatch_async(self.io,^{
    NSString *reason=@"notInstalled";NSURL *url=nil;
    if([NSFileManager.defaultManager fileExistsAtPath:[self source:@"12"].path]){
@@ -185,10 +200,10 @@ static void addVoice(void *ctx,const char *name,VEntry e){
    dispatch_async(dispatch_get_main_queue(),^{
     if(token!=self.token)return;
     if(!url){[self finish:reason];return;}
-    self.player=[[AVAudioPlayer alloc] initWithContentsOfURL:url error:NULL];
-    self.player.delegate=self;self.player.numberOfLoops=-1;
-    self.player.volume=[a[@"volume"] isKindOfClass:NSNumber.class]?[a[@"volume"] floatValue]:1.0f;
-    if(![self.player play])[self finish:@"playerError"];
+    self.bgm=[[AVAudioPlayer alloc] initWithContentsOfURL:url error:NULL];
+    self.bgm.delegate=self;self.bgm.numberOfLoops=-1;
+    self.bgm.volume=[a[@"volume"] isKindOfClass:NSNumber.class]?[a[@"volume"] floatValue]:1.0f;
+    if(![self.bgm play])[self finishBgm:@"playerError"];
    });
   });
   return;

@@ -17,15 +17,15 @@
   if(!Number.isFinite(n))return
   volume=Math.max(0,Math.min(100,Math.round(n)))
   if(gain)gain.gain.setTargetAtTime(volume/100,context.currentTime,.025)
-  // 原生 CRI 通路同样即时生效（与安卓一致：调节音量不打断正在播放的 BGM/语音）
-  window.webkit?.messageHandlers?.magiaVoice?.postMessage({op:'volume',value:volume/100}).catch(()=>{})
+  // 原生 AAC 通路同样即时生效（与安卓一致：调节音量不打断正在播放的 BGM/语音）
+  window.webkit?.messageHandlers?.magiaVoice?.postMessage({op:'volume',target:'bgm',value:volume/100}).catch(()=>{})
   if(save)document.cookie=cookie+volume+'; Path=/magica/; Max-Age=31536000; SameSite=Strict'
   redraw()
  }
  function stop(){
   halt();queued='';paused=false;preview=false
   buffer=null;bufferId=''
-  window.webkit?.messageHandlers?.magiaVoice?.postMessage({op:'stop'}).catch(()=>{})
+  window.webkit?.messageHandlers?.magiaVoice?.postMessage({op:'stop',target:'bgm'}).catch(()=>{})
   report('已停止')
  }
  // 非内置曲目（bgm01_anime03 等）→ 原生 CRI HCA 通路（声音包 12 的 sound_native/bgm/<id>_hca.hca，循环播放）
