@@ -67,9 +67,13 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
   NSMutableData *acfData=raw?[raw mutableCopy]:nil;
   if(acfData.length&&criAtomEx_RegisterAcfData(acfData.mutableBytes,(CriSint32)acfData.length,NULL,0))self.acf=acfData;
  }
- CriAtomHcaPlayerConfig hc={0};criAtomPlayer_SetDefaultConfigForHcaPlayer(&hc);
- self.player=criAtomPlayer_CreateHcaPlayer(&hc,NULL,0);
+ // 游戏语音/BGM 是 HCA v2.0（CRIATOM_FORMAT_HCA_MX），必须用 HCA-MX 播放器
+ // 走 HCA-MX mixer（与安卓离线版/国服一致，ACF 的 Hcamx 配置作用于该 mixer）；
+ // 旧 HCA 播放器解码 v1 格式，对 v2 数据会解出杂音。
+ CriAtomHcaMxPlayerConfig hc={0};criAtomPlayer_SetDefaultConfigForHcaMxPlayer(&hc);
+ self.player=criAtomPlayer_CreateHcaMxPlayer(&hc,NULL,0);
  if(!self.player){[self finish:@"playerError"];return;}
+ criAtomPlayer_SetHcaMxMixerId(self.player,0);
  self.audio=data;self.ticks=0;self.started=NO;
  // 循环与安卓离线版一致：BGM 按 HCA 头部循环点无限循环（CRI 默认即如此，这里显式声明）；
  // 语音无循环点，单次播放结束即回执。
