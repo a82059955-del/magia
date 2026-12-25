@@ -45,6 +45,15 @@ def bind_engine(s):
              'async function setupGame(P,S,catalog,acceptBattleRuntime){\n' + inject + runner + ui + '\n')
     # 3) setupGame 的调用点接受 runtime（定义签名已改，调用点仍是 P,S,catalog）
     s = once(s, 'setupGame(P,S,catalog)', 'setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})')
+    # 4) 页面响应后补发 nativeCallback（CN 原生在页面数据就绪时回调它；精神强化等
+    #    页面 init 挂在 #commandDiv 的 nativeCallback 事件上，没这个信号就停在转场）
+    s = once(s, '''          var reply=options.session.dispatch(method,info.path,body);
+          if(reply.status===200&&typeof reply.body.offlinePatrolGeneration==='number')patrolGeneration=reply.body.offlinePatrolGeneration;
+          return reply;''',
+             '''          var reply=options.session.dispatch(method,info.path,body);
+          if(reply.status===200&&typeof reply.body.offlinePatrolGeneration==='number')patrolGeneration=reply.body.offlinePatrolGeneration;
+          if(reply.status===200&&/^\\/magica\\/api\\/page\\//.test(info.path)&&typeof root.nativeCallback==='function')setTimeout(function(){try{root.nativeCallback({});}catch(e){}},0);
+          return reply;''')
     return s
 
 
@@ -111,6 +120,37 @@ def patch_home(s):
    mgTalk.attach({actor:()=>actor?.outfit===active?actor:null,host:()=>host,id:()=>active,layout:resize})
    // 切换期间保留旧视图（引擎停止即可），失败才切立绘（见 catch）；成功切换不闪立绘
    engine?.stop()''')
+    # 背景设置等页面返回主页时重建看板（MutationObserver 不再断开；宿主消失置空，
+    # 回到 #/MyPage 且 live2dArea 重新出现时恢复挂载）
+    s = once(s, '''       new MutationObserver(()=>{
+         if(host&&!host.isConnected){
+           ++seq;pending=null;observer?.disconnect()
+           host=null;wanted='';engine.stop();mgTalk.stop()
+           removePartner()
+         }
+       }).observe(document.body,{childList:true,subtree:true})''',
+             '''       new MutationObserver(()=>{
+         if(host&&!host.isConnected){
+           ++seq;pending=null
+           host=null;wanted='';engine.stop();mgTalk.stop()
+           removePartner()
+         }else if(!host&&gameModel&&!document.getElementById('magiaStory')&&location.hash.split('?')[0]==='#/MyPage'&&document.querySelector('#MyPage .live2dArea')){
+           // 从背景设置等页面返回主页：重建看板场景（与安卓/国服页面返回时重建一致）
+           restore()
+         }
+       }).observe(document.body,{childList:true,subtree:true})''')
+    # 主页背景需要包 ④：未安装时提示下载，而不是静默不切换
+    s = once(s, ''' function change({filename,filedir}){
+   const id=++serial,valid=()=>id===serial
+   if(active){URL.revokeObjectURL(active);active=null}
+   if(typeof filename!=='string'||!/^resource\\/image_native\\/bg\\/(web|story|quest_top)\\/$/.test(filedir)||!/^[-\\w]+\\.(png|jpg|ExportJson)$/.test(filename))return false
+   if(['web_black.jpg','web_0002.jpg'].includes(filename))return false''',
+             ''' function change({filename,filedir}){
+   const id=++serial,valid=()=>id===serial
+   if(active){URL.revokeObjectURL(active);active=null}
+   if(typeof filename!=='string'||!/^resource\\/image_native\\/bg\\/(web|story|quest_top)\\/$/.test(filedir)||!/^[-\\w]+\\.(png|jpg|ExportJson)$/.test(filename))return false
+   if(['web_black.jpg','web_0002.jpg'].includes(filename))return false
+   ready('4').then(ok=>{if(!ok&&id===serial)window.iosGame?.notice('主页背景需要资源包 ④（cn_base_04），请先到资源管理下载')})''')
     return s
 
 
