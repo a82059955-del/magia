@@ -1,5 +1,6 @@
 #import "VoiceZip.h"
 #import "HcaDecrypt.h"
+#import "PlainVoice.h"
 #include <cri_adx2le.h>
 static void *CRIAPI mgAlloc(void *u,CriUint32 n){return malloc(n);}
 static void CRIAPI mgFree(void *u,void *p){free(p);}
@@ -53,6 +54,8 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 - (void)play:(NSMutableData*)data {
  int r=hca_decrypt(data.mutableBytes,(unsigned)data.length,MAGIA_HCA_KEY);
  if(r<0){[self finish:(r==-1?@"unknownFormat":(r==-3||r==-4?@"unknownProfile":@"invalidHeader"))];return;}
+ VoiceInfo info;
+ if(!plainVoice(data.bytes,data.length,&info)){[self finish:@"unsupported"];return;}
  if(!criAtomEx_IsInitialized()){
   criAtomEx_SetUserAllocator(mgAlloc,mgFree,NULL);
   CriAtomExConfig_IOS cfg={0};criAtomEx_SetDefaultConfig_IOS(&cfg);
@@ -70,7 +73,11 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  // 游戏语音/BGM 是 HCA v2.0（CRIATOM_FORMAT_HCA_MX），必须用 HCA-MX 播放器
  // 走 HCA-MX mixer（与安卓离线版/国服一致，ACF 的 Hcamx 配置作用于该 mixer）；
  // 旧 HCA 播放器解码 v1 格式，对 v2 数据会解出杂音。
+ // HCA-MX 播放器要求 max_sampling_rate 与数据完全一致（语音 44100 单声道、
+ // BGM 44100 立体声），默认 48000 会导致解码失败，按 HCA 头实际值配置。
  CriAtomHcaMxPlayerConfig hc={0};criAtomPlayer_SetDefaultConfigForHcaMxPlayer(&hc);
+ hc.max_channels=(CriSint32)info.channels;
+ hc.max_sampling_rate=(CriSint32)info.rate;
  self.player=criAtomPlayer_CreateHcaMxPlayer(&hc,NULL,0);
  if(!self.player){[self finish:@"playerError"];return;}
  criAtomPlayer_SetHcaMxMixerId(self.player,0);
