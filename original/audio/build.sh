@@ -18,5 +18,7 @@ unzip -q sdk.zip 'cri/ios/*'
 common=(-framework AudioToolbox -framework CoreAudio -framework AVFoundation -framework Foundation -framework CoreFoundation -framework Accelerate -lc++)
 ios=(xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)")
 
+mkdir -p "$app/build/Payload/Magia.app"
+rm -f "$app/build/Payload/Magia.app/Magia"
 "${ios[@]}" -fobjc-arc -Os -DMAGIA_NATIVE_VOICE=1 "$app/Main.m" -Icri/ios/include cri/ios/libs/libcri_ware_ios_LE.a "${common[@]}" -lz -framework UIKit -framework WebKit -o "$app/build/Payload/Magia.app/Magia"
 echo 'Magia voice host linked'
