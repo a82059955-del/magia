@@ -17,6 +17,8 @@
   if(!Number.isFinite(n))return
   volume=Math.max(0,Math.min(100,Math.round(n)))
   if(gain)gain.gain.setTargetAtTime(volume/100,context.currentTime,.025)
+  // 原生 CRI 通路同样即时生效（与安卓一致：调节音量不打断正在播放的 BGM/语音）
+  window.webkit?.messageHandlers?.magiaVoice?.postMessage({op:'volume',value:volume/100}).catch(()=>{})
   if(save)document.cookie=cookie+volume+'; Path=/magica/; Max-Age=31536000; SameSite=Strict'
   redraw()
  }
@@ -33,7 +35,7 @@
   queued=id;preview=false;paused=false;buffer=null;bufferId=''
   report('加载中…')
   const turn=generation
-  api.postMessage({op:'bgm',file:id}).then(outcome=>{
+  api.postMessage({op:'bgm',file:id,volume:volume/100}).then(outcome=>{
    if(turn!==generation)return
    if(outcome==='stopped'){queued='';report('已停止')}
    else if(outcome==='notInstalled'){queued='';report('未安装声音包 12');offerVoicePack()}

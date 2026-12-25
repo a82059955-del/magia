@@ -19,12 +19,14 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
 @property(nonatomic) CriAtomPlayerHn player;
 @property(nonatomic) NSUInteger token,ticks;
 @property(nonatomic) BOOL started,loopBgm;
+@property(nonatomic) float volume;
 @end
 @implementation MagiaVoice
 - (instancetype)init {
  if((self=[super init])){
   self.io=dispatch_queue_create("magia.voice",DISPATCH_QUEUE_SERIAL);
   self.indexes=[NSMutableDictionary dictionary];
+  self.volume=1.0f;
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(background:) name:UIApplicationWillResignActiveNotification object:nil];
  }
  return self;
@@ -72,6 +74,7 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  // 循环与安卓离线版一致：BGM 按 HCA 头部循环点无限循环（CRI 默认即如此，这里显式声明）；
  // 语音无循环点，单次播放结束即回执。
  criAtomPlayer_LimitLoopCount(self.player,self.loopBgm?CRIATOMPLAYER_NO_LOOP_LIMITATION:CRIATOMPLAYER_IGNORE_LOOP);
+ criAtomPlayer_SetVolume(self.player,self.volume);
  criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)data.length);
  criAtomPlayer_Start(self.player);
  self.timer=[NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
@@ -81,13 +84,24 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  if(!m.frameInfo.isMainFrame||!self.packs.port||![src.scheme isEqual:@"http"]||![src.host isEqual:@"127.0.0.1"]||src.port.integerValue!=self.packs.port||
     ![@[@"/magica/index.html",@"/magica/collection.html"] containsObject:src.path]||![m.body isKindOfClass:NSDictionary.class]){reply(nil,@"无效来源");return;}
  NSDictionary *args=m.body;
+ // 音量即时调节：不打断正在播放的语音/BGM（与安卓/国服一致的实时生效行为）
+ if([args[@"op"] isEqual:@"volume"]){
+  NSNumber *v=args[@"value"];
+  if(![v isKindOfClass:NSNumber.class]){reply(nil,@"无效音量");return;}
+  float level=v.floatValue;if(level<0)level=0;else if(level>1)level=1;
+  self.volume=level;
+  if(self.player)criAtomPlayer_SetVolume(self.player,self.volume);
+  reply(@"ok",nil);return;
+ }
  [self finish:@"stopped"];
  if([args[@"op"] isEqual:@"stop"]){reply(@"stopped",nil);return;}
- // BGM：声音包 12 的 sound_native/bgm/<file>_hca.hca，循环播放（PLAYEND 后重播，stop 才回执）
+ // BGM：声音包 12 的 sound_native/bgm/<file>_hca.hca，按 HCA 循环点原生无限循环，stop 才回执
  if([args[@"op"] isEqual:@"bgm"]){
   NSString *file=args[@"file"];
   if(![file isKindOfClass:NSString.class]||file.length>96||![file hasPrefix:@"bgm"]||
      [file rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"] invertedSet]].location!=NSNotFound){reply(nil,@"无效音乐编号");return;}
+  NSNumber *vol=args[@"volume"];
+  if([vol isKindOfClass:NSNumber.class]){float level=vol.floatValue;if(level<0)level=0;else if(level>1)level=1;self.volume=level;}
   self.answer=reply;self.loopBgm=YES;NSUInteger token=self.token;
   dispatch_async(self.io,^{
    NSMutableData *result=nil;NSString *reason=@"notInstalled";
@@ -125,6 +139,8 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  NSString *cue=args[@"cue"];
  if(![args[@"op"] isEqual:@"play"]||![cue isKindOfClass:NSString.class]||cue.length>128||![cue hasPrefix:@"vo_"]||
     [cue rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"] invertedSet]].location!=NSNotFound){reply(nil,@"无效语音编号");return;}
+ NSNumber *vol=args[@"volume"];
+ if([vol isKindOfClass:NSNumber.class]){float level=vol.floatValue;if(level<0)level=0;else if(level>1)level=1;self.volume=level;}
  self.answer=reply;NSUInteger token=self.token;
  NSArray *order=[args[@"pack"] isEqual:@"13"]?@[@"13",@"12"]:@[@"12",@"13"];
  dispatch_async(self.io,^{
