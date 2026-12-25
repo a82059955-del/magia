@@ -33,6 +33,16 @@ def main():
     dst = os.path.join(app, os.path.basename(dylib))
     shutil.copyfile(dylib, dst)
     print(f'已放入: {os.path.basename(dst)}')
+    # 开启文件共享：资源导入（18 包解出的 madomagi 目录）经「文件」App 拷入
+    import plistlib
+    plist_path = os.path.join(app, 'Info.plist')
+    with open(plist_path, 'rb') as fh:
+        plist = plistlib.load(fh)
+    plist['UIFileSharingEnabled'] = True
+    plist['LSSupportsOpeningDocumentsInPlace'] = True
+    with open(plist_path, 'wb') as fh:
+        plistlib.dump(plist, fh)
+    print('已开启文件共享（UIFileSharingEnabled）')
     if extra:
         extra_dst = os.path.join(app, 'offline-web')
         if os.path.exists(extra_dst):

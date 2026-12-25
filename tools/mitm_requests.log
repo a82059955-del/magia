@@ -1,0 +1,509 @@
+01:44:34 已生成根证书 | /Users/limin/Documents/deepseek-harness/default-workspace/tools/ca/ca.crt
+
+===== MITM 会话开始 2026-12-26 01:44:34.637048 =====
+
+===== MITM 会话开始 2026-12-26 01:44:47.042653 =====
+01:44:52 CONNECT | example.com:443
+01:44:53   TLS 握手失败 example.com: [SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1010)
+
+===== MITM 会话开始 2026-12-26 01:45:13.341321 =====
+01:48:23 CONNECT | static.biligame.net:443
+01:48:24 CONNECT 处理异常 static.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:24 CONNECT | api.biligame.net:443
+01:48:24 CONNECT | static.biligame.net:443
+01:48:24 CONNECT | p.biligame.com:443
+01:48:24 CONNECT | line1-sdk-app-api.biligame.net:443
+01:48:24 CONNECT 处理异常 api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:24 CONNECT 处理异常 static.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:25 CONNECT | api.biligame.net:443
+01:48:25 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:25 CONNECT | p.biligame.com:443
+01:48:25 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:48:25 CONNECT | line3-sdk-app-api.biligame.net:443
+01:48:25   TLS 握手失败 line1-sdk-app-api.biligame.net: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+01:48:25 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:25 CONNECT 处理异常 api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:26   TLS 握手失败 line3-sdk-center-login-sh.biligame.net: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+01:48:26 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:48:26 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:48:26 CONNECT | line1-sdk-app-api.biligame.net:443
+01:48:26 CONNECT | ca.iadsdk.apple.com:443
+01:48:26 CONNECT | ca.iadsdk.apple.com:443
+01:48:26 CONNECT | ca.iadsdk.apple.com:443
+01:48:26 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:48:26   TLS 握手失败 line3-sdk-app-api.biligame.net: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+01:48:26   TLS 握手失败 line3-sdk-center-login-sh.biligame.net: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+01:48:27 CONNECT 处理异常 line1-sdk-app-api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 line3-sdkcenter-login.bilibiligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:48:27 CONNECT | line3-sdk-app-api.biligame.net:443
+01:48:27 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 line3-sdkcenter-login.bilibiligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 line3-sdk-app-api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:48:27 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:48:27 CONNECT | p.biligame.com:443
+01:48:27 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:27 CONNECT | p.biligame.com:443
+01:48:27 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:33 CONNECT | ca.iadsdk.apple.com:443
+01:48:33 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:33 CONNECT | ca.iadsdk.apple.com:443
+01:48:33 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:33 CONNECT | ca.iadsdk.apple.com:443
+01:48:33 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:43 CONNECT | ca.iadsdk.apple.com:443
+01:48:43 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:43 CONNECT | ca.iadsdk.apple.com:443
+01:48:43 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:43 CONNECT | ca.iadsdk.apple.com:443
+01:48:43 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:59 CONNECT | ca.iadsdk.apple.com:443
+01:48:59 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:59 CONNECT | ca.iadsdk.apple.com:443
+01:48:59 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:48:59 CONNECT | ca.iadsdk.apple.com:443
+01:48:59 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+01:49:14 CONNECT | api.bilibili.com:443
+01:49:15 CONNECT 处理异常 api.bilibili.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 8 were given
+
+===== MITM 会话开始 2026-12-26 01:49:27.194472 =====
+01:49:32 CONNECT | ca.iadsdk.apple.com:443
+01:49:32 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:32 CONNECT | ca.iadsdk.apple.com:443
+01:49:32 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:32 CONNECT | ca.iadsdk.apple.com:443
+01:49:32 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:35 CONNECT | captive.apple.com:443
+01:49:36 CONNECT 处理异常 captive.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:36 CONNECT | serverstatus.apple.com:443
+01:49:37 CONNECT 处理异常 serverstatus.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:37 CONNECT | lcdn-locator.apple.com:443
+01:49:38   TLS 握手失败 lcdn-locator.apple.com: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+01:49:56 CONNECT | static.biligame.net:443
+01:49:56 CONNECT 处理异常 static.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT | api.biligame.net:443
+01:49:56 CONNECT | p.biligame.com:443
+01:49:56 CONNECT | static.biligame.net:443
+01:49:56 CONNECT | line1-sdk-app-api.biligame.net:443
+01:49:56 CONNECT 处理异常 api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 static.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line1-sdk-app-api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT | api.biligame.net:443
+01:49:56 CONNECT | p.biligame.com:443
+01:49:56 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:49:56 CONNECT | line3-sdk-app-api.biligame.net:443
+01:49:56 CONNECT 处理异常 api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line3-sdk-app-api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:49:56 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:49:56 CONNECT | line1-sdk-app-api.biligame.net:443
+01:49:56 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:49:56 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:49:56 CONNECT 处理异常 line3-sdkcenter-login.bilibiligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:49:56 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:49:56 CONNECT 处理异常 line1-sdk-app-api.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line3-sdk-center-login-sh.biligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line3-sdkcenter-login.bilibiligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 line3-sdkcenter-login.bilibiligame.net:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT | p.biligame.com:443
+01:49:56 CONNECT | p.biligame.com:443
+01:49:56 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:49:56 CONNECT 处理异常 p.biligame.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:50:14 CONNECT | api.bilibili.com:443
+01:50:15 CONNECT 处理异常 api.bilibili.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:50:36 CONNECT | ca.iadsdk.apple.com:443
+01:50:36 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:50:36 CONNECT | ca.iadsdk.apple.com:443
+01:50:36 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:50:36 CONNECT | ca.iadsdk.apple.com:443
+01:50:36 CONNECT 处理异常 ca.iadsdk.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+01:50:39 CONNECT | gspe1-ssl.ls.apple.com:443
+01:50:39 CONNECT 处理异常 gspe1-ssl.ls.apple.com:443: BaseRequestHandler.__init__() takes 4 positional arguments but 5 were given
+
+===== MITM 会话开始 2026-12-26 01:50:43.157410 =====
+01:50:50 CONNECT | test.local:443
+01:50:51 GET /hello  HOST=test.local | BODY=
+01:51:14 CONNECT | api.bilibili.com:443
+01:51:14 POST /x/internal/gaia-gateway/ExBadBasket  HOST=api.bilibili.com | BODY=Brmh�eN!���L9�(�en��JRq �0srxҸ������G^��BGI+�m�g8�)�j�r���O�e���[��5�!4i"��NW�ŷ�\>g#��#bG���a��s�����6�Q����D~��3^�ˇV���>���p����������Q%Q1��4$PC�l��]����C��k�����=^� �}w�R<V6?(����eW���O�ai�w4�B��a������:�T�Q���+���>"e�PfÐ��k����0�Vs3���	�ԽI���D��H}:��F4�<{<T��YZ.�E��T��"3�8|lI���&��o���je}-�&�OAys^��"v��҇$8hVHz���8FԱDև�Sl���}C�?��X;�E�x�#c�%q��V��_�ri�~��R��vOT�uq�('HxABw`8�?V��w�W��qP�[�����tp���ޅx�m՚�pNo¦�Z��6����'���{)gнj�[��7�;��p:�>�����(����J��CC�0����vd��)��`h�,%�,�|+��3E�5C[���|�
+01:51:37 CONNECT | gameinfoc.biligame.net:443
+01:51:37   TLS 握手失败 gameinfoc.biligame.net: [Errno 22] Invalid argument
+01:51:41 CONNECT | static.biligame.net:443
+01:51:41 GET /gamesdk/sdkHotConfig_v2.json  HOST=static.biligame.net | BODY=
+01:51:41 CONNECT | api.biligame.net:443
+01:51:41 CONNECT | p.biligame.com:443
+01:51:41 CONNECT | static.biligame.net:443
+01:51:41 CONNECT | line1-sdk-app-api.biligame.net:443
+01:51:41 POST /api/external/config/v3  HOST=p.biligame.com | BODY=c=1&channel_id=1000&domain=p.biligame.com&domain_switch_count=0&game_id=812&merchant_id=1&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=79c6686e4de1d2fee9bc90d86e8c7c8c&timestamp=1798217501960&version=3
+01:51:41 POST /cloud-storage/config/getConfig  HOST=api.biligame.net | BODY=channelId=1000&gameId=812&gameVersion=2.2.1&requestId=604FC3D3-8A46-498B-8242-D5FC4FDABCFA
+01:51:41 GET /gamesdk/sdkHotConfig_v2.json?c=1&channel_id=1000&domain=static.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=6b8b731a4705d86a254a96375a4a7229&timestamp=1798217501960&version=3  HOST=static.biligame.net | BODY=
+01:51:41 CONNECT | p.biligame.com:443
+01:51:41 CONNECT | api.biligame.net:443
+01:51:41 POST /api/agreement/config  HOST=line1-sdk-app-api.biligame.net | BODY=bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-app-api.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/agreement/config&request_id=A78C4F83-8587-46B5-83DC-57201F4E2923&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=8960c2b23ab15abcf7f85a5aae18252f&timestamp=1798217501978&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=3
+01:51:41 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:51:41 POST /api/client/country.list  HOST=p.biligame.com | BODY=c=1&channel_id=1000&domain=p.biligame.com&domain_switch_count=0&game_id=812&merchant_id=1&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=ce5c277b12c325c613ce09a6a6d84c93&timestamp=1798217501970&version=1
+01:51:41 GET /sdk-hot-deploy/businessPath/client/config?gameId=812&os=ios&productId=1&requestId=E1D273BD-E1C3-4840-B922-57DD1890B19D&sdkVersion=5.4.1  HOST=api.biligame.net | BODY=
+01:51:41 CONNECT | line3-sdk-app-api.biligame.net:443
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+01:51:41 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdk-app-api.biligame.net | BODY=
+01:51:41 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdkcenter-login.bilibiligame.net | BODY=
+01:51:41 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:51:41 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:51:41 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdkcenter-login.bilibiligame.net | BODY=
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdkcenter-login.bilibiligame.net | BODY=
+01:51:41 GET /api/client/verify_channel  HOST=line3-sdkcenter-login.bilibiligame.net | BODY=
+01:52:14 CONNECT | api.bilibili.com:443
+01:52:14 POST /x/internal/gaia-gateway/ExBadBasket  HOST=api.bilibili.com | BODY=Brmh�eN!���L9�(�en��JRq �0srxҸ������G^��BGI+�m�g8�)�j�r���O�e���[��5�!4i"��NW�ŷ�\>g#��#bG��=�. 4�Hu�1��Q���y;����F4�\n���t��|��u���"-�o%���$�˽�uz_!\n$i��Qc��#.V�[�-4��(�߬��z����������$D��|R�_��s�L��Q���@��m����,�q�: �˻3r\mK��ywZb9�Lx���3�F1��6�߃�(^�G�+E��Hk�k5�E������� ��t1ڊ�[���j9G&�N�D|�{��%9�Rf�^����C���y�A�j�nr�p����:G��/X�b��FO%�R����5f܆)�+�Z���a����$l7$�����\n���O�G)�J�z^��(9h��*/�6�u�2�x�ͽ��%K�H3�)�'�O� 9��X��3!+��1G���A��Ol�~#]���\n��s@��~a���._*��_M�@���L� E��J9�E�� I�h�K��<色�J��U��J�m)���Dw�r�XN7��x�s�̭�
+01:52:44 CONNECT | ca.iadsdk.apple.com:443
+01:52:44 POST /adserver/attribution/v3  HOST=ca.iadsdk.apple.com | BODY={\n  "attribution" : false,\n  "developmentApp" : true,\n  "callEventType" : 0,\n  "attributionKey" : "SKAVCuRlZwH9Y3jqiIFSnkwvRELNLRVzEI95R8D3a4g=",\n  "readOnly" : false,\n  "bundleId" : "com.bilibili.madoka.2X98Y6PNSZ"\n}
+01:52:44 CONNECT | ca.iadsdk.apple.com:443
+01:52:44 POST /adserver/attribution/v3  HOST=ca.iadsdk.apple.com | BODY={\n  "attribution" : false,\n  "developmentApp" : true,\n  "callEventType" : 0,\n  "attributionKey" : "YXW4WbaI5x8Gg9VlxRUd9WQBF2seAOn0SLeKcm4XNn0=",\n  "readOnly" : false,\n  "bundleId" : "com.bilibili.madoka.2X98Y6PNSZ"\n}
+
+===== MITM 会话开始 2026-12-26 01:52:48.548427 =====
+01:53:14 PASSTHROUGH | api.bilibili.com:443
+01:53:17 CONNECT | gameinfoc.biligame.net:443
+01:53:17   TLS 握手失败 gameinfoc.biligame.net: [Errno 32] Broken pipe
+01:53:20 PASSTHROUGH | static.biligame.net:443
+01:53:21 PASSTHROUGH | api.biligame.net:443
+01:53:21 PASSTHROUGH | static.biligame.net:443
+01:53:21 PASSTHROUGH | p.biligame.com:443
+01:53:21 CONNECT | line1-sdk-app-api.biligame.net:443
+01:53:21 POST /api/agreement/config  HOST=line1-sdk-app-api.biligame.net | BODY=bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-app-api.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/agreement/config&request_id=6247ABDA-D684-42BA-AA6C-61EDF29326A4&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=aa082410904181da4cbf18bf669dfa74&timestamp=1798217601893&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=3
+01:53:21 CONNECT | line3-sdk-app-api.biligame.net:443
+01:53:21 GET /api/client/verify_channel  HOST=line3-sdk-app-api.biligame.net | BODY=
+01:53:21 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:53:21 CONNECT | line1-log.biligame.net:443
+01:53:21 GET /api/client/share?api_version=1.0&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&channel_id=1000&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=D5DDE9F4-92BD-4F5D-A83B-9237365C82E4&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=d729152f28e5ff344dbc23b9be5448bf&timestamp=1798217601997&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+01:53:21 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:53:21 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+01:53:21 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+01:53:21 POST /collector/api/report  HOST=line1-log.biligame.net | BODY={"logs":[{"kvs":{"event_type":5,"game_id":"812","app_ver":"2.2.1","event_id":"sdk_init","app_ver_code":"92","os":"1","pkg_name":"com.bilibili.madoka.2X98Y6PNSZ","chid":"1000","merchant_id":"1","sdk_ver":"5.4.1","bd_id":"4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87","server_id":"-1","sdk_type":"2","is_focus":1,"sn":0,"udid":"C3E4FA36-217F-4C93-83B6-C87E2E58B91B","page_name":"","uid":"-1","proid":"1","log_type":"CUSTOM"},"log_id":"94B1022D-E85A-4451-8092-FC00318CDED5","level":2,"ts":1798217601997,"trace_id":"C67FA295-76C6-42FA-9606-7E11B5D1A2A9"}]}
+01:53:21 GET /api/client/share?ad_info=%7B%22asa_token%22%3A%22YXW4WbaI5x8Gg9VlxRUd9WQBF2seAOn0SLeKcm4XNn00wBUzFZjryQL8D0pADHr3kThTM1PPQC0OrkOXgJZ%2BHAPZ7t2TbFNGqwAAAVADAAABNwAAAICljKqqkPa%5C/VgMsR5uY02vD4j6yWBQgQ3p%2BObN2nGnzog9wojggOHnwT3Agfo6%2Bb1r0QFgq7lO5MJW6wCZOdBb0RDnB7hoNKYGcPMt7q9l2KhJBSJXYkEGMz4Q2TqGiRawdqfIuybMO%2BVr8QbPyQgbXp%2BEoGA2CfOfobQnFGIxXuwAAABmxvATss3yVTQW%2Bd7JXSFMCXpdTPBOzMQiuAAAAnwEgH8hh%2BgX084V7PdrjiYwo%2BoDgIgAAAIYJB3Usk7V%2Byws06g1uAEhywthrLI4d5w0xmYi68SXhWS2%5C/K%5C/WK1Jq9LP5bOeYUaOz8AyqkwXyE8cMr4iEwjML34sg092J0VYNY4F37eXkdH4caZt2sR8OYg4SDfwIMRT2SWI1TicpzU2YA3SjM4ohZ7nmZwieloBMs4MgBqlhh16p7Bk%5C/A1QAAAAAAAAABBEsTAAA%3D%22%7D&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line3-sdk-center-login-sh.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=28B6C7CD-3012-41FF-B034-672570AEA28C&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=72bfd12a04ebe6c10f91d03f12cf333f&timestamp=1798217602003&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+01:53:21 GET /api/client/verify_channel  HOST=line3-sdkcenter-login.bilibiligame.net | BODY=
+01:53:21 GET /api/client/share?ad_info=%7B%22asa_token%22%3A%22YXW4WbaI5x8Gg9VlxRUd9WQBF2seAOn0SLeKcm4XNn00wBUzFZjryQL8D0pADHr3kThTM1PPQC0OrkOXgJZ%2BHAPZ7t2TbFNGqwAAAVADAAABNwAAAICljKqqkPa%5C/VgMsR5uY02vD4j6yWBQgQ3p%2BObN2nGnzog9wojggOHnwT3Agfo6%2Bb1r0QFgq7lO5MJW6wCZOdBb0RDnB7hoNKYGcPMt7q9l2KhJBSJXYkEGMz4Q2TqGiRawdqfIuybMO%2BVr8QbPyQgbXp%2BEoGA2CfOfobQnFGIxXuwAAABmxvATss3yVTQW%2Bd7JXSFMCXpdTPBOzMQiuAAAAnwEgH8hh%2BgX084V7PdrjiYwo%2BoDgIgAAAIYJB3Usk7V%2Byws06g1uAEhywthrLI4d5w0xmYi68SXhWS2%5C/K%5C/WK1Jq9LP5bOeYUaOz8AyqkwXyE8cMr4iEwjML34sg092J0VYNY4F37eXkdH4caZt2sR8OYg4SDfwIMRT2SWI1TicpzU2YA3SjM4ohZ7nmZwieloBMs4MgBqlhh16p7Bk%5C/A1QAAAAAAAAABBEsTAAA%3D%22%7D&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line3-sdk-center-login-sh.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=28B6C7CD-3012-41FF-B034-672570AEA28C&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=72bfd12a04ebe6c10f91d03f12cf333f&timestamp=1798217602003&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+01:53:22 CONNECT | line1-log.biligame.net:443
+01:53:22 POST /collector/api/report  HOST=line1-log.biligame.net | BODY={"logs":[{"kvs":{"event_type":5,"game_id":"812","app_ver":"2.2.1","event_id":"api","app_ver_code":"92","os":"1","pkg_name":"com.bilibili.madoka.2X98Y6PNSZ","chid":"1000","merchant_id":"1","sdk_ver":"5.4.1","bd_id":"4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87","server_id":"-1","sdk_type":"2","is_focus":1,"sn":2,"udid":"C3E4FA36-217F-4C93-83B6-C87E2E58B91B","page_name":"notice","uid":"-1","proid":"1","extensions":"{\"message\":\"api_fail(code:0)\",\"notice\":\"no_notice\",\"uid\":\"no_login\",\"request_id\":\"09fe523bf14348ccbfe0e591bb816121\"}","log_type":"CUSTOM"},"log_id"
+01:54:14 PASSTHROUGH | api.bilibili.com:443
+01:55:14 PASSTHROUGH | api.bilibili.com:443
+01:56:14 PASSTHROUGH | api.bilibili.com:443
+01:57:00 PASSTHROUGH | ca.iadsdk.apple.com:443
+01:57:14 PASSTHROUGH | api.bilibili.com:443
+01:57:17 CONNECT | cm.bilibili.com:443
+01:57:18 POST /cm/api/conversion/mobile/v2  HOST=cm.bilibili.com | BODY=� ,\nc�bq6Q���Π����u'_�����P\n�ʖi�D�dV�I�����M������җ:, �5�M \�s���m�v7�ޔ��\n����>��X�f��P�(��s�cqF�%��јm�w�	�^p���56�i�0>ۅAfrő��U�NS;;�	aTD ��l�<�\n(YD��UMK�M��#Ǵ�3�d=��nM천������m#�?v�ڋ�݋ >�`�#u���I���a&�(��-�JesӰ�6�j,Fqwd=��m��X1`����r6Ih��:���a���^��za\?H�@:$	#Υ��$�F&��3��=�x)ky�4�N�"*6ܰ�N�`>��?+5��S�~�p��/�y4�Йi��)�Gj}X���r���e��{5�7���+������l�WcW;��;6\n�\n}�`�l��m����峅������hc����Mg_�k����w	m7�l���5J!��������⥈jO�^���~k�����5��0Ma����g�T��L+�O'��<\<�{������\n�Lg=0a���jg���x���hL�V�
+01:57:31 CONNECT | line1-log.biligame.net:443
+01:57:31 CONNECT | gameinfoc.biligame.net:443
+01:57:31   TLS 握手失败 line1-log.biligame.net: [Errno 54] Connection reset by peer
+01:57:31   TLS 握手失败 gameinfoc.biligame.net: [Errno 54] Connection reset by peer
+01:57:31 PASSTHROUGH | captive.apple.com:443
+
+===== MITM 会话开始 2026-12-26 01:59:39.941761 =====
+02:00:58 PASSTHROUGH | static.biligame.net:443
+02:00:59 PASSTHROUGH | static.biligame.net:443
+02:00:59 PASSTHROUGH | p.biligame.com:443
+02:00:59 PASSTHROUGH | api.biligame.net:443
+02:00:59 CONNECT | line1-sdk-app-api.biligame.net:443
+02:00:59 POST /api/agreement/config  HOST=line1-sdk-app-api.biligame.net | BODY=bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-app-api.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/agreement/config&request_id=BCCCA0D7-EF77-4CBC-A3A6-B3C013BBD06D&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=9c930b9ad5811c65b20f979178ae9a80&timestamp=1798218059843&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=3
+02:00:59   → 伪造应答 200 {"code":0,"message":"success","data":{"agreement_list":[],"user_agreement":{},"s
+02:00:59 CONNECT | line1-sdk-center-login-sh.biligame.net:443
+02:00:59 CONNECT | line1-log.biligame.net:443
+02:00:59 CONNECT | line3-sdk-app-api.biligame.net:443
+02:00:59 PASSTHROUGH | ca.iadsdk.apple.com:443
+02:00:59 PASSTHROUGH | ca.iadsdk.apple.com:443
+02:00:59 PASSTHROUGH | ca.iadsdk.apple.com:443
+02:00:59 GET /api/client/verify_channel  HOST=line3-sdk-app-api.biligame.net | BODY=
+02:00:59   → 伪造应答 200 {"code":0,"message":"success","data":{"channel_id":"1000","sdk_type":2}}
+02:00:59 GET /api/client/share?api_version=1.0&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&channel_id=1000&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=4DFC9728-54BA-485F-8FB4-5E205EF15DA8&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=098bde71c3f706198e8b6a4d835b11b7&timestamp=1798218059924&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line1-sdk-center-login-sh.biligame.net | BODY=
+02:00:59 POST /collector/api/report  HOST=line1-log.biligame.net | BODY={"logs":[{"kvs":{"event_type":5,"game_id":"812","app_ver":"2.2.1","event_id":"sdk_init","app_ver_code":"92","os":"1","pkg_name":"com.bilibili.madoka.2X98Y6PNSZ","chid":"1000","merchant_id":"1","sdk_ver":"5.4.1","bd_id":"4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87","server_id":"-1","sdk_type":"2","is_focus":1,"sn":0,"udid":"C3E4FA36-217F-4C93-83B6-C87E2E58B91B","page_name":"","uid":"-1","proid":"1","log_type":"CUSTOM"},"log_id":"A2449FA2-0535-454E-B3C5-5C3969E3EE15","level":2,"ts":1798218059924,"trace_id":"A33068D8-5BA4-43A3-A017-BA424B167EE1"}]}
+02:00:59   → 伪造应答 200 {"code":0}
+02:00:59 CONNECT | line1-sdk-center-login-sh.biligame.net:443
+02:00:59 CONNECT | line1-sdk-center-login-sh.biligame.net:443
+02:00:59 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+02:00:59 CONNECT | line1-log.biligame.net:443
+02:00:59 GET /api/client/share?ad_info=%7B%22asa_token%22%3A%22bHQqBfEILLgrBIO5RungSOzBDb7nEx1NdqYNDeYFrmcQfm9oqXnMSQLoSkRg47nVIyk0lm%2Bf%2BhC%2B%2BpaGIl1W32xf0Q%5C/kcsdlNQAAAVADAAABNwAAAICljKqqkPa%5C/VgMsR5uY02vD4j6yWBQgQ3p%2BObN2nGnzog9wojggOHnwT3Agfo6%2Bb1r0QFgq7lO5MJW6wCZOdBb0RDnB7hoNKYGcPMt7q9l2KhJBSJXYkEGMz4Q2TqGiRawdqfIuybMO%2BVr8QbPyQgbXp%2BEoGA2CfOfobQnFGIxXuwAAABmxvATss3yVTQW%2Bd7JXSFMCXpdTPBOzMQiuAAAAnwEgH8hh%2BgX084V7PdrjiYwo%2BoDgIgAAAIYJB3Usk7V%2Byws06g1uAEhywthrLI4d5w0xmYi68SXhWS2%5C/K%5C/WK1Jq9LP5bOeYUaOz8AyqkwXyE8cMr4iEwjML34sg092J0VYNY4F37eXkdH4caZt2sR8OYg4SDfwIMRT2SWI1TicpzU2YA3SjM4ohZ7nmZwieloBMs4MgBqlhh16p7Bk%5C/A1QAAAAAAAAABBEsTAAA%3D%22%7D&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-center-login-sh.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=29DF6EC9-D4CF-4A1C-A27C-3E9DF0A9DEB0&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=7967246fefdffa24cbdcc6309f01d25b&timestamp=1798218059941&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line1-sdk-center-login-sh.biligame.net | BODY=
+02:00:59 GET /api/client/share?ad_info=%7B%22asa_token%22%3A%22zdXNuOQFj968uFi854cU2hLd3zhKwVnSxSMCf%5C/hxBt4KsBC7OXTnYQJs%5C/KQ50QefXBKprx5Tsi2Em8LK6lgdzEVDkHAR7fN1ogAAAVADAAABNwAAAICljKqqkPa%5C/VgMsR5uY02vD4j6yWBQgQ3p%2BObN2nGnzog9wojggOHnwT3Agfo6%2Bb1r0QFgq7lO5MJW6wCZOdBb0RDnB7hoNKYGcPMt7q9l2KhJBSJXYkEGMz4Q2TqGiRawdqfIuybMO%2BVr8QbPyQgbXp%2BEoGA2CfOfobQnFGIxXuwAAABmxvATss3yVTQW%2Bd7JXSFMCXpdTPBOzMQiuAAAAnwEgH8hh%2BgX084V7PdrjiYwo%2BoDgIgAAAIYJB3Usk7V%2Byws06g1uAEhywthrLI4d5w0xmYi68SXhWS2%5C/K%5C/WK1Jq9LP5bOeYUaOz8AyqkwXyE8cMr4iEwjML34sg092J0VYNY4F37eXkdH4caZt2sR8OYg4SDfwIMRT2SWI1TicpzU2YA3SjM4ohZ7nmZwieloBMs4MgBqlhh16p7Bk%5C/A1QAAAAAAAAABBEsTAAA%3D%22%7D&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-center-login-sh.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=29DF6EC9-D4CF-4A1C-A27C-3E9DF0A9DEB0&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=88c71bbfb36c8a4da249bf6c5300475c&timestamp=1798218059943&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line1-sdk-center-login-sh.biligame.net | BODY=
+02:00:59 GET /api/client/verify_channel  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+02:00:59   → 伪造应答 200 {"code":0,"message":"success","data":{"channel_id":"1000","sdk_type":2}}
+02:00:59 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+02:00:59 CONNECT | line3-login.biligame.net:443
+02:00:59 POST /collector/api/report  HOST=line1-log.biligame.net | BODY={"logs":[{"kvs":{"event_type":5,"game_id":"812","app_ver":"2.2.1","event_id":"api","app_ver_code":"92","os":"1","pkg_name":"com.bilibili.madoka.2X98Y6PNSZ","chid":"1000","merchant_id":"1","sdk_ver":"5.4.1","bd_id":"4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87","server_id":"-1","sdk_type":"2","is_focus":1,"sn":2,"udid":"C3E4FA36-217F-4C93-83B6-C87E2E58B91B","page_name":"notice","uid":"-1","proid":"1","extensions":"{\"message\":\"api_fail(code:0)\",\"notice\":\"no_notice\",\"uid\":\"no_login\",\"request_id\":\"c2044ed2a3014e05b5dc98a5fbcbffc4\"}","log_type":"CUSTOM"},"log_id"
+02:00:59   → 伪造应答 200 {"code":0}
+02:00:59 GET /api/client/verify_channel  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+02:00:59   → 伪造应答 200 {"code":0,"message":"success","data":{"channel_id":"1000","sdk_type":2}}
+02:01:00 GET /api/client/verify_channel  HOST=line3-login.biligame.net | BODY=
+02:01:00 CONNECT | line3-login.biligame.net:443
+02:01:00 GET /api/client/verify_channel  HOST=line3-login.biligame.net | BODY=
+02:01:00 CONNECT | line1-login.biligame.net:443
+02:01:01 GET /api/client/verify_channel  HOST=line1-login.biligame.net | BODY=
+02:01:01 CONNECT | line3-sdkcenter-login.bilibiligame.net:443
+02:01:01 GET /api/client/verify_channel  HOST=line3-sdkcenter-login.bilibiligame.net | BODY=
+02:01:01   → 伪造应答 200 {"code":0,"message":"success","data":{"channel_id":"1000","sdk_type":2}}
+02:01:14 PASSTHROUGH | api.bilibili.com:443
+02:01:40 CONNECT | gameinfoc.biligame.net:443
+02:01:40 CONNECT | line1-log.biligame.net:443
+02:01:40   TLS 握手失败 gameinfoc.biligame.net: [Errno 54] Connection reset by peer
+02:01:40   TLS 握手失败 line1-log.biligame.net: [Errno 54] Connection reset by peer
+02:01:41 CONNECT | oslogs.umeng.com:443
+02:01:42 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�v   	    p.51�"���'7Y��z����E���3��iz(>�rG�3��u��Y\�=*O?*6<p�|#�էO]�y�2\n�as��NF>�\`0��/�y��'L���l(x�O�Iԫߣ7��ݚ>W{��,����d�� �B�7\n�b���L��ʟ[����("`e}�2&�2-�!�Gד�Sʉǈ<����Cxe�F#������_:�Q_F���RS������]=.�Y��Q�Á�/\������{AD�M�5�[�<�z`�m08�	�Ϊ��J>T�Qg���"p��vp'� ����Zk��g�b-�����v0A{�CCNǇ�R���������""�蘡�&	KI֪��9��'я{��M��,I`w�ϯ�+��h q�n�[X��(*��Xmrɗ�q��:�4��ӿa�[%(��e,A? ^I���� �����k禶�ד�I"��%��
+02:01:42 CONNECT | resolve.umeng.com:443
+02:01:42 GET /resolve  HOST=resolve.umeng.com | BODY=
+02:01:42 CONNECT | cnlogs.umengcloud.com:443
+02:01:43 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�v   	    p.51�"���'7Y��z����E���3��iz(>�rG�3��u��Y\�=*O?*6<p�|#�էO]�y�2\n�as��NF>�\`0��/�y��'L���l(x�O�Iԫߣ7��ݚ>W{��,����d�� �B�7\n�b���L��ʟ[����("`e}�2&�2-�!�Gד�Sʉǈ<����Cxe�F#������_:�Q_F���RS������]=.�Y��Q�Á�/\������{AD�M�5�[�<�z`�m08�	�Ϊ��J>T�Qg���"p��vp'� ����Zk��g�b-�����v0A{�CCNǇ�R���������""�蘡�&	KI֪��9��'я{��M��,I`w�ϯ�+��h q�n�[X��(*��Xmrɗ�q��:�4��ӿa�[%(��e,A? ^I���� �����k禶�ד�I"��%��
+02:01:44 CONNECT | gateway.icloud.com.cn:443
+02:01:45   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+
+===== MITM 会话开始 2026-12-26 02:02:13.102684 =====
+02:02:18 PASSTHROUGH | api.bilibili.com:443
+02:02:59 CONNECT | oslogs.umeng.com:443
+02:02:59 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�v   	    p.51�"���'7Y��z����E���3��iz(>�rG�3��u��Y\�=*O?*6<p�|#�էO]�y�2\n�as��NF>�\`0��/�y��'L���l(x�O�Iԫߣ7��ݚ>W{��,����d�� �B�7\n�b���L��ʟ[����("`e}�2&�2-�!�Gד�Sʉǈ<����Cxe�F#������_:�Q_F���RS������]=.�Y��Q�Á�/\������{AD�M�5�[�<�z`�m08�	�Ϊ��J>T�Qg���"p��vp'� ����Zk��g�b-�����v0A{�CCNǇ�R���������""�蘡�&	KI֪��9��'я{��M��,I`w�ϯ�+��h q�n�[X��(*��Xmrɗ�q��:�4��ӿa�[%(��e,A? ^I���� �����k禶�ד�I"��%��
+02:02:59 CONNECT | resolve.umeng.com:443
+02:02:59 GET /resolve  HOST=resolve.umeng.com | BODY=
+02:02:59 CONNECT | cnlogs.umengcloud.com:443
+02:02:59 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�v   	    p.51�"���'7Y��z����E���3��iz(>�rG�3��u��Y\�=*O?*6<p�|#�էO]�y�2\n�as��NF>�\`0��/�y��'L���l(x�O�Iԫߣ7��ݚ>W{��,����d�� �B�7\n�b���L��ʟ[����("`e}�2&�2-�!�Gד�Sʉǈ<����Cxe�F#������_:�Q_F���RS������]=.�Y��Q�Á�/\������{AD�M�5�[�<�z`�m08�	�Ϊ��J>T�Qg���"p��vp'� ����Zk��g�b-�����v0A{�CCNǇ�R���������""�蘡�&	KI֪��9��'я{��M��,I`w�ϯ�+��h q�n�[X��(*��Xmrɗ�q��:�4��ӿa�[%(��e,A? ^I���� �����k禶�ד�I"��%��
+02:03:04 PASSTHROUGH | static.biligame.net:443
+02:03:04 PASSTHROUGH | api.biligame.net:443
+02:03:04 PASSTHROUGH | p.biligame.com:443
+02:03:04 PASSTHROUGH | static.biligame.net:443
+02:03:04 CONNECT | line1-sdk-app-api.biligame.net:443
+02:03:04 POST /api/agreement/config  HOST=line1-sdk-app-api.biligame.net | BODY=bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-app-api.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/agreement/config&request_id=28F86F9B-C95A-47A3-92D1-075A7AC70E72&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=3ebbf927243818800f645a2654eb401a&timestamp=1798218184967&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=3
+02:03:04   → 规则应答 200 {"code":0,"message":"success","data":{"agreement_list":[],"user_agreement":{},"s
+02:03:04 CONNECT | line1-sdk-center-login-sh.biligame.net:443
+02:03:04 CONNECT | line1-log.biligame.net:443
+02:03:04 CONNECT | line3-sdk-app-api.biligame.net:443
+02:03:04 GET /api/client/share?api_version=1.0&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&channel_id=1000&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=576866C1-A810-4AB3-8F4E-7F2AE05B8C45&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=f46ca4de2009fcd4a8705ec46d82c8c4&timestamp=1798218185031&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line1-sdk-center-login-sh.biligame.net | BODY=
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 POST /collector/api/report  HOST=line1-log.biligame.net | BODY={"logs":[{"kvs":{"event_type":5,"game_id":"812","app_ver":"2.2.1","event_id":"sdk_init","app_ver_code":"92","os":"1","pkg_name":"com.bilibili.madoka.2X98Y6PNSZ","chid":"1000","merchant_id":"1","sdk_ver":"5.4.1","bd_id":"4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87","server_id":"-1","sdk_type":"2","is_focus":1,"sn":0,"udid":"C3E4FA36-217F-4C93-83B6-C87E2E58B91B","page_name":"","uid":"-1","proid":"1","log_type":"CUSTOM"},"log_id":"17661620-8099-4A66-A33B-BC211916357A","level":2,"ts":1798218185031,"trace_id":"EFDE214D-3051-4F30-8E72-CF240CBCEF1C"}]}
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 CONNECT | line1-sdk-center-login-sh.biligame.net:443
+02:03:04 CONNECT | line1-sdk-center-login-sh.biligame.net:443
+02:03:04 GET /api/client/verify_channel  HOST=line3-sdk-app-api.biligame.net | BODY=
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 GET /api/client/share?ad_info=%7B%22asa_token%22%3A%22mMAvMN0DJajjJSMg5d1xetTZchBsgxRvwYLgOZ5s9HcmlQP7dJLU%2BwJECIfzyR%5C/6SZz9FtEKwwSCQ9%5C/sobR7age0xtdwkohkcgAAAVADAAABNwAAAICljKqqkPa%5C/VgMsR5uY02vD4j6yWBQgQ3p%2BObN2nGnzog9wojggOHnwT3Agfo6%2Bb1r0QFgq7lO5MJW6wCZOdBb0RDnB7hoNKYGcPMt7q9l2KhJBSJXYkEGMz4Q2TqGiRawdqfIuybMO%2BVr8QbPyQgbXp%2BEoGA2CfOfobQnFGIxXuwAAABmxvATss3yVTQW%2Bd7JXSFMCXpdTPBOzMQiuAAAAnwEgH8hh%2BgX084V7PdrjiYwo%2BoDgIgAAAIYJB3Usk7V%2Byws06g1uAEhywthrLI4d5w0xmYi68SXhWS2%5C/K%5C/WK1Jq9LP5bOeYUaOz8AyqkwXyE8cMr4iEwjML34sg092J0VYNY4F37eXkdH4caZt2sR8OYg4SDfwIMRT2SWI1TicpzU2YA3SjM4ohZ7nmZwieloBMs4MgBqlhh16p7Bk%5C/A1QAAAAAAAAABBEsTAAA%3D%22%7D&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-center-login-sh.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=899EB1AB-2BEE-4A6D-9127-88B7F73E75B8&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=abfd3a209177ac3226453ab8c4240396&timestamp=1798218185041&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line1-sdk-center-login-sh.biligame.net | BODY=
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 GET /api/client/share?ad_info=%7B%22asa_token%22%3A%22mMAvMN0DJajjJSMg5d1xetTZchBsgxRvwYLgOZ5s9HcmlQP7dJLU%2BwJECIfzyR%5C/6SZz9FtEKwwSCQ9%5C/sobR7age0xtdwkohkcgAAAVADAAABNwAAAICljKqqkPa%5C/VgMsR5uY02vD4j6yWBQgQ3p%2BObN2nGnzog9wojggOHnwT3Agfo6%2Bb1r0QFgq7lO5MJW6wCZOdBb0RDnB7hoNKYGcPMt7q9l2KhJBSJXYkEGMz4Q2TqGiRawdqfIuybMO%2BVr8QbPyQgbXp%2BEoGA2CfOfobQnFGIxXuwAAABmxvATss3yVTQW%2Bd7JXSFMCXpdTPBOzMQiuAAAAnwEgH8hh%2BgX084V7PdrjiYwo%2BoDgIgAAAIYJB3Usk7V%2Byws06g1uAEhywthrLI4d5w0xmYi68SXhWS2%5C/K%5C/WK1Jq9LP5bOeYUaOz8AyqkwXyE8cMr4iEwjML34sg092J0VYNY4F37eXkdH4caZt2sR8OYg4SDfwIMRT2SWI1TicpzU2YA3SjM4ohZ7nmZwieloBMs4MgBqlhh16p7Bk%5C/A1QAAAAAAAAABBEsTAAA%3D%22%7D&bd_id=4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87&c=1&channel_id=1000&domain=line1-sdk-center-login-sh.biligame.net&domain_switch_count=0&game_id=812&merchant_id=1&req_method=/api/client/share&request_id=899EB1AB-2BEE-4A6D-9127-88B7F73E75B8&sdk_log_type=3&sdk_type=2&sdk_ver=5.4.1&server_id=1036&sign=278d5bfa11ce68fe1e23eab0078116a9&timestamp=1798218185042&udid=C3E4FA36-217F-4C93-83B6-C87E2E58B91B&version=1  HOST=line1-sdk-center-login-sh.biligame.net | BODY=
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 CONNECT | line3-sdk-center-login-sh.biligame.net:443
+02:03:04 GET /api/client/verify_channel  HOST=line3-sdk-center-login-sh.biligame.net | BODY=
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 CONNECT | line3-login.biligame.net:443
+02:03:04 GET /api/client/verify_channel  HOST=line3-login.biligame.net | BODY=
+02:03:04   → 兜底应答 200 通用信封
+02:03:04 CONNECT | line1-log.biligame.net:443
+02:03:05 POST /collector/api/report  HOST=line1-log.biligame.net | BODY={"logs":[{"kvs":{"event_type":5,"game_id":"812","app_ver":"2.2.1","event_id":"api","app_ver_code":"92","os":"1","pkg_name":"com.bilibili.madoka.2X98Y6PNSZ","chid":"1000","merchant_id":"1","sdk_ver":"5.4.1","bd_id":"4CF28EC1-A534-4391-969F-EA3173588AFA-C3E4FA36-217F-4C93-83B6-C87","server_id":"-1","sdk_type":"2","is_focus":1,"sn":2,"udid":"C3E4FA36-217F-4C93-83B6-C87E2E58B91B","page_name":"notice","uid":"-1","proid":"1","extensions":"{\"message\":\"api_fail(code:0)\",\"notice\":\"no_notice\",\"uid\":\"no_login\",\"request_id\":\"4c7823eefff145218b77f1536f71cf61\"}","log_type":"CUSTOM"},"log_id"
+02:03:05   → 兜底应答 200 通用信封
+02:03:14 PASSTHROUGH | api.bilibili.com:443
+02:04:14 PASSTHROUGH | api.bilibili.com:443
+02:05:14 PASSTHROUGH | api.bilibili.com:443
+02:05:21 CONNECT | gameinfoc.biligame.net:443
+02:05:21 CONNECT | line1-log.biligame.net:443
+02:05:21   TLS 握手失败 line1-log.biligame.net: [Errno 54] Connection reset by peer
+02:05:21   TLS 握手失败 gameinfoc.biligame.net: [Errno 54] Connection reset by peer
+02:05:22 CONNECT | api.rc-backup.com:443
+02:05:22 CONNECT | api.rc-backup.com:443
+02:05:22 CONNECT | gateway.icloud.com.cn:443
+02:05:22 CONNECT | oslogs.umeng.com:443
+02:05:22 GET /v1/subscribers/$RCAnonymousID%3AB397171173374E129F3466E65B1DE806/offerings  HOST=api.rc-backup.com | BODY=
+02:05:22   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:05:22 POST /v1/config/app  HOST=api.rc-backup.com | BODY={"prefetched_blobs":["49iqplpyBYJYe9JaGFEcrR6VPLfx6yUt"],"app_user_id":"$RCAnonymousID:B397171173374E129F3466E65B1DE806","fetch_context":"foreground","manifest":"v1.1798187884.ad_rewards:LLj1JKjIcLfv,audiences:LLj1JKjIcLfv,checkpoint_rules:LLj1JKjIcLfv,product_entitlement_mapping:_CrSuhFKSIQS,sdk_settings:tiyyCdwG1ywY,sources:2_lf71Qb4nQ6,subscriber_dimensions:pncXhGsSINYm,ui_config:LLj1JKjIcLfv,workflows:LLj1JKjIcLfv"}
+02:05:22 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�R   	   p����P��:�`̱�H����bo�Ä�K�v����D(�"���Q��o��O:�Bʮ�I���,A�غ�Ɂ_�*7�0��R��9�E(&&�7P�F�(�"הX�5>���/x��B8�-�F�������E}���Omr>�g�����+\nzⱁ��OD>����Vc������ϭYw�m?�Y�3�Ȕ뾅�>J��"��1$\n�O����z&<�Gb#�II�'���˃2Xs�|����R���p�	�m�i�9�\��+W.�P�$��'I�Uq�s��3ʍ�͡��tN�Y4�:L�mc�zyj�R���[������]p{f�����cn�OP�w�|UV���k���PWZ��^��G� ���S:��3��)�·��mv�xl�����������2˛M�*���(��j;��si�i���xn�ύ1�X����o)�g>
+02:05:22 CONNECT | resolve.umeng.com:443
+02:05:22 GET /resolve  HOST=resolve.umeng.com | BODY=
+02:05:22 CONNECT | cnlogs.umengcloud.com:443
+02:05:22 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�R   	   p����P��:�`̱�H����bo�Ä�K�v����D(�"���Q��o��O:�Bʮ�I���,A�غ�Ɂ_�*7�0��R��9�E(&&�7P�F�(�"הX�5>���/x��B8�-�F�������E}���Omr>�g�����+\nzⱁ��OD>����Vc������ϭYw�m?�Y�3�Ȕ뾅�>J��"��1$\n�O����z&<�Gb#�II�'���˃2Xs�|����R���p�	�m�i�9�\��+W.�P�$��'I�Uq�s��3ʍ�͡��tN�Y4�:L�mc�zyj�R���[������]p{f�����cn�OP�w�|UV���k���PWZ��^��G� ���S:��3��)�·��mv�xl�����������2˛M�*���(��j;��si�i���xn�ύ1�X����o)�g>
+02:05:22 CONNECT | oslogs.umeng.com:443
+02:05:22 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�R   	   p����P��:�`̱�H����bo�Ä�K�v����D(�"���Q��o��O:�Bʮ�I���,A�غ�Ɂ_�*7�0��R��9�E(&&�7P�F�(�"הX�5>���/x��B8�-�F�������E}���Omr>�g�����+\nzⱁ��OD>����Vc������ϭYw�m?�Y�3�Ȕ뾅�>J��"��1$\n�O����z&<�Gb#�II�'���˃2Xs�|����R���p�	�m�i�9�\��+W.�P�$��'I�Uq�s��3ʍ�͡��tN�Y4�:L�mc�zyj�R���[������]p{f�����cn�OP�w�|UV���k���PWZ��^��G� ���S:��3��)�·��mv�xl�����������2˛M�*���(��j;��si�i���xn�ύ1�X����o)�g>
+02:05:22 CONNECT | cnlogs.umengcloud.com:443
+02:05:23 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�R   	   p����P��:�`̱�H����bo�Ä�K�v����D(�"���Q��o��O:�Bʮ�I���,A�غ�Ɂ_�*7�0��R��9�E(&&�7P�F�(�"הX�5>���/x��B8�-�F�������E}���Omr>�g�����+\nzⱁ��OD>����Vc������ϭYw�m?�Y�3�Ȕ뾅�>J��"��1$\n�O����z&<�Gb#�II�'���˃2Xs�|����R���p�	�m�i�9�\��+W.�P�$��'I�Uq�s��3ʍ�͡��tN�Y4�:L�mc�zyj�R���[������]p{f�����cn�OP�w�|UV���k���PWZ��^��G� ���S:��3��)�·��mv�xl�����������2˛M�*���(��j;��si�i���xn�ύ1�X����o)�g>
+02:05:23 CONNECT | gateway.icloud.com.cn:443
+02:05:23   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:15 PASSTHROUGH | api.bilibili.com:443
+02:06:34 CONNECT | oslogs.umeng.com:443
+02:06:34 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�R   	   p����P��:�`̱�H����bo�Ä�K�v����D(�"���Q��o��O:�Bʮ�I���,A�غ�Ɂ_�*7�0��R��9�E(&&�7P�F�(�"הX�5>���/x��B8�-�F�������E}���Omr>�g�����+\nzⱁ��OD>����Vc������ϭYw�m?�Y�3�Ȕ뾅�>J��"��1$\n�O����z&<�Gb#�II�'���˃2Xs�|����R���p�	�m�i�9�\��+W.�P�$��'I�Uq�s��3ʍ�͡��tN�Y4�:L�mc�zyj�R���[������]p{f�����cn�OP�w�|UV���k���PWZ��^��G� ���S:��3��)�·��mv�xl�����������2˛M�*���(��j;��si�i���xn�ύ1�X����o)�g>
+02:06:34 CONNECT | resolve.umeng.com:443
+02:06:34 GET /resolve  HOST=resolve.umeng.com | BODY=
+02:06:34 CONNECT | cnlogs.umengcloud.com:443
+02:06:34 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.�R   	   p����P��:�`̱�H����bo�Ä�K�v����D(�"���Q��o��O:�Bʮ�I���,A�غ�Ɂ_�*7�0��R��9�E(&&�7P�F�(�"הX�5>���/x��B8�-�F�������E}���Omr>�g�����+\nzⱁ��OD>����Vc������ϭYw�m?�Y�3�Ȕ뾅�>J��"��1$\n�O����z&<�Gb#�II�'���˃2Xs�|����R���p�	�m�i�9�\��+W.�P�$��'I�Uq�s��3ʍ�͡��tN�Y4�:L�mc�zyj�R���[������]p{f�����cn�OP�w�|UV���k���PWZ��^��G� ���S:��3��)�·��mv�xl�����������2˛M�*���(��j;��si�i���xn�ύ1�X����o)�g>
+02:06:34 CONNECT | platform.deepseek.com:443
+02:06:35 PASSTHROUGH | bag.itunes.apple.com:443
+02:06:35 GET /api/v0/client/settings?did=1543f139-b1cc-4c6b-9c46-873648a1561b  HOST=platform.deepseek.com | BODY=
+02:06:35 CONNECT | platform.deepseek.com:443
+02:06:35 CONNECT | platform.deepseek.com:443
+02:06:35 CONNECT | platform.deepseek.com:443
+02:06:35 GET /api/v0/users/get_api_keys  HOST=platform.deepseek.com | BODY=
+02:06:35 GET /api/v0/project/list?status=ALL  HOST=platform.deepseek.com | BODY=
+02:06:35 GET /api/v0/client/settings?did=1543f139-b1cc-4c6b-9c46-873648a1561b&scope=web_upgrade  HOST=platform.deepseek.com | BODY=
+02:06:40 CONNECT | api.rc-backup.com:443
+02:06:40 CONNECT | api.rc-backup.com:443
+02:06:40 CONNECT | gateway.icloud.com.cn:443
+02:06:40 POST /v1/config/app  HOST=api.rc-backup.com | BODY={"fetch_context":"foreground","app_user_id":"$RCAnonymousID:B397171173374E129F3466E65B1DE806","prefetched_blobs":["49iqplpyBYJYe9JaGFEcrR6VPLfx6yUt"],"manifest":"v1.1798187884.ad_rewards:LLj1JKjIcLfv,audiences:LLj1JKjIcLfv,checkpoint_rules:LLj1JKjIcLfv,product_entitlement_mapping:_CrSuhFKSIQS,sdk_settings:tiyyCdwG1ywY,sources:2_lf71Qb4nQ6,subscriber_dimensions:pncXhGsSINYm,ui_config:LLj1JKjIcLfv,workflows:LLj1JKjIcLfv"}
+02:06:40   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:40 GET /v1/subscribers/$RCAnonymousID%3AB397171173374E129F3466E65B1DE806/offerings  HOST=api.rc-backup.com | BODY=
+02:06:40 CONNECT | gateway.icloud.com.cn:443
+02:06:40 CONNECT | gateway.icloud.com.cn:443
+02:06:40   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:40   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:40 CONNECT | gateway.icloud.com.cn:443
+02:06:40   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:40 CONNECT | gateway.icloud.com.cn:443
+02:06:40   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:40 CONNECT | oslogs.umeng.com:443
+02:06:40 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p����P��:�`�n���3Cc��y���d5�puþ��F�'c��.�-������@ �=W%�Ĉ��^j5����.����� ȋE_Z�ȴ�dkګ"�]�+]+�B�z׷����+G��8�G��.���B(z��#1�'G���6�߯�^·�)m%CAM�5�w�2��W�4cW&�N�jݎ�)�0:����i��z h��*���I�=g�+�\7e��������8����s4ɏh��U�~c�P��O_����SdJ6崳2y|��*@�I��9�h��CD�>�L2$R�o&��O>���J?V���'Tj�k�2R��K��<�\9����� ��#�}���AtJ��V4���L�����R~k�]@�\�}��\��W�n�L���n������C�w|=�|���^.�6�c���2��'��b�#A�C;���eP
+02:06:40 CONNECT | cnlogs.umengcloud.com:443
+02:06:40 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p����P��:�`�n���3Cc��y���d5�puþ��F�'c��.�-������@ �=W%�Ĉ��^j5����.����� ȋE_Z�ȴ�dkګ"�]�+]+�B�z׷����+G��8�G��.���B(z��#1�'G���6�߯�^·�)m%CAM�5�w�2��W�4cW&�N�jݎ�)�0:����i��z h��*���I�=g�+�\7e��������8����s4ɏh��U�~c�P��O_����SdJ6崳2y|��*@�I��9�h��CD�>�L2$R�o&��O>���J?V���'Tj�k�2R��K��<�\9����� ��#�}���AtJ��V4���L�����R~k�]@�\�}��\��W�n�L���n������C�w|=�|���^.�6�c���2��'��b�#A�C;���eP
+02:06:45 CONNECT | gateway.icloud.com.cn:443
+02:06:46   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:06:56 CONNECT | gateway.icloud.com.cn:443
+02:06:56   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:07:13 PASSTHROUGH | bag.itunes.apple.com:443
+02:07:14 PASSTHROUGH | api.bilibili.com:443
+02:07:18 CONNECT | gateway.icloud.com.cn:443
+02:07:18   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:08:00 CONNECT | gateway.icloud.com.cn:443
+02:08:00   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:08:14 PASSTHROUGH | api.bilibili.com:443
+02:09:14 PASSTHROUGH | api.bilibili.com:443
+02:09:22 CONNECT | gateway.icloud.com.cn:443
+02:09:22   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:09:36 PASSTHROUGH | iphone-ld.apple.com:443
+02:09:36 PASSTHROUGH | iphone-ld.apple.com:443
+02:10:15 PASSTHROUGH | api.bilibili.com:443
+02:11:02 CONNECT | oslogs.umeng.com:443
+02:11:02 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p����P��:�`�n���3Cc��y���d5�puþ��F�'c��.�-������@ �=W%�Ĉ��^j5����.����� ȋE_Z�ȴ�dkګ"�]�+]+�B�z׷����+G��8�G��.���B(z��#1�'G���6�߯�^·�)m%CAM�5�w�2��W�4cW&�N�jݎ�)�0:����i��z h��*���I�=g�+�\7e��������8����s4ɏh��U�~c�P��O_����SdJ6崳2y|��*@�I��9�h��CD�>�L2$R�o&��O>���J?V���'Tj�k�2R��K��<�\9����� ��#�}���AtJ��V4���L�����R~k�]@�\�}��\��W�n�L���n������C�w|=�|���^.�6�c���2��'��b�#A�C;���eP
+02:11:02 CONNECT | resolve.umeng.com:443
+02:11:02 GET /resolve  HOST=resolve.umeng.com | BODY=
+02:11:02 CONNECT | cnlogs.umengcloud.com:443
+02:11:02 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p����P��:�`�n���3Cc��y���d5�puþ��F�'c��.�-������@ �=W%�Ĉ��^j5����.����� ȋE_Z�ȴ�dkګ"�]�+]+�B�z׷����+G��8�G��.���B(z��#1�'G���6�߯�^·�)m%CAM�5�w�2��W�4cW&�N�jݎ�)�0:����i��z h��*���I�=g�+�\7e��������8����s4ɏh��U�~c�P��O_����SdJ6崳2y|��*@�I��9�h��CD�>�L2$R�o&��O>���J?V���'Tj�k�2R��K��<�\9����� ��#�}���AtJ��V4���L�����R~k�]@�\�}��\��W�n�L���n������C�w|=�|���^.�6�c���2��'��b�#A�C;���eP
+02:11:06 CONNECT | rmonitor.qq.com:443
+02:11:06 CONNECT | cdnimg.3g.qq.com:443
+02:11:06 CONNECT | rmonitor.qq.com:443
+02:11:06 CONNECT | configsvr.msf.3g.qq.com:443
+02:11:06 CONNECT | i.gtimg.cn:443
+02:11:06 CONNECT | tangram.e.qq.com:443
+02:11:06 CONNECT | snowflake.qq.com:443
+02:11:06 CONNECT | data.ab.qq.com:443
+02:11:07 GET /qq_product_operations/nettest/index.html?r=1123755231&bssid=  HOST=cdnimg.3g.qq.com | BODY=
+02:11:07 CONNECT | rdelivery.qq.com:443
+02:11:07 CONNECT | tux.qq.com:443
+02:11:07 CONNECT | i.gtimg.cn:443
+02:11:07 CONNECT | tdid.m.qq.com:443
+02:11:07 CONNECT | ipv4.gdt.qq.com:443
+02:11:07 CONNECT | wuji.video.qq.com:443
+02:11:08 CONNECT | lbs.map.qq.com:443
+02:11:08 POST /appconfig/v7/config/900033426/  HOST=rmonitor.qq.com | BODY=�      ]�M�� ��gC�,^5�l�Af��R@����K���a�x�4�����%���L&p�)l�^|g���*�笌um:�����[;���\�˴χ�>�������c�T�С靕����|j��dv��J���ɘ�s݈���#���P�:)�#ZKn���f�+�,��d�r�t�3L9���=I���	t 4�P�  
+02:11:08 POST /v1/900033426/upload-json?nonce=CD05F1A6776A44574BFF4C935C09CBA0&timestamp=1798218666  HOST=rmonitor.qq.com | BODY=�c?6f!�q� q`�D	9�k�Z'�eZz�CF���,�gG��Y��[Q~���2s2�f�����sn�1�y%v��UY�J9�W[`����p��x<N��<��[�Ol���>��]4��:�B(�����E�VcY18W�\4N�8p^l0�/��k���JU3^�"N�K0�n�bz��'L���6�ض������;{�iu�K5'�E3*"�����Jљ�u�z���n�s�F�8�ES�qS�e)\nkD�5����6%�,a����c�h��Ȃ�c��a�S����ņ�o*��U�@b�'�^�aF	���a��JH��j1\n�ӭPb���\n4<"R5ࠧ�|���:������gcwL7�i��O�-��̊�$He�&��\l������b��:�EN���$����K�X���=!$��;0(L�n�:v�ä���Pr+A�/(�a�=qyQ�ָJ<b���hh���m�ixĪlsj��Ih�@��n�p$ĎL2�8ƿP7f(䀾��/8\n���ɵ�ku[�4 O��~�B����}$$�2@��k�_���r�a]i?��B�cSX�ߌ�>��rV"V+~�]x~
+02:11:08 CONNECT | rmonitor.qq.com:443
+02:11:08 CONNECT | rmonitor.qq.com:443
+02:11:08 CONNECT | rmonitor.qq.com:443
+02:11:08 CONNECT | rmonitor.qq.com:443
+02:11:08 CONNECT | rmonitor.qq.com:443
+02:11:08 PASSTHROUGH | amp-api-edge.apps.apple.com:443
+02:11:08 CONNECT | sdkreport.e.qq.com:443
+02:11:08 CONNECT | cloud.tgpa.qq.com:443
+02:11:09 CONNECT | vv.video.qq.com:443
+02:11:09 CONNECT | vv.video.qq.com:443
+02:11:09 GET /club/item/parcel/client_wording.json  HOST=i.gtimg.cn | BODY=
+02:11:09 POST /configsvr/serverlist.jsp  HOST=configsvr.msf.3g.qq.com | BODY=�ԃmh�M�_���<��H�(i�Z"dw��S��$rmN:�}G�;0YNM/��>X����#��`��+��0�ts�Y��l9"�.����m�E)W�6�tY�L�����/�sy*�bf,٩��jJ�_L����m�x;���9���I�tu���H�S�(�`'d߸����h�Ɲ���q��z��⺩r�wB@�9m{N���\n���� 
+02:11:11 POST /updateSetting  HOST=tangram.e.qq.com | BODY={"sdk":{"sdkv":"4.554.0","sdk_st":1},"app":{"an":"com.tencent.mqq","appv":"9.3.86","appkey":"1109803375"},"sig":{},"dev":{"osv":"26.4.1","ebid":"fbf4940edf1ac52e83d2dd1adf3c550d","os":"ios","md":"iPhone16,2","iv":"B191EA14-D621-4A45-A114-06111AA512C6"}}
+02:11:11 POST /ola/v2  HOST=snowflake.qq.com | BODY={"cpt":"2","ext":"{\"app_key\":\"0M2003OIIM08YV9M\"}","nn":"718431971f8add88","pms":"BEbTdwtFoVuUeZSv9em3Tlsen7gYrpVCc\/ZCEMXu+xMoLuJnWBS4WXRqJj2DjURGrjP+o9lLCE3h8bXr30eRH5l8ibrHXifODTQemcKE8bsbKq6p8ylUOWsjWpgxOXiR8rLx+U3rJbYN01GZ1k7B9lYOGwDfyClHVEgee\/WDKmkB66tkqTUpzc+QoIgEkIpp9c7kv5S+T7W\/zLXt2tt97DJHBA\/7a6aMChldRWr0kmkZVWI0t\/hqWTcQJioKXDmHFv2thVoK2tRMhZE5Gb2FKiX7SdzT8sXzvFOrCZlOjxlI6JHbY2z8NRUf04yhiELf0\/zghR5NjVC6lD1HSjVjPflvRXfuYyO8TRJJ6aJ+dX2WRm8bZKZgExCAwOxRdM42","sn":"4c438510e722000ed899141ce0e7ae21a1f185abf237f32c86460000000000000000","tm":"1798218666972"}
+02:11:12 PASSTHROUGH | gspe79-ssl.ls.apple.com:443
+02:11:12 CONNECT | api.rc-backup.com:443
+02:11:12 CONNECT | api.rc-backup.com:443
+02:11:12 CONNECT | gateway.icloud.com.cn:443
+02:11:12   TLS 握手失败 data.ab.qq.com: [Errno 22] Invalid argument
+02:11:12 CONNECT | oslogs.umeng.com:443
+02:11:13   TLS 握手失败 rdelivery.qq.com: [Errno 22] Invalid argument
+02:11:14   TLS 握手失败 i.gtimg.cn: [Errno 22] Invalid argument
+02:11:14   TLS 握手失败 tux.qq.com: [Errno 22] Invalid argument
+02:11:14   TLS 握手失败 tdid.m.qq.com: [Errno 22] Invalid argument
+02:11:14 PASSTHROUGH | api.bilibili.com:443
+02:11:15   TLS 握手失败 wuji.video.qq.com: [Errno 22] Invalid argument
+02:11:16   TLS 握手失败 ipv4.gdt.qq.com: [Errno 22] Invalid argument
+02:11:16   TLS 握手失败 lbs.map.qq.com: [Errno 22] Invalid argument
+02:11:16   TLS 握手失败 rmonitor.qq.com: [Errno 22] Invalid argument
+02:11:16   TLS 握手失败 rmonitor.qq.com: [Errno 22] Invalid argument
+02:11:16   TLS 握手失败 rmonitor.qq.com: [Errno 22] Invalid argument
+02:11:16   TLS 握手失败 rmonitor.qq.com: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:11:16   TLS 握手失败 rmonitor.qq.com: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:11:17   TLS 握手失败 sdkreport.e.qq.com: [Errno 22] Invalid argument
+02:11:18   TLS 握手失败 cloud.tgpa.qq.com: [Errno 22] Invalid argument
+02:11:19   TLS 握手失败 vv.video.qq.com: [Errno 22] Invalid argument
+02:11:19   TLS 握手失败 vv.video.qq.com: [Errno 22] Invalid argument
+02:11:19 POST /v1/config/app  HOST=api.rc-backup.com | BODY={"manifest":"v1.1798187884.ad_rewards:LLj1JKjIcLfv,audiences:LLj1JKjIcLfv,checkpoint_rules:LLj1JKjIcLfv,product_entitlement_mapping:_CrSuhFKSIQS,sdk_settings:tiyyCdwG1ywY,sources:2_lf71Qb4nQ6,subscriber_dimensions:pncXhGsSINYm,ui_config:LLj1JKjIcLfv,workflows:LLj1JKjIcLfv","fetch_context":"foreground","app_user_id":"$RCAnonymousID:B397171173374E129F3466E65B1DE806","prefetched_blobs":["49iqplpyBYJYe9JaGFEcrR6VPLfx6yUt"]}
+02:11:19   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:11:19 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p.51�"���'7Y��F�� �#�oRs+.�����eI�~�e�0�!��v�I�&P�'z�[�@�V?�-��K��'� �ɵ����H�jvxq$\n�g��6��ڶԡ���"K�}*H�Oǲ�y�Y�Ƌ�dvL&5ge�d��$��;��¡�~�Ֆo�n��N����F~7r��\n ����(b#ޖ�� ��`=S�䤁Y���G�k�� n���/mG*21�ƅ[��'S��xLc6�׾<�P�>������HPcc)�i��"�/�@��h�5asŠLż����s�f�+�R~����I�ג����gܮQ�6��h�ƦM�o�$V.F�Δ ��u��C�x�)D<���	(?"36`���8{������G����6)��\n������������(�`�&��V n�[a��\��:t=y�9�e��q�. ���
+02:11:19 GET /v1/subscribers/$RCAnonymousID%3AB397171173374E129F3466E65B1DE806/offerings  HOST=api.rc-backup.com | BODY=
+02:11:19 CONNECT | cnlogs.umengcloud.com:443
+02:11:19 CONNECT | gateway.icloud.com.cn:443
+02:11:19 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p.51�"���'7Y��F�� �#�oRs+.�����eI�~�e�0�!��v�I�&P�'z�[�@�V?�-��K��'� �ɵ����H�jvxq$\n�g��6��ڶԡ���"K�}*H�Oǲ�y�Y�Ƌ�dvL&5ge�d��$��;��¡�~�Ֆo�n��N����F~7r��\n ����(b#ޖ�� ��`=S�䤁Y���G�k�� n���/mG*21�ƅ[��'S��xLc6�׾<�P�>������HPcc)�i��"�/�@��h�5asŠLż����s�f�+�R~����I�ג����gܮQ�6��h�ƦM�o�$V.F�Δ ��u��C�x�)D<���	(?"36`���8{������G����6)��\n������������(�`�&��V n�[a��\��:t=y�9�e��q�. ���
+02:11:19   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:12:04 CONNECT | gateway.icloud.com.cn:443
+02:12:04   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:12:14 PASSTHROUGH | api.bilibili.com:443
+02:12:18 CONNECT | cm.bilibili.com:443
+02:12:18 POST /cm/api/conversion/mobile/v2  HOST=cm.bilibili.com | BODY=� <�Ƭ��0�K2��tEݺn@^��Qj!�=�7����%�er%5�ҩ�8EP���|}I�b��vL��/uX@*L.��ޚNn���@~a�p�ZcѢ1�n\n?ŝ��,j���Y����8;�[f��.��,���Wg4r���~�`#�6S�2��2�MQ�4R���N�.G�����*F;� U�LyTIš����s$ e<�ȱ~���B}��Qs���ynT�a�?��U��ρ�#�4\n���m�e��U�e�lV�=ia/e�s��s:6\n�aڃ`)��7�!=� �)��49 f�=�7v5�2<3�/ d(=�!=d�C%�6����9U������G����[/=���4dfÌ:	�1RjѮg]h-"��~�D��6�G�)�r�?�����E��q�s�c}��o,�l��\�(�B?���7U:zY�,V�~�Xm��t����.�)����<IC'���u4.�%�G�ԓ�����v�8���4J�!\n�����o�X�6<�U!�i��%�6�H���&~��|q��C��&���<��W����t^���%���%Hu6o�&�Sb
+02:13:14 PASSTHROUGH | api.bilibili.com:443
+02:14:14 PASSTHROUGH | api.bilibili.com:443
+02:14:34 PASSTHROUGH | bag.itunes.apple.com:443
+02:15:15 PASSTHROUGH | api.bilibili.com:443
+02:16:15 PASSTHROUGH | api.bilibili.com:443
+02:16:26 CONNECT | aspect-upush.umeng.com:443
+02:16:26 CONNECT | oslogs.umeng.com:443
+02:16:28 POST /unify_logs  HOST=oslogs.umeng.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p.51�"���'7Y��F�� �#�oRs+.�����eI�~�e�0�!��v�I�&P�'z�[�@�V?�-��K��'� �ɵ����H�jvxq$\n�g��6��ڶԡ���"K�}*H�Oǲ�y�Y�Ƌ�dvL&5ge�d��$��;��¡�~�Ֆo�n��N����F~7r��\n ����(b#ޖ�� ��`=S�䤁Y���G�k�� n���/mG*21�ƅ[��'S��xLc6�׾<�P�>������HPcc)�i��"�/�@��h�5asŠLż����s�f�+�R~����I�ג����gܮQ�6��h�ƦM�o�$V.F�Δ ��u��C�x�)D<���	(?"36`���8{������G����6)��\n������������(�`�&��V n�[a��\��:t=y�9�e��q�. ���
+02:16:28 POST /occa/v1/event/report  HOST=aspect-upush.umeng.com | BODY=*�ob`6d?i~M�ab�"��YF1�.�xц���L���J�A��׺8u �꫆d�-���*y=�-�%�)�c d��<V�S�!��/��p��K�\Q*�<��}�T(VU��Ϯ롆.ʣ3O>wٰ\g�&F"8��W�������2��'t�V������4j���Mzwe]�_E��8ʿ�C���(X�8诿�x�໻ QDS��a�?���
+02:16:28 CONNECT | resolve.umeng.com:443
+02:16:28 GET /resolve  HOST=resolve.umeng.com | BODY=
+02:16:28 CONNECT | cnlogs.umengcloud.com:443
+02:16:28 POST /unify_logs  HOST=cnlogs.umengcloud.com | BODY=    V1.1    5fead3b8adb42d5826937abe    @d8b0bcf122b1c9002784bb1756b12c96bdcf3841c05f3e02d9f02f2c36504669   %� k.��   	   p.51�"���'7Y��F�� �#�oRs+.�����eI�~�e�0�!��v�I�&P�'z�[�@�V?�-��K��'� �ɵ����H�jvxq$\n�g��6��ڶԡ���"K�}*H�Oǲ�y�Y�Ƌ�dvL&5ge�d��$��;��¡�~�Ֆo�n��N����F~7r��\n ����(b#ޖ�� ��`=S�䤁Y���G�k�� n���/mG*21�ƅ[��'S��xLc6�׾<�P�>������HPcc)�i��"�/�@��h�5asŠLż����s�f�+�R~����I�ג����gܮQ�6��h�ƦM�o�$V.F�Δ ��u��C�x�)D<���	(?"36`���8{������G����6)��\n������������(�`�&��V n�[a��\��:t=y�9�e��q�. ���
+02:16:39 PASSTHROUGH | bag.itunes.apple.com:443
+02:16:39 PASSTHROUGH | testflight.apple.com:443
+02:16:40 PASSTHROUGH | testflight.apple.com:443
+02:16:40 PASSTHROUGH | fpinit.itunes.apple.com:443
+02:16:40 PASSTHROUGH | xp.apple.com:443
+02:16:40 PASSTHROUGH | testflight.apple.com:443
+02:16:55 CONNECT | gateway.icloud.com.cn:443
+02:16:55 CONNECT | api.rc-backup.com:443
+02:16:55 CONNECT | api.rc-backup.com:443
+02:16:55   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:16:55 POST /v1/config/app  HOST=api.rc-backup.com | BODY={"fetch_context":"foreground","app_user_id":"$RCAnonymousID:B397171173374E129F3466E65B1DE806","manifest":"v1.1798187884.ad_rewards:LLj1JKjIcLfv,audiences:LLj1JKjIcLfv,checkpoint_rules:LLj1JKjIcLfv,product_entitlement_mapping:_CrSuhFKSIQS,sdk_settings:tiyyCdwG1ywY,sources:2_lf71Qb4nQ6,subscriber_dimensions:pncXhGsSINYm,ui_config:LLj1JKjIcLfv,workflows:LLj1JKjIcLfv","prefetched_blobs":["49iqplpyBYJYe9JaGFEcrR6VPLfx6yUt"]}
+02:16:55 GET /v1/subscribers/$RCAnonymousID%3AB397171173374E129F3466E65B1DE806/offerings  HOST=api.rc-backup.com | BODY=
+02:16:55 CONNECT | gateway.icloud.com.cn:443
+02:16:55   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:16:57 PASSTHROUGH | mesu.apple.com:443
+02:16:57 PASSTHROUGH | wps.apple.com:443
+02:16:57 CONNECT | gateway.icloud.com.cn:443
+02:16:58   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:16:58 CONNECT | ssl.gstatic.com:443
+02:16:58 CONNECT | gateway.icloud.com.cn:443
+02:16:58 PASSTHROUGH | configuration.ls.apple.com:443
+02:16:58 CONNECT | p234-quota.icloud.com.cn:443
+02:16:58   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:16:58 GET /suggest-dev/external/head-suggest/model_config.txt  HOST=ssl.gstatic.com | BODY=
+02:16:58 CONNECT | gateway.icloud.com.cn:443
+02:16:59   TLS 握手失败 p234-quota.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:16:59   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:16:59 PASSTHROUGH | bag.itunes.apple.com:443
+02:16:59 PASSTHROUGH | gsp10-ssl.apple.com:443
+02:17:00 PASSTHROUGH | gsp10-ssl.apple.com:443
+02:17:02 CONNECT | platform.deepseek.com:443
+02:17:02 GET /usage  HOST=platform.deepseek.com | BODY=
+02:17:03 CONNECT | gateway.icloud.com.cn:443
+02:17:03   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:17:04 CONNECT | gateway.icloud.com.cn:443
+02:17:04   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:17:04 CONNECT | gateway.icloud.com.cn:443
+02:17:04   TLS 握手失败 gateway.icloud.com.cn: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)
+02:17:05 PASSTHROUGH | captive.apple.com:443

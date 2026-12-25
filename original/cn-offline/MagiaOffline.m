@@ -102,6 +102,42 @@ static void showMarker(void) {
     }
 }
 
+// 资源导入：把「文件」App 拷入的 Documents/madomagi 合并进原生资源目录
+// （Library/Application Support/madomagi），目录级递归合并、逐文件覆盖。
+static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm) {
+    for (NSString *sub in [fm contentsOfDirectoryAtPath:src.path error:nil] ?: @[]) {
+        NSURL *s = [src URLByAppendingPathComponent:sub];
+        NSURL *d = [dst URLByAppendingPathComponent:sub];
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:d.path isDirectory:&isDir]) {
+            if (isDir) {
+                mergeInto(s, d, fm);
+                continue;
+            }
+            [fm removeItemAtURL:d error:nil];
+        }
+        [fm moveItemAtURL:s toURL:d error:nil];
+    }
+}
+
+static void importResources(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSURL *docs = [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+        NSURL *support = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        NSURL *src = [docs URLByAppendingPathComponent:@"madomagi"];
+        NSURL *dst = [support URLByAppendingPathComponent:@"madomagi"];
+        if (![fm fileExistsAtPath:src.path]) {
+            magiaLog(@"Documents 无 madomagi 目录，跳过资源导入");
+            return;
+        }
+        magiaLog(@"检测到 Documents/madomagi，开始导入资源…");
+        [fm createDirectoryAtURL:dst withIntermediateDirectories:YES attributes:nil error:nil];
+        mergeInto(src, dst, fm);
+        magiaLog(@"资源导入完成");
+    });
+}
+
 __attribute__((constructor))
 static void magiaOfflineInit(void) {
     magiaLog(@"dylib loaded, pid=%d", getpid());
@@ -109,4 +145,5 @@ static void magiaOfflineInit(void) {
     [NSURLProtocol registerClass:[MagiaURLProtocol class]];
     showMarker();
     bootEngine();
+    importResources();
 }
