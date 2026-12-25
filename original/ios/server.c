@@ -9,11 +9,15 @@
 #include <stdint.h>
 #include <sys/time.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <zlib.h>
-// 资源包回退：/magica/resource/... 在 www 里 404 时，从已安装的下载包
-// （MagiaPacks 目录，2/4/5/6/9/11 等）按 madomagi/resource/... 条目读取并回传。
-// 包索引按需构建并缓存；仅在 www 缺文件时查包，优先级不变。
+// 资源回退：/magica/resource/... 在 www 里 404 时，按安卓离线版的「解压成文件树」模型
+// 从已安装的下载包（MagiaPacks 目录，2/4/5/6/9/11 等）读取 madomagi/resource/... 条目。
+// 首次命中时解压到 <packsDir>/extracted/<包名>/，之后按普通文件直接读（与安卓一致），
+// 不再每次线性扫描 ZIP。包索引按需构建、按名字排序后二分查找。www 优先不变。
 typedef unsigned char U8;
+static int push(int fd,const char *p,size_t n);
+static const char *mime(char *p);
 static unsigned v16(const U8*p){return p[0]+256u*p[1];}
 static unsigned v32(const U8*p){return v16(p)+(v16(p+2)<<16);}
 static uint64_t v64(const U8*p){return v32(p)+((uint64_t)v32(p+4)<<32);}
@@ -22,7 +26,7 @@ static int vat(FILE*f,uint64_t pos,void*b,size_t n){
 }
 typedef struct {unsigned offset,compressed,length,crc,method;} VEntry;
 typedef struct {char name[1024];VEntry e;} VRow;
-typedef struct {VRow *rows;size_t count,cap;} VIndex;
+typedef struct {VRow *rows;size_t count,cap;int sorted;} VIndex;
 static int vindex_res(FILE*f,VIndex *ix){
  if(fseek(f,0,SEEK_END))return 0;
  long end=ftell(f);if(end<22||end>2147483647)return 0;
@@ -72,45 +76,153 @@ static int vread_res(FILE*f,VEntry e,U8*out){
  }
  return crc32(0,out,e.length)==e.crc;
 }
-typedef struct {char file[4096];VIndex ix;int built,ok;} PackRow;
+static int vrow_cmp(const void*a,const void*b){
+ return strcmp(((const VRow*)a)->name,((const VRow*)b)->name);
+}
+static VRow *vfind(VIndex *ix,const char *name){
+ VRow key;memset(&key,0,sizeof(key));
+ strncpy(key.name,name,sizeof(key.name)-1);
+ return (VRow*)bsearch(&key,ix->rows,ix->count,sizeof(VRow),vrow_cmp);
+}
+static void wipe(const char *path){
+ struct stat st;
+ if(lstat(path,&st))return;
+ if(S_ISDIR(st.st_mode)){
+  DIR *d=opendir(path);
+  if(d){
+   struct dirent *e;
+   while((e=readdir(d))){
+    if(!strcmp(e->d_name,".")||!strcmp(e->d_name,".."))continue;
+    char p[4096];
+    if(snprintf(p,sizeof(p),"%s/%s",path,e->d_name)>=(int)sizeof(p))continue;
+    wipe(p);
+   }
+   closedir(d);
+  }
+  rmdir(path);
+ }else unlink(path);
+}
+static void mkdirp(char *path){
+ for(char *p=path+1;*p;p++){
+  if(*p=='/'){*p=0;mkdir(path,0755);*p='/';}
+ }
+ mkdir(path,0755);
+}
+typedef struct {char file[4096],tree[4096],marker[4096];uint64_t size;VIndex ix;int built,ok;} PackRow;
 static PackRow packs[8];
 static int packCount=0;
+static pthread_mutex_t resLock=PTHREAD_MUTEX_INITIALIZER;
 static void initPacks(const char *dir){
  const char *names[]={"cn_base_02.zip","cn_base_04.zip","cn_base_05.zip","cn_base_06.zip","cn_base_03.zip","cn_scenario_img.zip",0};
  struct stat st;
  for(int i=0;names[i]&&packCount<8;i++){
   if(snprintf(packs[packCount].file,sizeof(packs[packCount].file),"%s/%s",dir,names[i])>=(int)sizeof(packs[packCount].file))continue;
   if(stat(packs[packCount].file,&st)||!S_ISREG(st.st_mode))continue;
+  packs[packCount].size=(uint64_t)st.st_size;
+  snprintf(packs[packCount].tree,sizeof(packs[packCount].tree),"%s/extracted/%s",dir,names[i]);
+  snprintf(packs[packCount].marker,sizeof(packs[packCount].marker),"%s/extracted/.%s.size",dir,names[i]);
+  // 包文件大小变化（重下/升级）时清掉旧文件树；缺失标记等同失效
+  char buf[64];uint64_t marked=0;
+  FILE *m=fopen(packs[packCount].marker,"r");
+  if(m){if(fgets(buf,sizeof(buf),m))marked=strtoull(buf,NULL,10);fclose(m);}
+  if(marked!=packs[packCount].size){wipe(packs[packCount].tree);unlink(packs[packCount].marker);}
   packs[packCount].ok=1;
   packCount++;
  }
 }
-// 返回 1 表示已发送（含 404），0 表示调用者继续
-static int servePack(int fd,const char *url,U8 **out,size_t *outLen,long long *size){
+// 在包 i 中找 rel，解压写入文件树（幂等；仅未命中时调用，持锁）
+static int extractOne(int i,const char *rel){
+ if(!packs[i].ok)return 0;
+ if(!packs[i].built){
+  FILE *f=fopen(packs[i].file,"rb");
+  if(!f)return 0;
+  if(!vindex_res(f,&packs[i].ix)){packs[i].ok=0;fclose(f);return 0;}
+  qsort(packs[i].ix.rows,packs[i].ix.count,sizeof(VRow),vrow_cmp);
+  packs[i].ix.sorted=1;
+  packs[i].built=1;
+  fclose(f);
+ }
+ VRow *row=vfind(&packs[i].ix,rel);
+ if(!row)return 0;
+ VEntry e=row->e;
+ if(!e.length||e.length>32*1024*1024)return 0;
+ U8 *data=malloc(e.length);
+ if(!data)return 0;
+ int ok=0;
+ FILE *f=fopen(packs[i].file,"rb");
+ if(f){ok=vread_res(f,e,data);fclose(f);}
+ if(!ok){free(data);return 0;}
+ char path[4096];
+ if(snprintf(path,sizeof(path),"%s/%s",packs[i].tree,rel)>=(int)sizeof(path)){free(data);return 0;}
+ char tmp[4096];
+ if(snprintf(tmp,sizeof(tmp),"%s/@tmp-%lu-%u",packs[i].tree,(unsigned long)pthread_self(),(unsigned)getpid())>=(int)sizeof(tmp)){free(data);return 0;}
+ char parent[4096];
+ snprintf(parent,sizeof(parent),"%s",packs[i].tree);
+ char *slash=strrchr(rel,'/');
+ if(slash){
+  if(snprintf(parent,sizeof(parent),"%s/%.*s",packs[i].tree,(int)(slash-rel),rel)>=(int)sizeof(parent)){free(data);return 0;}
+  mkdirp(parent);
+ }else mkdir(parent,0755);
+ FILE *out=fopen(tmp,"wb");
+ if(out){ok=fwrite(data,1,e.length,out)==e.length;fclose(out);}
+ free(data);
+ if(!ok){unlink(tmp);return 0;}
+ if(rename(tmp,path)){unlink(tmp);return 0;}
+ // 首次解压后写标记（包大小），避免后续启动重复清树
+ FILE *m=fopen(packs[i].marker,"r");
+ if(!m){
+  char p[4096];
+  snprintf(p,sizeof(p),"%s",packs[i].marker);
+  char *slash=strrchr(p,'/');
+  if(slash){*slash=0;mkdirp(p);}
+  m=fopen(packs[i].marker,"w");
+  if(m){fprintf(m,"%llu",(unsigned long long)packs[i].size);fclose(m);}
+ }else fclose(m);
+ return 1;
+}
+static void sendFile(int fd,const char *path,const char *mimeType){
+ FILE *f=fopen(path,"rb");struct stat st;
+ if(!f||fstat(fileno(f),&st)||!S_ISREG(st.st_mode)){if(f)fclose(f);return;}
+ char buf[16384];
+ int hl=snprintf(buf,sizeof(buf),"HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nContent-Type: %s\r\nContent-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",(long long)st.st_size,mimeType);
+ char out[32768];
+ if(push(fd,buf,hl)){size_t n;while((n=fread(out,1,sizeof(out),f))>0)if(!push(fd,out,n))break;}
+ fclose(f);
+}
+// 返回 1 表示已发送（含 404），0 表示调用者继续（www 已有文件）
+static int serveResource(int fd,const char *url){
  char rel[2048];
  if(strncmp(url,"/magica/resource/",17))return 0;
  if(snprintf(rel,sizeof(rel),"madomagi%s",url+7)>=(int)sizeof(rel))return 0;
+ // 快路径：已解压的文件树（与安卓离线版一致，按普通文件读）
  for(int i=0;i<packCount;i++){
   if(!packs[i].ok)continue;
-  FILE *f=fopen(packs[i].file,"rb");
-  if(!f)continue;
-  if(!packs[i].built){
-   packs[i].built=1;
-   if(!vindex_res(f,&packs[i].ix)){packs[i].ok=0;fclose(f);continue;}
-  }
-  for(size_t r=0;r<packs[i].ix.count;r++){
-   if(strcmp(packs[i].ix.rows[r].name,rel))continue;
-   VEntry e=packs[i].ix.rows[r].e;
-   if(!e.length||e.length>32*1024*1024){fclose(f);return 0;}
-   U8 *data=malloc(e.length);
-   if(!data||!vread_res(f,e,data)){free(data);fclose(f);return 0;}
-   fclose(f);
-   *out=data;*outLen=e.length;*size=e.length;
+  char path[4096];
+  if(snprintf(path,sizeof(path),"%s/%s",packs[i].tree,rel)>=(int)sizeof(path))continue;
+  struct stat st;
+  if(!stat(path,&st)&&S_ISREG(st.st_mode)){sendFile(fd,path,mime((char*)url));return 1;}
+ }
+ // 未命中：按序在包中查找并解压（只发生一次，之后走快路径）
+ pthread_mutex_lock(&resLock);
+ for(int i=0;i<packCount;i++){
+  if(extractOne(i,rel)){
+   pthread_mutex_unlock(&resLock);
+   char path[4096];
+   snprintf(path,sizeof(path),"%s/%s",packs[i].tree,rel);
+   sendFile(fd,path,mime((char*)url));
    return 1;
   }
-  fclose(f);
  }
+ pthread_mutex_unlock(&resLock);
  return 0;
+}
+// Packs.h 的 remove op 调用：删除该包的已解压文件树与标记
+int mgCleanResourceTree(const char *dir,const char *packFile){
+ char tree[4096],marker[4096];
+ if(snprintf(tree,sizeof(tree),"%s/extracted/%s",dir,packFile)>=(int)sizeof(tree))return 0;
+ if(snprintf(marker,sizeof(marker),"%s/extracted/.%s.size",dir,packFile)>=(int)sizeof(marker))return 0;
+ wipe(tree);unlink(marker);
+ return 1;
 }
 static char root[2048],packDir[2048],host[64];
 static int listener;
@@ -159,15 +271,10 @@ static void serve(int fd){
  FILE *f=fopen(file,"rb");struct stat st;
  if(!f||fstat(fileno(f),&st)||!S_ISREG(st.st_mode)){
   if(f)fclose(f);
-  // 资源包回退：www 缺文件时从下载包读取
-  U8 *data=NULL;size_t len=0;long long size=0;
-  if(!servePack(fd,url,&data,&len,&size)){
-   const char *msg="HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-   push(fd,msg,strlen(msg));return;
-  }
-  int hl=snprintf(buf,sizeof(buf),"HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nContent-Type: %s\r\nContent-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",size,mime(url));
-  push(fd,buf,hl);push(fd,(char*)data,len);free(data);
-  return;
+  // 资源回退：www 缺文件时从已解压文件树/下载包读取
+  if(serveResource(fd,url))return;
+  const char *msg="HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+  push(fd,msg,strlen(msg));return;
  }
  int len=snprintf(buf,sizeof(buf),"HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nContent-Type: %s\r\nContent-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",(long long)st.st_size,mime(url));
  if(push(fd,buf,len))while((n=fread(out,1,sizeof(out),f))>0)if(!push(fd,out,n))break;
@@ -188,7 +295,7 @@ static int startHost(const char *path,const char *packsPath){
  addr.sin_len=sizeof(addr);
 #endif
  socklen_t len=sizeof(addr);
- if(listener<0||bind(listener,(void*)&addr,&len)||getsockname(listener,(void*)&addr,&len)||listen(listener,48))return 0;
+ if(listener<0||bind(listener,(void*)&addr,len)||getsockname(listener,(void*)&addr,&len)||listen(listener,48))return 0;
  int port=ntohs(addr.sin_port);
  snprintf(host,sizeof(host),"\r\nHost: 127.0.0.1:%d\r\n",port);
  for(int i=0;i<3;i++){pthread_t t;if(pthread_create(&t,NULL,worker,NULL))return 0;pthread_detach(t);}

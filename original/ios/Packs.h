@@ -1,4 +1,6 @@
 #import <CommonCrypto/CommonDigest.h>
+// server.c 提供：删除该包的已解压资源文件树（extracted/<包名> 与 .<包名>.size 标记）
+int mgCleanResourceTree(const char *dir,const char *packFile);
 @interface MagiaPacks : NSObject <WKScriptMessageHandlerWithReply>
 @property(nonatomic) NSInteger port;
 @property(nonatomic,strong) NSMutableDictionary *tasks,*errors;
@@ -103,6 +105,8 @@
  if([op isEqual:@"remove"]&&!task){
   NSError *err=nil;
   [fm removeItemAtURL:part error:nil];[fm removeItemAtURL:resume error:nil];if(ready)[fm removeItemAtURL:path error:&err];
+  // 同时清掉 server.c 已解压的文件树，避免残留旧资源继续被回退命中
+  mgCleanResourceTree(self.dir.fileSystemRepresentation,[spec[0] UTF8String]);
   [self.errors removeObjectForKey:key];reply(@YES,err.localizedDescription);return;
  }
  if([op isEqual:@"download"]&&!task&&!ready){
