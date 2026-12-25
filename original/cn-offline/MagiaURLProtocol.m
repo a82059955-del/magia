@@ -26,12 +26,26 @@ static NSString *gWebRoot;
     gWebRoot = [webRoot copy];
 }
 
+// 死游戏域名：进程内接管（绕过 TLS 锁定与死域名）。活主机放行原网络。
+static NSArray<NSString *> *deadHostSuffixes(void) {
+    return @[@"realtime-api.biligame.net",
+             @"line1-sdk-app-api.biligame.net",
+             @"line3-sdk-app-api.biligame.net",
+             @"line1-sdk-center-login-sh.biligame.net",
+             @"line3-sdk-center-login-sh.biligame.net",
+             @"line3-sdkcenter-login.bilibiligame.net",
+             @"line1-login.biligame.net",
+             @"line3-login.biligame.net",
+             @"line1-log.biligame.net",
+             @"gameinfoc.biligame.net"];
+}
+
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
     NSString *host = request.URL.host ?: @"";
-    // 游戏域名全量接管；B 站通用设施（api.bilibili.com 等）放行原路径
-    BOOL yes = [host hasSuffix:@".biligame.net"] || [host hasSuffix:@".biligame.com"] ||
-        [host hasSuffix:@".bilibiligame.net"] || [host isEqualToString:@"gameinfoc.biligame.net"];
-    NSLog(@"[MagiaURLProtocol] canInit %@ -> %d", host, yes);
+    BOOL yes = NO;
+    for (NSString *dead in deadHostSuffixes()) {
+        if ([host isEqualToString:dead] || [host hasSuffix:dead]) { yes = YES; break; }
+    }
     return yes;
 }
 
@@ -47,7 +61,40 @@ static NSString *gWebRoot;
         [self answerFromEngine];
         return;
     }
+    // SDK 死域名：按 MITM 阶段学到的信封伪造成功应答（旁路登录链）
+    NSString *fake = [self fakeSdkReply:path];
+    if (fake) {
+        [self answerJSON:fake status:200];
+        return;
+    }
     [self answerStatic:path];
+}
+
+- (NSString *)fakeSdkReply:(NSString *)path {
+    if ([path isEqualToString:@"/api/agreement/config"]) {
+        return @"{""code"":0,""message"":""success"",""data"":{""agreement_list"":[],""user_agreement"":{},""show"":false}}";
+    }
+    if ([path isEqualToString:@"/api/client/verify_channel"]) {
+        return @"{""code"":0,""message"":""success"",""data"":{""channel_id"":""1000"",""sdk_type"":2}}";
+    }
+    if ([path hasPrefix:@"/api/client/share"]) {
+        return @"{""code"":0,""message"":""success"",""data"":{}}";
+    }
+    if ([path hasPrefix:@"/collector/api/report"]) {
+        return @"{""code"":0}";
+    }
+    return nil;
+}
+
+- (void)answerJSON:(NSString *)json status:(NSInteger)status {
+    NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
+    NSHTTPURLResponse *resp = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL
+                                                          statusCode:status
+                                                         HTTPVersion:@"HTTP/1.1"
+                                                        headerFields:@{@"Content-Type": @"application/json; charset=utf-8"}];
+    [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    [self.client URLProtocol:self didLoadData:data];
+    [self.client URLProtocolDidFinishLoading:self];
 }
 
 - (void)answerFromEngine {

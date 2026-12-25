@@ -23,6 +23,7 @@
     void (^_onEvent)(NSString *);
     NSString *_enginePath;
     NSString *_masterPath;
+    dispatch_queue_t _engineQueue;
 }
 
 - (instancetype)initWithEnginePath:(NSString *)enginePath
@@ -34,22 +35,30 @@
         _masterPath = masterPath;
         _storage = [storage copy];
         _onEvent = [onEvent copy];
+        _engineQueue = dispatch_queue_create("magia.engine", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }
 
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body {
-    NSLog(@"[MagiaEngine] dispatch %@ %@ body=%@", method, path, body);
     if (!_session) return @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
-    JSValue *fn = _session[@"dispatch"];
-    JSValue *res = [fn callWithArguments:@[method ?: @"", path ?: @"", body ?: @""]];
-    NSDictionary *obj = [res toDictionary];
-    if (!obj) return @"{\"status\":500,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"dispatch_failed\"}}";
-    NSData *data = [NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
-    return data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{}";
+    __block NSString *result = @"{\"status\":500,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"dispatch_failed\"}}";
+    dispatch_sync(_engineQueue, ^{
+        JSValue *fn = _session[@"dispatch"];
+        JSValue *res = [fn callWithArguments:@[method ?: @"", path ?: @"", body ?: @""]];
+        NSDictionary *obj = [res toDictionary];
+        if (!obj) return;
+        NSData *data = [NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
+        if (data) result = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    });
+    return result;
 }
 
 - (void)prepare:(void (^)(BOOL, NSString *))done {
+    dispatch_async(_engineQueue, ^{ [self prepareOnEngineThread:done]; });
+}
+
+- (void)prepareOnEngineThread:(void (^)(BOOL, NSString *))done {
     NSString *engineSrc = [NSString stringWithContentsOfFile:_enginePath
                                                     encoding:NSUTF8StringEncoding error:nil];
     NSData *master = [NSData dataWithContentsOfFile:_masterPath];
@@ -85,13 +94,13 @@
     _ctx[@"setTimeout"] = ^(JSValue *fn, NSNumber *ms) {
         double d = ms ? [ms doubleValue] : 0;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_MSEC)),
-                       dispatch_get_main_queue(), ^{ [fn callWithArguments:@[]]; });
+                       _engineQueue, ^{ [fn callWithArguments:@[]]; });
         return @0;
     };
     _ctx[@"setInterval"] = ^(JSValue *fn, NSNumber *ms) {
         double d = ms ? [ms doubleValue] : 1000;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_MSEC)),
-                       dispatch_get_main_queue(), ^{ [fn callWithArguments:@[]]; });
+                       _engineQueue, ^{ [fn callWithArguments:@[]]; });
         return @1;
     };
     // JSC 无 Web API：补 crypto（档案 id 生成用到）
