@@ -47,13 +47,11 @@ jobs:
         run: |
           test -n "$SOURCE_URL" || { echo 'Set MAGIA_WEB_URL to the resource ZIP URL'; exit 1; }
           curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 300000000 "$SOURCE_URL" -o web.zip
-      - name: Build native player (CRI ADX LE, HCA direct)
+      - name: Build native player (FFmpeg HCA decoder, HCA to AAC)
         run: |
-          bash original/audio/build.sh
+          bash original/audio/build_player.sh
           mkdir -p build
           cp original/ios/build/Payload/Magia.app/Magia build/Magia
-        env:
-          MAGIA_ADX_TEST: accepted-2.31.01
       - name: Assemble and check
         env:
           CHANNEL: ${{ inputs.channel }}
