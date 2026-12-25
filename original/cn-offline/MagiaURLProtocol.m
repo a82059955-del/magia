@@ -119,12 +119,8 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
         bodyData = acc;
     }
     NSString *bodyStr = bodyData ? ([[NSString alloc] initWithData:bodyData encoding:NSUTF8StringEncoding] ?: @"") : @"";
-    NSLog(@"[MagiaURLProtocol] body len=%lu str=%@", (unsigned long)bodyData.length, bodyStr);
-    // JSC 上下文在主线程：同步调度到主线程执行 dispatch
-    __block NSString *json = nil;
-    dispatch_sync(dispatch_get_main_queue(), ^{
-        json = [gEngine dispatch:method path:path body:bodyStr];
-    });
+    // 引擎自带队列调度（内部 dispatch_sync 到引擎线程），协议线程直接调用
+    NSString *json = [gEngine dispatch:method path:path body:bodyStr];
     if (!json) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:2
                                        userInfo:@{NSLocalizedDescriptionKey: @"dispatch failed"}];

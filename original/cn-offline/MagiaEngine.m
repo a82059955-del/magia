@@ -41,13 +41,16 @@
 }
 
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body {
-    if (!_session) return @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
-    __block NSString *result = @"{\"status\":500,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"dispatch_failed\"}}";
+    __block NSString *result = @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
     dispatch_sync(_engineQueue, ^{
+        if (!_session) return;   // 引擎未就绪（读取与调用同队列，无竞争）
         JSValue *fn = _session[@"dispatch"];
         JSValue *res = [fn callWithArguments:@[method ?: @"", path ?: @"", body ?: @""]];
         NSDictionary *obj = [res toDictionary];
-        if (!obj) return;
+        if (!obj) {
+            result = @"{\"status\":500,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"dispatch_failed\"}}";
+            return;
+        }
         NSData *data = [NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
         if (data) result = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     });
