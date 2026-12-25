@@ -42,13 +42,11 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  CriAtomPlayerStatus status=criAtomPlayer_GetStatus(self.player);
  CriSint64 count=0;CriSint32 hz=0;
  if(criAtomPlayer_GetNumPlayedSamples(self.player,&count,&hz)&&count>0)self.started=YES;
- if(status==CRIATOMPLAYER_STATUS_PLAYEND){
-  // BGM 循环：PLAYEND 后重新 Start（数据不变），重置超时计数
-  if(self.loopBgm&&self.player){criAtomPlayer_Start(self.player);self.ticks=0;return;}
-  [self finish:self.started?@"ended":@"noSamples"];
- }
+ if(status==CRIATOMPLAYER_STATUS_PLAYEND)[self finish:self.started?@"ended":@"noSamples"];
  else if(status==CRIATOMPLAYER_STATUS_ERROR)[self finish:@"decoderError"];
- else if(++_ticks>7200||(!self.started&&self.ticks>180))[self finish:@"timeout"];
+ // 与安卓离线版一致：BGM 带 HCA 循环点，由 CRI 原生无限循环（PLAYEND 不会触发），
+ // 只保留「始终没出样本」超时；语音无循环点，PLAYEND 即结束，7200 帧仍作兜底。
+ else if((!self.started&&self.ticks>180)||(!self.loopBgm&&_ticks>7200))[self finish:@"timeout"];
 }
 - (void)play:(NSMutableData*)data {
  int r=hca_decrypt(data.mutableBytes,(unsigned)data.length,MAGIA_HCA_KEY);
@@ -71,6 +69,9 @@ static void mgInsert(void *ctx,const char *name,VEntry entry){
  self.player=criAtomPlayer_CreateHcaPlayer(&hc,NULL,0);
  if(!self.player){[self finish:@"playerError"];return;}
  self.audio=data;self.ticks=0;self.started=NO;
+ // 循环与安卓离线版一致：BGM 按 HCA 头部循环点无限循环（CRI 默认即如此，这里显式声明）；
+ // 语音无循环点，单次播放结束即回执。
+ criAtomPlayer_LimitLoopCount(self.player,self.loopBgm?CRIATOMPLAYER_NO_LOOP_LIMITATION:CRIATOMPLAYER_IGNORE_LOOP);
  criAtomPlayer_SetData(self.player,(void*)data.bytes,(CriSint32)data.length);
  criAtomPlayer_Start(self.player);
  self.timer=[NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
