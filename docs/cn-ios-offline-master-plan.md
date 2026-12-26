@@ -401,3 +401,31 @@
 2. [ ] 真机观察：是否离开图鉴页、观察器日志里的首个网络动作（getDomainPath？system/check？user/login？）。
 3. [ ] 据观察补 Phase 3b（配置改写工具 + 本地应答 success）或 Phase 3c（3–4 条假路由）。
 4. [ ] 新增路由并入 MagiaEngine（iOS 侧独立于仓库 engine.js 的补丁层，先写本地，Phase 7 前决定是否上游化）。
+
+---
+
+## 第 14 节：两项新设计原则（2026-12-26 用户讨论确定，待批准）
+
+### 14.1 SDK 惰性化（向安卓离线版靠拢）
+
+- 背景：安卓 1.8.5 与美服 1.2.0 均无 bilibili SDK；国服 = 美服链路上外挂 B 站 SDK
+  （CBLGameSdkWrapper/GSSecurityPolicy/BLAuthApi），但实验已证明启动路径零 SDK 活动
+  （checkLogin 零调用、SDK 零网络）。
+- 原则：**运行时惰性化，不做物理删除**——SDK 入口不触发；一旦被游戏流程触发
+  （B-2 翻转后观察，预计 1~2 个点），dylib 给假应答。web 层登录态由 web46 自带的
+  isLocal/isDebug 开关绕过 g_sns（与安卓离线版同构）。
+- 验收：游戏流程全程无 SDK 真实网络活动、无登录弹窗。
+
+### 14.2 小包 + 资源分离（SideStore 友好）
+
+- 现状：IPA 1.93GB（bundle 内 image_native 2.2GB 与 18 包重叠、offline-web 368MB）。
+- 目标形态（= 安卓离线版模型）：
+  - **主程序小包（约 150–200MB）**：二进制 34MB + dylib + engine.js 3.1MB +
+    master.bin 61MB + fonts 32MB + package 15MB + SDK 小件 + 最小网页壳；
+  - **资源分离**：18 包（12.7GB）经「文件」App 拷入 Documents/madomagi →
+    dylib importResources 合并到 Application Support（机制已就绪，文件共享已验证）；
+  - **网页分离**：offline-web 亦可按需改为可导入（merge 进 Documents）。
+- SideStore 适配：7 天重签只碰小包；资源更新不碰签名；UIFileSharingEnabled 已在包。
+- 剥离边界需真机逐项验证（保留 fonts/package/基础配置）；standalone_collection（16MB）
+  先保留，B-1/B-2 稳定后再剥。
+- 落地时机：Phase 4（18 包导入）时切瘦身打包模式（repack 工具加 strip 选项）。
