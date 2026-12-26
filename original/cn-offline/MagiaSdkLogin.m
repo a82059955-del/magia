@@ -109,7 +109,8 @@ static void magiaDumpThreads(void) {
     thread_act_array_t threads = NULL;
     mach_msg_type_number_t count = 0;
     if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS || count == 0) return;
-    NSMutableString *line = [NSMutableString string];
+    NSMutableString *line = [NSMutableString stringWithFormat:@"slide=%llx",
+                              (unsigned long long)_dyld_get_image_vmaddr_slide(0)];
     for (mach_msg_type_number_t i = 0; i < count && i < 8; i++) {
         arm_thread_state64_t st;
         mach_msg_type_number_t sc = ARM_THREAD_STATE64_COUNT;
