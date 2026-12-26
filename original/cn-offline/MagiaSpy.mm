@@ -87,3 +87,35 @@ static void magiaSpyInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ spyInstall(); });
 }
+
+
+// ---- SDK 门钩子：b_Init getter 恒返 YES ----
+// 依据：-[CBLGameSdkWrapper showLoginView] (0x10024e1f8) 检查 b_Init==0 → 只弹 Error；
+// getter/setter 选择子实锤为 "b_Init"/"setB_Init:"（__objc_selrefs 槽 0x101131dc0/0xe08）。
+static BOOL spyBInit(id self, SEL _cmd) { return YES; }
+
+static void magiaSdkInstall(void) {
+    Class cls = NSClassFromString(@"CBLGameSdkWrapper");
+    if (cls) {
+        Method m = class_getInstanceMethod(cls, sel_registerName("b_Init"));
+        if (m) {
+            method_setImplementation(m, (IMP)spyBInit);
+            magiaFileLog(@"[MagiaSdk] CBLGameSdkWrapper b_Init getter 已接管（恒 YES）");
+        } else {
+            magiaFileLog(@"[MagiaSdk] b_Init 方法不存在");
+        }
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        [ud setBool:YES forKey:@"GSCAgreementRunFlag"];
+        [ud setObject:@"{\"code\":\"0000\",\"data\":{\"content\":[{\"name\":\"biligame://agreement\",\"subRouters\":[]}]}}"
+               forKey:@"gsc_config_cache/api_route_config_json"];
+        [ud synchronize];
+    } else {
+        magiaFileLog(@"[MagiaSdk] CBLGameSdkWrapper 类不存在");
+    }
+}
+
+__attribute__((constructor))
+static void magiaSdkInit(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ magiaSdkInstall(); });
+}
