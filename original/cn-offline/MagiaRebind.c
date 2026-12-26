@@ -18,7 +18,7 @@ static void magiaRebind(const char *name, void *replacement, void **original) {
         uintptr_t slide = _dyld_get_image_vmaddr_slide(i);
         struct symtab_command *symtab = NULL;
         struct dysymtab_command *dysym = NULL;
-        const struct section_64 *la = NULL, *nl = NULL;
+        const struct section_64 *la = NULL, *nl = NULL, *stubs = NULL;
         uint32_t ncmds = mh->ncmds;
         struct load_command *lc = (struct load_command *)(base + sizeof(struct mach_header_64));
         for (uint32_t j = 0; j < ncmds; j++) {
@@ -30,11 +30,12 @@ static void magiaRebind(const char *name, void *replacement, void **original) {
                 for (uint32_t k = 0; k < seg->nsects; k++, sec++) {
                     if (!strcmp(sec->sectname, "__la_symbol_ptr")) la = sec;
                     else if (!strcmp(sec->sectname, "__nl_symbol_ptr")) nl = sec;
+                    else if (!strcmp(sec->sectname, "__stubs")) stubs = sec;
                 }
             }
             lc = (struct load_command *)((uint8_t *)lc + lc->cmdsize);
         }
-        if (!symtab || !dysym || !(la || nl)) continue;
+        if (!symtab || !dysym || !(la || nl || stubs)) continue;
         (void)i;
         struct nlist_64 *syms = (struct nlist_64 *)(base + symtab->symoff);
         const char *strs = (const char *)(base + symtab->stroff);
@@ -45,20 +46,30 @@ static void magiaRebind(const char *name, void *replacement, void **original) {
             if (strcmp(strs + syms[s].n_un.n_strx, name)) continue;
             foundName=1;
             // 命中符号：在 indirect 表里找引用它的槽
-            const struct section_64 *secs[2] = { la, nl };
-            for (int t = 0; t < 2; t++) {
+            const struct section_64 *secs[3] = { la, nl, stubs };
+            for (int t = 0; t < 3; t++) {
                 const struct section_64 *sec = secs[t];
                 if (!sec) continue;
                 uint32_t start = sec->reserved1;
                 uint32_t count = (uint32_t)(sec->size / 8);
                 for (uint32_t k = 0; k < count; k++) {
                     if (start + k >= dysym->nindirectsyms) break;  // 越界保护
-                    if (indirect[start + k] == s) {
-                        // 运行时槽地址 = 文件内绝对地址 + ASLR slide（主可执行）
-                        void **slot = (void **)(sec->addr + slide + k * 8);
-                        if (original) *original = *slot;
-                        *slot = replacement;
+                    if (indirect[start + k] != s) continue;
+                    uintptr_t slotAddr = sec->addr + slide + k * 8;
+                    if (sec == stubs) {
+                        // 认证桩：adrp x16,page; ldr x16,[x16,#off] → GOT 槽位
+                        uint32_t ins1 = *(uint32_t *)slotAddr;
+                        uint32_t ins2 = *(uint32_t *)(slotAddr + 4);
+                        if ((ins1 & 0x9F00001F) != 0x90000010 || (ins2 & 0xFFC003FF) != 0xF9400210) continue;
+                        int64_t imm = ((int64_t)((ins1 >> 5) & 0x7FFFF) | ((int64_t)((ins1 >> 29) & 0x3) << 19));
+                        imm = (imm << 13) >> 13;   // 21 位符号扩展
+                        int64_t page = ((int64_t)slotAddr & ~0xfffLL) + (imm << 12);
+                        uint32_t off = ((ins2 >> 10) & 0xFFF) << 3;
+                        slotAddr = (uintptr_t)(page + off);  // 落到 __got
                     }
+                    void **slot = (void **)slotAddr;
+                    if (original && !*original) *original = *slot;
+                    *slot = replacement;
                 }
             }
         }

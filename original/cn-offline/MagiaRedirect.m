@@ -12,13 +12,14 @@
 #define MAGIA_H2C_PORT 8980
 
 extern void magiaRebindSymbol(const char *name, void *replacement, void **original);
+extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realGetaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
 
 int magia_interposed_getaddrinfo(const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
     if (node && strstr(node, "realtime-api.biligame.net")) {
-        NSLog(@"[MagiaRedirect] 重定向解析 %s -> 127.0.0.1:%d", node, MAGIA_H2C_PORT);
+        magiaFileLog(@"[MagiaRedirect] 重定向解析 %s -> 127.0.0.1:%d", node, MAGIA_H2C_PORT);
         struct addrinfo *ai = calloc(1, sizeof(struct addrinfo));
         if (!ai) return EAI_MEMORY;
         struct sockaddr_in *sin = calloc(1, sizeof(struct sockaddr_in));
@@ -42,5 +43,5 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
 __attribute__((constructor))
 static void magiaRedirectInit(void) {
     magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, (void **)&realGetaddrinfo);
-    NSLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p", (void *)realGetaddrinfo);
+    magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p", (void *)realGetaddrinfo);
 }

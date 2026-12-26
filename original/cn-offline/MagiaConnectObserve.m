@@ -7,6 +7,7 @@
 #import <arpa/inet.h>
 
 extern void magiaRebindSymbol(const char *name, void *replacement, void **original);
+extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realConnect)(int, const struct sockaddr *, socklen_t);
 
@@ -15,7 +16,7 @@ static void magiaObserveConnect(const struct sockaddr *addr) {
     struct sockaddr_in *sin = (struct sockaddr_in *)addr;
     char ip[INET_ADDRSTRLEN] = {0};
     inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
-    NSLog(@"[MagiaConnectObserve] connect %s:%d", ip, ntohs(sin->sin_port));
+    magiaFileLog(@"[MagiaConnectObserve] connect %s:%d", ip, ntohs(sin->sin_port));
 }
 
 int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len) {
@@ -27,5 +28,5 @@ int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len)
 __attribute__((constructor))
 static void magiaConnectObserveInit(void) {
     magiaRebindSymbol("_connect", magia_interposed_connect, (void **)&realConnect);
-    NSLog(@"[MagiaConnectObserve] connect 改写安装 real=%p", (void *)realConnect);
+    magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p", (void *)realConnect);
 }

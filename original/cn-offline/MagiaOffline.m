@@ -95,15 +95,18 @@ static void showMarker(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             if (!win) {
-                win = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-                win.windowLevel = UIWindowLevelAlert + 100000;  // 压过一切窗口
-                win.userInteractionEnabled = NO;                // 触摸穿透，不挡游戏操作
+                // 角落小横幅：不遮挡游戏画面
+                CGSize ss = [UIScreen mainScreen].bounds.size;
+                win = [[UIWindow alloc] initWithFrame:CGRectMake(8, ss.height - 64, MIN(ss.width - 16, 220), 56)];
+                win.windowLevel = UIWindowLevelAlert + 100000;
+                win.userInteractionEnabled = NO;
                 win.backgroundColor = [[UIColor magentaColor] colorWithAlphaComponent:0.9f];
+                win.layer.cornerRadius = 10;
+                win.clipsToBounds = YES;
                 UILabel *label = [[UILabel alloc] initWithFrame:win.bounds];
-                label.text = @"MagiaOffline 注入成功\n(Phase 1 marker)";
-                label.numberOfLines = 0;
+                label.text = @"MagiaOffline";
                 label.textAlignment = NSTextAlignmentCenter;
-                label.font = [UIFont boldSystemFontOfSize:22];
+                label.font = [UIFont boldSystemFontOfSize:16];
                 label.textColor = [UIColor whiteColor];
                 [win addSubview:label];
                 magiaLog(@"marker window shown");
