@@ -113,14 +113,38 @@ static void magiaSdkInit(void) {
 // ---- country.list nil-data 崩溃诊断 ----
 // 钩住 -[GSCCountryList saveJson:] 记录入参（nil 还是字符串）
 static void (*realSaveJson)(id, SEL, id) = NULL;
+// 设备捕获的真实国家列表（18 条，真实格式）
+static NSString *kCountryListLocal =
+@"{\"ts\":1798299907,\"code\":0,\"list\":["
+@"{\"id\":1,\"cname\":\"中国大陆\",\"country_id\":\"86\"},"
+@"{\"id\":5,\"cname\":\"中国香港特别行政区\",\"country_id\":\"852\"},"
+@"{\"id\":2,\"cname\":\"中国澳门特别行政区\",\"country_id\":\"853\"},"
+@"{\"id\":3,\"cname\":\"中国台湾\",\"country_id\":\"886\"},"
+@"{\"id\":4,\"cname\":\"美国\",\"country_id\":\"1\"},"
+@"{\"id\":6,\"cname\":\"比利时\",\"country_id\":\"32\"},"
+@"{\"id\":7,\"cname\":\"澳大利亚\",\"country_id\":\"61\"},"
+@"{\"id\":8,\"cname\":\"法国\",\"country_id\":\"33\"},"
+@"{\"id\":9,\"cname\":\"加拿大\",\"country_id\":\"1\"},"
+@"{\"id\":10,\"cname\":\"日本\",\"country_id\":\"81\"},"
+@"{\"id\":11,\"cname\":\"新加坡\",\"country_id\":\"65\"},"
+@"{\"id\":12,\"cname\":\"韩国\",\"country_id\":\"82\"},"
+@"{\"id\":13,\"cname\":\"马来西亚\",\"country_id\":\"60\"},"
+@"{\"id\":14,\"cname\":\"英国\",\"country_id\":\"44\"},"
+@"{\"id\":15,\"cname\":\"意大利\",\"country_id\":\"39\"},"
+@"{\"id\":16,\"cname\":\"德国\",\"country_id\":\"49\"},"
+@"{\"id\":18,\"cname\":\"俄罗斯\",\"country_id\":\"7\"},"
+@"{\"id\":19,\"cname\":\"新西兰\",\"country_id\":\"64\"}]}";
 static void spySaveJson(id self, SEL _cmd, id arg) {
+    if (!arg) {
+        // nil 兜底：注入本地国家列表——游戏不再拿到 nil，崩溃根除
+        magiaFileLog(@"[MagiaSpy] saveJson: 入参 nil——注入本地国家列表");
+        arg = kCountryListLocal;
+    }
     if (arg) {
         NSString *desc = [arg isKindOfClass:NSString.class] ? (NSString *)arg
                        : [arg isKindOfClass:NSData.class] ? [NSString stringWithFormat:@"<NSData %luB>", (unsigned long)[(NSData *)arg length]]
                        : [NSString stringWithFormat:@"<%@>", [arg class]];
         magiaFileLog(@"[MagiaSpy] saveJson: 入参非空 %@", desc);
-    } else {
-        magiaFileLog(@"[MagiaSpy] saveJson: 入参 nil！");
     }
     if (realSaveJson) realSaveJson(self, _cmd, arg);
 }
