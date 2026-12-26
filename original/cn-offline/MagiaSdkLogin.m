@@ -38,7 +38,16 @@ static void magiaLoginInject(void) {
     }
     if (!ok) {
         if (tries < 150) {
-            if (tries % 15 == 0) magiaFileLog(@"[MagiaSdkLogin] 第 %d 次尝试，wrapper 未就绪（资源加载中）", tries);
+            if (tries % 15 == 0) {
+                uintptr_t slide = _dyld_get_image_vmaddr_slide(0);
+                uintptr_t base = (uintptr_t)0x101163cc0 + slide;
+                magiaFileLog(@"[MagiaSdkLogin] 第 %d 次，wrapper 未就绪；单例区原始值 %016llx %016llx %016llx %016llx",
+                             tries,
+                             (unsigned long long)*(uint64_t *)(base),
+                             (unsigned long long)*(uint64_t *)(base + 8),
+                             (unsigned long long)*(uint64_t *)(base + 16),
+                             (unsigned long long)*(uint64_t *)(base + 24));
+            }
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{ magiaLoginInject(); });
         } else {
