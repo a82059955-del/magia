@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Magia</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100vh;text-align:center;background:radial-gradient(ellipse at 50% -10%,#594366,#241d32 78%);color:#fff4ea;font:16px -apple-system,system-ui}main{padding:14px 36px}small{font-size:12px;letter-spacing:.2em;color:#e4c5ad}h1{font:normal 42px Georgia,serif;margin:13px 0 16px;letter-spacing:3px}a{display:inline-block;padding:13px 48px;border-radius:28px;color:#442436;background:#ffdfcd;font-weight:bold;text-decoration:none}p{font-size:14px;color:#e9d9ea;margin:16px auto;line-height:1.65}
+main{max-width:100%;padding: max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}body{min-height:100dvh}a{margin:4px}@media(max-height:360px){h1{font-size:32px;margin:7px}p{margin:7px}}
+</style>
+<main><small>预览 · 0.9.18 · 48</small><h1>Magia</h1>
+<a href="./index.html">游戏模式</a> <a style="background:#eadbff" href="./collection.html">角色图鉴</a>
+<a style="background:#a7efda" href="./prologue_test.html">序章测试</a><a href="./index.html?profiles">档案管理</a><p id="hint">每份档案独立保存 · 序章仅模拟操作</p></main>
+<script>
+const hint=document.querySelector('#hint')
+for(const link of document.links) link.onclick=()=>{
+ hint.textContent='正在打开页面…'
+ setTimeout(()=>hint.textContent='如果仍停在这里，请点入口重试。',8000)
+}
+</script></html>

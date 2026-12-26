@@ -1,0 +1,240 @@
+Additional terms under GNU GPL version 3 section 7
+==================================================
+
+Copyright (C) 2026 MagirecoCN-Revival-Project
+
+This work is licensed under the GNU General Public License version 3
+(see LICENSE). Terms 1 and 2 below are additional terms under section 7 of that License.
+Sections 3 through 5 are attribution and scope notices, not additional
+restrictions or a purported grant of third-party rights.
+Section 6 grants a limited additional permission for the identified
+project-authored portions, under GPLv3 section 7.
+
+Nothing here limits rights granted by GPLv3 or applicable upstream
+licenses. Original copyright notices and lawful section 7 notices remain
+applicable; any impermissible further restriction is governed by GPLv3.
+Personal modifications: Copyright (C) 2026 HiiragiNemu / MadeInMagius.
+
+
+TERMS
+-----
+
+  1. (Section 7(c) — origin of the material)
+
+     You may not misrepresent the origin of this material. If you convey
+     a modified version, you must mark it in reasonable ways as
+     different from the original version.
+
+  2. (Section 7(d) — use of names for publicity)
+
+     You may not use the name "MagirecoCN-Revival-Project", the names of
+     its contributors, or any confusingly similar designation, for
+     publicity purposes — including to endorse, promote, or announce any
+     distribution, publication, product or service that is derived from
+     or incorporates this material — without prior authorization publicly
+     granted by MagirecoCN-Revival-Project.
+
+  3. (Scope notice — no grant of third-party rights)
+
+     The GNU GPL v3 license in LICENSE covers only this repository's
+     original patch layer and tooling (the `patch/` directory, the
+     `tools/` directory, the `baseline/` patchset, the native sources
+     under `magia-native/`, and the
+     documentation written by the maintainers). The following are NOT
+     covered and remain the property of their respective right holders,
+     who are not granting rights under this License:
+
+        - the original game engine portions of the classes.dex
+          family (irrespective of their smali directory); project patch
+          classes in the same directories keep their applicable license;
+        - the game assets and native libraries under `assets/`, `lib/`,
+          `res/`, `kotlin/`, `META-INF/` — EXCEPT for the files listed
+          in THIRD-PARTY-NOTICES.md, which are free software added by
+          this project and are NOT the game rights holders' material
+          (see term 5 below);
+        - the reference copies under `original/`.
+
+     Those come from a third-party commercial APK (base package signed
+     `io.kamihama.totentanz`; original copyright holders and disclaimer
+     are in README, section 「原始署名与免责声明」). This repository
+     keeps them as a re-buildable archive and adds the GPL-licensed patch
+     layer on top. Project-authored translations, image modifications,
+     code and integration work retain their actual contributor attribution;
+     translations obtained from the Yuanhuan Jilu Wiki and other external
+     sources retain their third-party attribution. This does not relicense
+     the underlying game story, art or audio, and does not grant an
+     unspecified license to contributor-created assets. See
+     docs/distribution-rights.md for the separate attribution categories.
+     Directory boundaries do not establish legal independence.
+     The limited additional permission in section 6 covers the specified
+     project-authored portions when combined with the original game engine.
+     It does not change third-party GPL component conditions or grant
+     rights in the original game; those remain separate requirements.
+
+     The maintainers will not themselves use this repository for
+     commercial purposes, but this does not restrict anyone who has
+     obtained proper authorization from the copyright holders or
+     upstream. This repository does NOT grant any rights on that
+     third-party material on the copyright holders' behalf; whether any
+     particular use (including commercial use) is permitted is determined
+     solely by the copyright holders' own terms. Where they prohibit or
+     demand removal, that governs.
+
+  4. (MIT-licensed upstream — Rayshift / MagiaTranslate)
+
+     Some of the smali patches and build scaffolding in this repository
+     are derived from the upstream Totentanz client
+     (`github.com/Puella-Care/client-apk`), itself a fork of
+     MagiaTranslate (`github.com/rayshift/magiatranslate`), which is
+     licensed under the MIT License:
+
+        Copyright (c) 2023 Rayshift
+
+     That copyright notice is retained here in accordance with the MIT
+     License (which requires the original copyright notice to be included
+     in all copies or substantial portions). The full MIT license text is included below. The MIT license applies
+     to those upstream portions. Our original changes use GPLv3; original
+     game material and separately licensed dependencies retain their
+     own rights and notices.
+
+  5. (Free software bundled by this project — NOT game material)
+
+     A few files under `assets/` and `lib/` were added by this project
+     and do not come from the base APK at all. Term 3 used to sweep them
+     in with the game rights holders' material, which was factually
+     wrong in both directions: it misattributed free software to a
+     rights holder who has nothing to do with it, and it silently
+     dropped the notices those licenses require.
+
+     Each such file, its upstream, its license and its obligations are
+     recorded in THIRD-PARTY-NOTICES.md, which is part of this
+     distribution. Two of them carry obligations beyond attribution:
+
+        - `lib/arm64-v8a/libaria2c_ossl.so`,
+          `lib/arm64-v8a/libaria2c_gnutls.so` and the matching
+          `armeabi-v7a` libraries are aria2 1.37.0, GPL v2 OR LATER,
+          built as in-process JNI shared libraries, statically linked
+          (OpenSSL included under aria2's own OpenSSL linking
+          exception). Conveying them obliges the conveyor to make the
+          corresponding source available. This project conveys them
+          under GPL v3 (as permitted by "or later") together with the
+          actual corresponding-source download in THIRD-PARTY-NOTICES.md.
+          The lost original build archive is not represented as available.
+          Privatizing a Git repository does not suspend source-delivery
+          obligations for publicly distributed GPL binaries.
+
+        - The fonts shipped in the public 1.1.9 APK at
+          `assets/fonts/mbm_20160902.ttf` and `assets/fonts/MTF4a5kp.ttf`
+          are the reviewed Magius Round Symbols Bold supplement of
+          ChillRoundF Bold 3.200, not the historical Source Han-derived
+          MagiReco CN Medium font. The font is under OFL-1.1; retained
+          notices also identify Apache-2.0 Droid/symbol contributions
+          and the OFL-1.1 Noto contribution. The version-bound identity,
+          copyright notices and modification record are described in
+          THIRD-PARTY-NOTICES.md and the accompanying font-license files.
+          Compatibility filenames do not identify a font's author or
+          license, and older build notes are not current file identities.
+
+     Nothing in these additional terms restricts the rights granted by
+     those upstream licenses. Where this file and an upstream license
+     appear to conflict as to that upstream's own material, the upstream
+     license governs.
+
+
+  6. (Additional permission under GNU GPL version 3 section 7 —
+      combination with the Magia Record Android game engine)
+
+     HiiragiNemu / MadeInMagius and CyberNova2333 (cybernova) grant the
+     following additional permission for their respective contributions
+     to this project's original patch layer, native patch sources and
+     tooling, to the extent they own or can grant the relevant rights.
+     This does not assume that every file in a directory is their work.
+
+     You may link or combine those covered contributions with the
+     original Magia Record Android game engine, or modified versions of
+     that engine, and convey the resulting combination. Solely with
+     respect to these licensors' covered contributions, this permission
+     removes GPLv3 conditions that would otherwise require that engine
+     to be licensed under GPLv3 or its source to be provided because of
+     that linking or combination.
+
+     The covered project contributions and their modifications remain
+     under GPLv3. Preserve applicable copyright, license, origin and
+     modification notices, and provide their complete Corresponding
+     Source and necessary build materials as required by GPLv3.
+
+     This permission does not alter licenses of aria2 or other third-party
+     components, nor does it grant rights in the original game engine,
+     game assets, fonts or third-party translations. Those materials
+     remain subject to their own applicable rights and conditions.
+     Contributions of other right holders retain their own applicable
+     terms unless those holders grant this permission for their portions.
+
+     You may remove this additional permission in accordance with GPLv3
+     section 7. A modifier may choose whether to grant the same permission
+     for new portions for which that modifier can give such permission.
+
+
+SCOPE
+-----
+
+Like the GPL itself, these terms apply when you CONVEY the material
+(distribute or publish it). They place no restriction on private or
+internal use.
+
+These terms do NOT prevent anyone from forking this work and conveying
+it under a different name. That freedom is guaranteed by the GPL and is
+not restricted here. What they prohibit is conveying it under OUR name,
+or in a way that misrepresents where the material came from.
+
+
+ON TRADEMARKS — DELIBERATELY OMITTED
+------------------------------------
+
+GPLv3 section 7(e) would permit a term declining to grant rights under
+trademark law. No such term is stated here, because
+MagirecoCN-Revival-Project holds no trademark in this name and does not
+wish to assert one it does not have.
+
+This costs nothing. The protection sought above rests on section 7(d),
+which operates on the NAMES of licensors and authors and requires no
+trademark to be held. Please do not "helpfully" add a trademark clause.
+
+
+TERMINATION
+-----------
+
+Termination is governed by GPLv3 section 8, and only by it.
+
+These terms deliberately state no revocation mechanism of their own.
+Because they are valid section 7 terms, violating them is a violation of
+the License, and section 8 already terminates the violator's rights
+automatically — including any patent licenses granted under section 11 —
+subject to the cure and reinstatement provisions stated there.
+
+Any custom revocation clause written here would fall outside the section
+7(a)-(f) list, would therefore be a "further restriction" under section
+10, and could be removed outright by downstream recipients — defeating
+its own purpose. Do not add one.
+
+MIT License (upstream Rayshift / MagiaTranslate)
+---------------------------------------------
+Copyright (c) 2023 Rayshift
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

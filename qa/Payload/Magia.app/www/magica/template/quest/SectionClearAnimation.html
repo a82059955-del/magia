@@ -1,0 +1,94 @@
+<div id="SectionClearAnimation">
+	<div id="whiteOut"></div>
+	<div id="centerDom">
+		<div id="sectionClear_b"></div>
+		<div id="sectionClear_b2"></div>
+		<div id="sectionClear_s"></div>
+		<div id="sectionClear_base"></div>
+		<div id="sectionClear_light"></div>
+		<div id="itemPetal1"></div>
+		<div id="itemPetal2" class="sectionAnimation"></div>
+		<div id="sectionChestLight"></div>
+		<div id="sectionChestOpen" class="sectionAnimation">
+			<img src="/magica/resource/image_web/common/treasure/<%= chestColor.toLowerCase() %>_open.png">
+		</div>
+		<div id="sectionChest">
+			<img src="/magica/resource/image_web/common/treasure/<%= chestColor.toLowerCase() %>_close.png">
+		</div>
+		<div id="sectionChest2">
+			<img src="/magica/resource/image_web/common/treasure/<%= chestColor.toLowerCase() %>_close.png">
+		</div>
+
+		<!-- アイテム画像 -->
+		<div id="sectionItemIcon">
+			<% if(rewardType == 'live2d' || rewardType == 'doppel') { %>
+				<div class="imgWrap">
+					<div class="charaIcon">
+						<div class="maskWrap">
+							<% if(rewardType == 'live2d') { %>
+								<img data-nativeimgkey='mini_<%= itemId.itemCode + "00" %>_d' data-src='resource/image_native/mini/image/mini_<%= itemId.itemCode + "00" %>_d.png'>
+							<% } else if(rewardType == 'doppel') { %>
+								<img data-nativeimgkey='mini_<%= itemId.itemCode %>_d' data-src='resource/image_native/mini/image/mini_<%= itemId.itemCode %>_d.png'>
+							<% } %>
+						</div>
+					</div>
+					<% if(rewardType == 'live2d') { %>
+						<img src='/magica/resource/image_web/item/main/live2d.png' alt=''>
+					<% } else if(rewardType == 'doppel') { %>
+						<img src='/magica/resource/image_web/item/main/doppel.png' alt=''>
+					<% } %>
+				</div>
+			<% } else if(rewardType == 'memoria') { %>
+				<img src="/magica/resource/image_web/memoria/<%= itemId.itemCode %>.png" alt=''>
+			<% } else if(rewardType == 'gift') { %>
+				<p class='quantity ts_gold'>×<%= quantity %></p>
+				<img data-nativeimgkey='<%= itemId.itemCode %>' data-src='resource/image_native/gift/<%= itemId.itemCode %>.png' alt=''>
+			<% } else if(rewardType == 'gem') { %>
+				<p class='quantity ts_gold'>×<%= quantity %></p>
+				<div class="imgWrap">
+					<img src='/magica/resource/image_web/item/frame/item_frame03.png' alt=''>
+					<img data-nativeimgkey='<%= itemId.itemCode %>' data-src='resource/image_native/chara/<%= itemId.itemCode %>.png' alt=''>
+				</div>
+			<% } else { %>
+				<p class='quantity ts_gold'>×<%= quantity %></p>
+				<% if(itemId.itemCode.toLowerCase().indexOf('event') !== -1) { %>
+					<img src="/magica/resource/image_web/item/event/<%= itemId.itemCode.toLowerCase() %>.png">
+				<% }else { %>
+					<img src="/magica/resource/image_web/item/<%= rewardType %>/<%= itemId.itemCode.toLowerCase() %>.png">
+				<% } %>
+			<% } %>
+		</div>
+
+		<% if(rewardType == 'live2d') { %>
+			<div id='sectionItemDetail'>
+				<%= displayName %>已获得<br>
+				<span class='c_red'>可以更换已获得的服装</span>
+			</div>
+		<% } else if(rewardType == 'doppel') { %>
+			<div id='sectionItemDetail'>
+				已解放魔女化身<br>
+				<span class='c_red'>在副本中消耗150的Magia蓄能条MP，就能发动魔女化身</span>
+			</div>
+		<% } else if(rewardType == 'memoria') { %>
+			<div id='sectionItemDetail'>
+				记忆结晶「<%= displayName %>」已获得<br>
+				<span class='c_red'>记忆结晶将会直接发放</span>
+			</div>
+		<% } else if(rewardType == 'gem') { %>
+			<div id='sectionItemDetail'>
+				<%= displayName %>的命运宝石已获得<br>
+				<span class='c_red'>命运宝石将会直接发放</span>
+			</div>
+		<% } else { %>
+			<div id='sectionItemDetail'>
+				<%= displayName %>已获得<br>
+				<span class='c_red'>道具将会直接发放</span>
+			</div>
+		<% } %>
+
+		<div id="itemLight"></div>
+		<div id="magicCircle" class="sectionAnimation"></div>
+	</div>
+	<div id="clearMask"></div>
+	<div id="clearBgMask"></div>
+</div>
