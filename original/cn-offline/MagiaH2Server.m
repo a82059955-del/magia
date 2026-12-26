@@ -79,7 +79,12 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     NSData *payload;
     NSInteger status = 200;
     NSString *ctype = @"application/json; charset=utf-8";
-    if ([c.path hasPrefix:@"/magica/api/"]) {
+    extern NSString *magiaFakeSdkReply(NSString *path);
+    NSString *sdkReply = magiaFakeSdkReply(c.path);
+    if (sdkReply) {
+        payload = [sdkReply dataUsingEncoding:NSUTF8StringEncoding];
+        magiaFileLog(@"[MagiaH2Server] SDK 信封应答 %@", c.path);
+    } else if ([c.path hasPrefix:@"/magica/api/"]) {
         NSString *json = [c.engine dispatch:c.method path:c.path body:c.body];
         NSDictionary *env = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
                                                             options:0 error:nil];

@@ -73,52 +73,8 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
 }
 
 - (NSString *)fakeSdkReply:(NSString *)path {
-    if ([path isEqualToString:@"/api/agreement/config"]) {
-        return @"{\"code\":0,\"message\":\"success\",\"requestID\":\"0\",\"timestamp\":0,"
-               @"\"data\":{\"agreementTitle\":\"用户协议\",\"agreementVersion\":\"1.0.0\","
-               @"\"agreementLink\":\"https://gameinfoc.biligame.net/h5/agreement.html\","
-               @"\"agreementSwitch\":\"1\",\"updateTipsSwitch\":\"1\","
-               @"\"agreementMode\":false,\"updateMode\":false,"
-               @"\"updateTipsLink\":\"\",\"cpUserTermsLink\":\"\",\"cpPrivacyLink\":\"\"}}";
-    }
-    if ([path isEqualToString:@"/api/client/verify_channel"]) {
-        return @"{\"code\":\"0\",\"msg\":\"success\",\"request_id\":\"0\",\"timestamp\":0,\"data\":{}}";
-    }
-    if ([path isEqualToString:@"/api/external/config/v3"]) {
-        return @"{\"code\":\"0\",\"message\":\"success\",\"requestId\":\"0\",\"timestamp\":\"0\","
-               @"\"configWaterMark\":\"1\",\"configDNS\":\"1\",\"configIosHTTPS\":\"0\","
-               @"\"httpList\":\"\",\"httpsList\":\"https://line1-sdk-app-api.biligame.net\","
-               @"\"configLoginHTTP\":\"\",\"configLoginHTTPS\":\"https://passport.biligame.com\","
-               @"\"configGameinfoc\":\"https://gameinfoc.biligame.net\","
-               @"\"configPayHTTP\":\"\",\"configPayHTTPS\":\"https://pay.biligame.com\","
-               @"\"configRegHTTPSList\":\"\",\"configRegHTTPList\":\"\","
-               @"\"configRealname\":\"1\",\"configLoginRealname\":\"1\","
-               @"\"configTouristRegister\":\"0\",\"configNamepwdRegister\":\"0\","
-               @"\"authContent\":\"\",\"configAppleLoginSwitch\":\"1\","
-               @"\"cooperationMode\":\"1\",\"agreementMode\":\"1\","
-               @"\"effectiveAgreementVersion\":\"\",\"loginOption\":\"0\","
-               @"\"liveStreamSwitch\":false}";
-    }
-    if ([path isEqualToString:@"/api/client/country.list"]) {
-        return @"{\"code\":\"0\",\"message\":\"success\","
-               @"\"list\":[{\"cid\":\"1\",\"countryId\":\"1\",\"cName\":\"中国大陆\"}]}";
-    }
-    if ([path hasPrefix:@"/api/client/share"]) {
-        return @"{\"requestID\":\"0\",\"timestamp\":\"0\",\"shareTitle\":\"分享\","
-               @"\"shareCancelContent\":\"\",\"channelSeq\":\"qq|weixin|weibo|apple\","
-               @"\"serverMessage\":\"success\"}";
-    }
-    if ([path isEqualToString:@"/api/config/init"]) {
-        return @"{\"code\":0,\"message\":\"success\",\"ts\":0,"
-               @"\"data\":{\"floatConfig\":{\"modules\":[],\"guideDisplayNum\":0,\"state\":0},"
-               @"\"contacts\":[],"
-               @"\"liveConfig\":{\"areaID\":\"0\",\"guideDisplayNum\":0,"
-               @"\"biliAppDownloadUrl\":\"\",\"state\":0}}}";
-    }
-    if ([path hasPrefix:@"/collector/api/report"]) {
-        return @"{\"code\":0}";
-    }
-    return nil;
+    extern NSString *magiaFakeSdkReply(NSString *path);
+    return magiaFakeSdkReply(path);
 }
 
 - (void)answerJSON:(NSString *)json status:(NSInteger)status {
