@@ -3,6 +3,8 @@
 // 从而绕开证书锁定与死域名，与安卓的 shadowhook 进程内应答等价。
 #import <Foundation/Foundation.h>
 
+extern void magiaFileLog(NSString *fmt, ...);
+
 @interface MagiaEngine : NSObject
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body;
 @end
@@ -54,7 +56,7 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
 }
 
 - (void)startLoading {
-    NSLog(@"[MagiaURLProtocol] startLoading %@ %@", self.request.HTTPMethod, self.request.URL.path);
+    magiaFileLog(@"[MagiaURLProtocol] startLoading %@ %@", self.request.HTTPMethod, self.request.URL.path);
     NSString *path = self.request.URL.path ?: @"/";
     // 游戏 API → 引擎；游戏网页/静态资源 → 包内 offline-web/www
     if ([path hasPrefix:@"/magica/api/"]) {
