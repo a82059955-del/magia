@@ -152,7 +152,7 @@
         "const cat=api.decode(master.buffer.slice(master.byteOffset,master.byteOffset+master.byteLength));"
         "const store=await api.profileStore(api.P,cat,globalThis.__magiaStorage);"
         "let active=null;try{active=store.active();}catch(e){}"
-        "if(!active){await store.add('新号','new');}"
+        "if(!active){try{active=await store.add('新号','new');}catch(e){try{const pl=store.list();if(pl&&pl.length){store.select(pl[0].id||pl[0].name||pl[0]);active=store.active();}}catch(e2){}}}"
         "const session=await api.setupGame(api.P,api.S,cat);"
         "globalThis.__magiaSession=session;globalThis.__magiaProfileStore=store;globalThis.__magiaCatalog=cat;"
         "return 'ready';"
