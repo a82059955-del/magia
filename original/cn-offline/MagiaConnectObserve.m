@@ -35,16 +35,24 @@ static void rebindLogBridge(const char *fmt, ...) {
     magiaFileLog(@"%@", s);
 }
 
+static int magiaConnectObserveTries = 0;
+
 static void magiaConnectObserveInstall(void) {
     int slots = magiaRebindSymbol("_connect", magia_interposed_connect, NULL);
-    magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p 补槽=%d", (void *)realConnect, slots);
+    magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p 补槽=%d（第 %d 次）",
+                 (void *)realConnect, slots, magiaConnectObserveTries);
+    if (slots == 0 && magiaConnectObserveTries < 20) {
+        magiaConnectObserveTries++;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ magiaConnectObserveInstall(); });
+    }
 }
 
 __attribute__((constructor))
 static void magiaConnectObserveInit(void) {
     realConnect = dlsym(RTLD_DEFAULT, "connect");
     magiaRebindSetLogger(rebindLogBridge);
-    // 推迟到启动后：dyld 惰性 LINKEDIT 映射，构造器期符号表可能未就绪
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ magiaConnectObserveInstall(); });
+    // 尽早安装；dyld 惰性 LINKEDIT 映射未就绪时补槽=0，重试至命中
+    magiaConnectObserveTries = 1;
+    magiaConnectObserveInstall();
 }

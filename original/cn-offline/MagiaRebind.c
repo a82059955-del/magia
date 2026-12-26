@@ -64,11 +64,13 @@ static int magiaRebind(const char *name, void *replacement, void **original) {
                 const struct section_64 *sec = secs[t];
                 if (!sec) continue;
                 uint32_t start = sec->reserved1;
-                uint32_t count = (uint32_t)(sec->size / 8);
+                // __stubs 每条 12 字节（adrp+ldr+br），其余指针节 8 字节
+                uint32_t stride = (sec == stubs) ? 12 : 8;
+                uint32_t count = (uint32_t)(sec->size / stride);
                 for (uint32_t k = 0; k < count; k++) {
                     if (start + k >= dysym->nindirectsyms) break;  // 越界保护
                     if (indirect[start + k] != s) continue;
-                    uintptr_t slotAddr = sec->addr + slide + k * 8;
+                    uintptr_t slotAddr = sec->addr + slide + k * stride;
                     if (sec == stubs) {
                         // 认证桩：adrp x16,page; ldr x16,[x16,#off] → GOT 槽位
                         uint32_t ins1 = *(uint32_t *)slotAddr;
