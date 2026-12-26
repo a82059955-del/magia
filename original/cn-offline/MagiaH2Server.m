@@ -80,6 +80,12 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     NSInteger status = 200;
     NSString *ctype = @"application/json; charset=utf-8";
     extern NSString *magiaFakeSdkReply(NSString *path);
+    extern NSString *magiaEarlyReply(NSString *path);
+    NSString *early = magiaEarlyReply(c.path);
+    if (early) {
+        payload = [early dataUsingEncoding:NSUTF8StringEncoding];
+        magiaFileLog(@"[MagiaH2Server] 早答路由 %@", c.path);
+    } else {
     NSString *sdkReply = magiaFakeSdkReply(c.path);
     if (sdkReply) {
         payload = [sdkReply dataUsingEncoding:NSUTF8StringEncoding];
@@ -107,6 +113,7 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
         else if ([full hasSuffix:@".json"]) ctype = @"application/json";
         else if ([full hasSuffix:@".css"]) ctype = @"text/css";
         magiaFileLog(@"[MagiaH2Server] 静态服务 %@ -> %lu 字节", c.path, (unsigned long)payload.length);
+    }
     }
     c.pending = payload;
     c.pendingOff = 0;

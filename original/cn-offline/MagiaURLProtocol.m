@@ -60,6 +60,13 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
     NSString *path = self.request.URL.path ?: @"/";
     // 游戏 API → 引擎；游戏网页/静态资源 → 包内 offline-web/www
     if ([path hasPrefix:@"/magica/api/"]) {
+        extern NSString *magiaEarlyReply(NSString *path);
+        NSString *early = magiaEarlyReply(path);
+        if (early) {
+            [self answerJSON:early status:200];
+            magiaFileLog(@"[MagiaURLProtocol] 早答路由 %@", path);
+            return;
+        }
         [self answerFromEngine];
         return;
     }

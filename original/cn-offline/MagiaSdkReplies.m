@@ -2,6 +2,18 @@
 // 结构依据：/tmp/sdkdig 报告（二进制解析代码逆向）。
 #import <Foundation/Foundation.h>
 
+// 安卓同款早答路由（CNOfflineEarly.java 的语义）：
+// 启动门 = getDomainPath → 200 {"resultCode":"success"}；resume/check → 200/409
+NSString *magiaEarlyReply(NSString *path) {
+    if ([path hasSuffix:@"/magica/api/system/native/getDomainPath"]) {
+        return @"{\"resultCode\":\"success\"}";
+    }
+    if ([path hasSuffix:@"/magica/api/quest/native/resume/check"]) {
+        return @"{\"resultCode\":\"success\"}";
+    }
+    return nil;
+}
+
 NSString *magiaFakeSdkReplyImpl(NSString *path) {
     if ([path isEqualToString:@"/api/agreement/config"]) {
         return @"{\"code\":0,\"message\":\"success\",\"requestID\":\"0\",\"timestamp\":0,"
