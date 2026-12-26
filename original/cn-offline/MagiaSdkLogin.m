@@ -12,16 +12,6 @@ extern void magiaFileLog(NSString *fmt, ...);
 
 static id gSdkWrapper = nil;
 
-// ---- setSDKImpl: 捕获 ----
-static void (*realSetSDKImpl)(id, SEL, id) = NULL;
-static void spySetSDKImpl(id self, SEL _cmd, id impl) {
-    if (!gSdkWrapper) {
-        gSdkWrapper = self;
-        magiaFileLog(@"[MagiaSdkLogin] 捕获 CBLGameSdkWrapper 实例 %p", (__bridge void *)self);
-    }
-    if (realSetSDKImpl) realSetSDKImpl(self, _cmd, impl);
-}
-
 // ---- 注入登录态 ----
 // 报告3 §3 的 C++ 单例链：CBLGameSdk::Instance 静态对象 @0x101163cc0
 // → [+8]=CBLGameSdkImpl* → [+0]=CBLGameSdkWrapper*（实例获取不依赖 setSDKImpl 钩子）
@@ -52,7 +42,7 @@ static void magiaLoginInject(void) {
     [ud setObject:auth forKey:@"BLAuthDictionary"];
     [ud synchronize];
 
-    if (!gSdkWrapper) gSdkWrapper = magiaWrapperFromSingleton();
+    gSdkWrapper = magiaWrapperFromSingleton();
     if (!gSdkWrapper) {
         magiaFileLog(@"[MagiaSdkLogin] wrapper 实例尚未就绪（单例链为空），跳过注入");
         return;
@@ -73,23 +63,10 @@ static void magiaLoginInject(void) {
     }
 }
 
-static void magiaSdkLoginInstall(void) {
-    Class cls = NSClassFromString(@"CBLGameSdkWrapper");
-    if (cls) {
-        Method m = class_getInstanceMethod(cls, sel_registerName("setSDKImpl:"));
-        if (m) {
-            realSetSDKImpl = (void (*)(id, SEL, id))method_getImplementation(m);
-            method_setImplementation(m, (IMP)spySetSDKImpl);
-            magiaFileLog(@"[MagiaSdkLogin] setSDKImpl: 已接管");
-        }
-    }
-    // 注入时机：SDK 初始化完成后（~5s，晚于 SDK 路由链完成）
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ magiaLoginInject(); });
-}
-
 __attribute__((constructor))
 static void magiaSdkLoginInit(void) {
-    // 立即安装（类在镜像加载时已注册；+1s 会错过游戏早期 setSDKImpl 调用）
-    magiaSdkLoginInstall();
+    // 只用 C++ 单例链拿 wrapper（setSDKImpl 钩子在游戏构造函数里 retain
+    // 半构造对象会崩，已撤）；注入时机：SDK 初始化完成后 ~5s
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ magiaLoginInject(); });
 }
