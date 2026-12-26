@@ -17,15 +17,36 @@ static id gSdkWrapper = nil;
 // → [+8]=CBLGameSdkImpl* → [+0]=CBLGameSdkWrapper*（实例获取不依赖 setSDKImpl 钩子）
 static id magiaWrapperFromSingleton(void) {
     uintptr_t slide = _dyld_get_image_vmaddr_slide(0);
-    void **sdkSlot = (void **)((uintptr_t)0x101163cc0 + slide);
-    void *sdk = *sdkSlot;
-    if (!sdk) return nil;
+    // 内联静态对象（不是指针槽）：对象本体就在 0x101163cc0+slide，
+    // [+8] = CBLGameSdkImpl*，Impl[+0] = CBLGameSdkWrapper*
+    void *sdk = (void *)((uintptr_t)0x101163cc0 + slide);
     void *impl = *(void **)((uint8_t *)sdk + 8);
     if (!impl) return nil;
     return (__bridge id)(*(void **)impl);
 }
 
 static void magiaLoginInject(void) {
+    static int tries = 0;
+    tries++;
+    // 防御：wrapper 非空且原始 isa == CBLGameSdkWrapper 类才注入
+    id wrapper = magiaWrapperFromSingleton();
+    BOOL ok = NO;
+    if (wrapper) {
+        Class want = NSClassFromString(@"CBLGameSdkWrapper");
+        Class got = (__bridge Class)*(void **)(__bridge void *)wrapper;
+        ok = (got == want);
+    }
+    if (!ok) {
+        if (tries < 30) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ magiaLoginInject(); });
+        } else {
+            magiaFileLog(@"[MagiaSdkLogin] 30 次未取到有效 wrapper，放弃注入");
+        }
+        return;
+    }
+    gSdkWrapper = wrapper;
+    magiaFileLog(@"[MagiaSdkLogin] wrapper 有效（第 %d 次尝试），开始注入", tries);
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     // BLAuthDictionary：SDK 登录态（mid/accessKey 与 user.info 假应答同源）
     NSDictionary *auth = @{
@@ -42,9 +63,8 @@ static void magiaLoginInject(void) {
     [ud setObject:auth forKey:@"BLAuthDictionary"];
     [ud synchronize];
 
-    gSdkWrapper = magiaWrapperFromSingleton();
     if (!gSdkWrapper) {
-        magiaFileLog(@"[MagiaSdkLogin] wrapper 实例尚未就绪（单例链为空），跳过注入");
+        magiaFileLog(@"[MagiaSdkLogin] wrapper 仍为空，跳过");
         return;
     }
     @try {
