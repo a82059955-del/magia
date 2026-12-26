@@ -105,6 +105,17 @@ static void magiaSdkLoginInit(void) {
 #include <mach/mach.h>
 #include <mach/thread_act.h>
 
+static void magiaDumpImages(void) {
+    NSMutableString *line = [NSMutableString stringWithString:@"[MagiaDump] images"];
+    uint32_t n = _dyld_image_count();
+    for (uint32_t i = 0; i < n && i < 12; i++) {
+        const char *name = _dyld_get_image_name(i);
+        const char *base = (const char *)_dyld_get_image_header(i);
+        [line appendFormat:@" %u:%s@%p", i, name ? name : "?", base];
+    }
+    magiaFileLog(@"%@", line);
+}
+
 static void magiaDumpThreads(void) {
     thread_act_array_t threads = NULL;
     mach_msg_type_number_t count = 0;
@@ -127,6 +138,8 @@ static void magiaDumpThreads(void) {
 __attribute__((constructor))
 static void magiaDumpInit(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        sleep(20);
+        magiaDumpImages();
         for (;;) {
             sleep(30);
             magiaDumpThreads();
