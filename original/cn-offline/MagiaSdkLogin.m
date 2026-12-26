@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <mach-o/dyld.h>
 
 extern void magiaFileLog(NSString *fmt, ...);
 
@@ -22,6 +23,18 @@ static void spySetSDKImpl(id self, SEL _cmd, id impl) {
 }
 
 // ---- 注入登录态 ----
+// 报告3 §3 的 C++ 单例链：CBLGameSdk::Instance 静态对象 @0x101163cc0
+// → [+8]=CBLGameSdkImpl* → [+0]=CBLGameSdkWrapper*（实例获取不依赖 setSDKImpl 钩子）
+static id magiaWrapperFromSingleton(void) {
+    uintptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    void **sdkSlot = (void **)((uintptr_t)0x101163cc0 + slide);
+    void *sdk = *sdkSlot;
+    if (!sdk) return nil;
+    void *impl = *(void **)((uint8_t *)sdk + 8);
+    if (!impl) return nil;
+    return (__bridge id)(*(void **)impl);
+}
+
 static void magiaLoginInject(void) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     // BLAuthDictionary：SDK 登录态（mid/accessKey 与 user.info 假应答同源）
@@ -39,8 +52,9 @@ static void magiaLoginInject(void) {
     [ud setObject:auth forKey:@"BLAuthDictionary"];
     [ud synchronize];
 
+    if (!gSdkWrapper) gSdkWrapper = magiaWrapperFromSingleton();
     if (!gSdkWrapper) {
-        magiaFileLog(@"[MagiaSdkLogin] wrapper 实例尚未捕获，跳过注入（等待下一轮）");
+        magiaFileLog(@"[MagiaSdkLogin] wrapper 实例尚未就绪（单例链为空），跳过注入");
         return;
     }
     @try {
@@ -76,6 +90,6 @@ static void magiaSdkLoginInstall(void) {
 
 __attribute__((constructor))
 static void magiaSdkLoginInit(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ magiaSdkLoginInstall(); });
+    // 立即安装（类在镜像加载时已注册；+1s 会错过游戏早期 setSDKImpl 调用）
+    magiaSdkLoginInstall();
 }
