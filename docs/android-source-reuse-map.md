@@ -37,13 +37,26 @@
 - 18 包 = `CNArchiveInstallTx` 的 **zip 归档安装**（校验 SHA-256 + 解包到 madomagi/）。
 - iOS 现状：松散树合并已生效（`资源导入完成` ✓）；游戏删 Documents 暂存 = 游戏自有消化动作，Application Support 内已合并的副本不受影响。后续把 6 基础包按「完整树」导入即可，不需 zip。
 
-## 5. 不需要搬运的（安卓特有）
+## 5. 逐类复核后的搬运清单（2026-12-27 用户逐条质疑后修正）
+
+**真的不需要（安卓平台特有）**：
 
 - `CNAria2*`/`CNApkDownload`/`CNChunkedDownload` —— 下载器家族（iOS 走文件共享）。
-- `CNHotUpdate*`/`CNJsDelta`/`CNOfflineDelta` —— 安卓增量热更（iOS 的 web 打包在 IPA）。
-- `CN*Origin` 编号类（1045/167/170/…）—— 各版本迁移见证与校验（安卓升级链专用）。
-- `CNCamera*`/`CNMatsuriMotion`/`CNRaid*`/`CNStockOverlap185` —— 安卓设备/版本修补。
-- `CNBgm` —— 安卓的 BGM 播放绕行（原生 CRI 放不了才转 OGG 浮层）；**iOS 不需要**：BGM 内容（sound_native/bgm/*.hca）bundle 已带，播放走仓库既有 CRI 原生链（original/audio/SDKPlayer.h + voice.js）。
+- `CNHotUpdate*`/`CNJsDelta`/`CNOfflineDelta` —— 安卓增量热更机制（iOS 的 web 打包在 IPA；内容对齐走 §6 的 web 升级）。
+- `CN*Origin` 编号类 + `CNStockOverlap185` —— 安卓升级链的迁移见证/字节差异账本。
+- `CNCameraFailureGuard`/`CNCameraImageStore` —— 安卓 Camera2 崩溃绕行（游戏相机功能本身 iOS 走原生）。
+
+**之前误判、实为游戏内容/网页补丁（iOS 必须镜像）**：
+
+- `CNMatsuriMotion` —— 403200 祭 Live2D 模型的 motion_000 别名修复（**资源树补丁**，madomagi 里同一组文件要同款别名）。
+- `CNRaid1129Opening` 等页面补丁 —— **web 前端补丁**（raid/rebel 页面的离线适配 JS）。
+- `CNDeckState` + `CNWebStateBridge` + `localstate.js` —— **本地编队状态层**（服务端无状态，离线靠客户端记编队）——iOS 网页必须同款注入。
+- `CNBgm` —— 见 §5 修正：BGM 是游戏功能，iOS 走仓库 CRI 原生链，**不需要安卓的 OGG 绕行**。
+
+**新发现：前端补充包（285MB / 3290 文件）**：
+
+- `offline/frontend-supplement`（285MB）+ `offline/frontend-patches`（login-story-transition、material-search 等小补丁）= 安卓现役 web 的**增量内容**。
+- iOS 的 offline-web（web46 旧构建）要完全还原，需在 Phase 6 把这两块并入。
 
 ## 6. 待办（按依赖序）
 
