@@ -41,9 +41,9 @@ static void magiaConnectObserveInstall(void) {
     int slots = magiaRebindSymbol("_connect", magia_interposed_connect, NULL);
     magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p 补槽=%d（第 %d 次）",
                  (void *)realConnect, slots, magiaConnectObserveTries);
-    if (slots == 0 && magiaConnectObserveTries < 20) {
+    if (slots == 0 && magiaConnectObserveTries < 30) {
         magiaConnectObserveTries++;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ magiaConnectObserveInstall(); });
     }
 }

@@ -47,9 +47,9 @@ static void magiaRedirectInstall(void) {
     int slots = magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
     magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p 补槽=%d（第 %d 次）",
                  (void *)realGetaddrinfo, slots, magiaRedirectTries);
-    if (slots == 0 && magiaRedirectTries < 20) {
+    if (slots == 0 && magiaRedirectTries < 30) {
         magiaRedirectTries++;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ magiaRedirectInstall(); });
     }
 }

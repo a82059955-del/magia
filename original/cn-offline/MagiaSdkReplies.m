@@ -30,8 +30,12 @@ NSString *magiaFakeSdkReplyImpl(NSString *path) {
                @"\"liveStreamSwitch\":false}";
     }
     if ([path isEqualToString:@"/api/client/country.list"]) {
-        return @"{\"code\":\"0\",\"message\":\"success\","
-               @"\"list\":[{\"cid\":\"1\",\"countryId\":\"1\",\"cName\":\"中国大陆\"}]}";
+        // 真实格式（设备日志捕获的真响应）：id/cname/country_id + ts
+        return @"{\"ts\":1798299907,\"code\":0,"
+               @"\"list\":[{\"id\":1,\"cname\":\"中国大陆\",\"country_id\":\"86\"},"
+               @"{\"id\":5,\"cname\":\"中国香港特别行政区\",\"country_id\":\"852\"},"
+               @"{\"id\":2,\"cname\":\"中国澳门特别行政区\",\"country_id\":\"853\"},"
+               @"{\"id\":3,\"cname\":\"中国台湾\",\"country_id\":\"886\"}]}";
     }
     if ([path hasPrefix:@"/api/client/share"]) {
         return @"{\"requestID\":\"0\",\"timestamp\":\"0\",\"shareTitle\":\"分享\","
