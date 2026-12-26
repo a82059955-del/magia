@@ -429,3 +429,22 @@
 - 剥离边界需真机逐项验证（保留 fonts/package/基础配置）；standalone_collection（16MB）
   先保留，B-1/B-2 稳定后再剥。
 - 落地时机：Phase 4（18 包导入）时切瘦身打包模式（repack 工具加 strip 选项）。
+
+---
+
+## 第 15 节：Phase 3 实测进展（入口已破，新门 = SDK 启动应答）
+
+- **入口补丁修正**（phase3k）：MainScene::init 反汇编还原——非空 userId →
+  createStartSceneLayer、空 userId → createErrorSceneLayer。正确补丁 =
+  0x100257c2c `cbnz→cbz`（`33feff35`→`33feff34`），空 userId 也进游戏启动
+  流程；此前 B-2（0x100257bec）打反，已撤销。真机验证：**进入加载界面**。
+- **fishhook 真机生效**（phase3i/j）：构造器期补槽=0（dyld 惰性 LINKEDIT），
+  0.5s 重试命中（补槽=1）——改写安装最终形态 = 构造器即装 + 每 0.5s 重试
+  至命中；__stubs 槽位步长修正为 12 字节（此前 8 字节有误命中）。
+- **加载卡死定位**（phase3l，游戏 stderr 捕获）：游戏卡在 bilibili 游戏 SDK
+  启动——`/api/agreement/config`、`/api/client/verify_channel` 每 3s 重试、
+  `zforrst--请求失败--`；我们的假信封（code:0/message/data）SDK 不认可。
+  新门 = SDK 启动应答的精确字段结构（子代理深挖二进制解析代码中）。
+- 附带发现：GSKVStorage sqlite 初始化失败（可能因重签名剥离 app-group），
+  暂判断非致命；SDK 数据库（BLGameSdkModel）为空。
+- 下一步：按 SDK 应答清单重写协议层信封 → 加载界面应能过 SDK 门。
