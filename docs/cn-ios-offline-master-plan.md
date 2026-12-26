@@ -448,3 +448,21 @@
 - 附带发现：GSKVStorage sqlite 初始化失败（可能因重签名剥离 app-group），
   暂判断非致命；SDK 数据库（BLGameSdkModel）为空。
 - 下一步：按 SDK 应答清单重写协议层信封 → 加载界面应能过 SDK 门。
+
+---
+
+## 第 16 节：启动卡点定位实录（phase4h）
+
+- 用户观察：原版启动 = 公司 splash → 黑屏+右下角加载动画 → 图鉴页；
+  右下角动画 = 加载指示器（非点击开始，点击已实测无效）。
+- 动画状态机逆向：StartUpSceneLayer 状态 1→5，每段动画完成回调推进，
+  到 5 推入 EnterGameLayer；完成回调离线态不触发 → phase4h 打状态判断
+  NOP（0x1001fdde4×4）第一帧即推入——画面无变化。
+- 线程帧回溯（slide=0x4d4000）：主线程 = CFRunLoop 空闲；游戏两个
+  工作线程 = SPFXEngine::OpenGL::Device::CreateVertexLayout（特效引擎
+  顶点布局/着色器初始化）——首启特效引擎初始化是真实工作量，不排除
+  首启本身慢；EnterGameLayer::init（0x1000e158c）为下一嫌疑点
+  （UrlConfig resetConfig 等长初始化链）。
+- 单例区原始值：slot[0]=0x101449158（vtable），slot[8]=0x1079525c0
+  （Impl*）——报告3 的 [Impl+0]=Wrapper 布局与实际不符，登录注入
+  的 wrapper 获取链待按实际布局修正。
