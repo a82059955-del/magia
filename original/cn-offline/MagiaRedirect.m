@@ -12,7 +12,7 @@
 
 #define MAGIA_H2C_PORT 8980
 
-extern void magiaRebindSymbol(const char *name, void *replacement, void **original);
+extern int magiaRebindSymbol(const char *name, void *replacement, void **original);
 extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realGetaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
@@ -45,6 +45,6 @@ __attribute__((constructor))
 static void magiaRedirectInit(void) {
     // 无 DYLD_INTERPOSE 时 dlsym 是干净的：直接取真实实现
     realGetaddrinfo = dlsym(RTLD_DEFAULT, "getaddrinfo");
-    magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
-    magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p", (void *)realGetaddrinfo);
+    int slots = magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
+    magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p 补槽=%d", (void *)realGetaddrinfo, slots);
 }

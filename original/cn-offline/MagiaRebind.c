@@ -7,7 +7,8 @@
 #include <string.h>
 #include <stdint.h>
 
-static void magiaRebind(const char *name, void *replacement, void **original) {
+static int magiaRebind(const char *name, void *replacement, void **original) {
+    int patched = 0;
     // 只处理主可执行镜像：游戏与 SDK 对系统符号的调用都经主镜像的惰性槽；
     // 系统共享缓存镜像的 symoff 是相对整个缓存的偏移，不可按镜像基址解读。
     for (uint32_t i = 0; i < 1; i++) {
@@ -36,6 +37,7 @@ static void magiaRebind(const char *name, void *replacement, void **original) {
             lc = (struct load_command *)((uint8_t *)lc + lc->cmdsize);
         }
         if (!symtab || !dysym || !(la || nl || stubs)) continue;
+        (void)patched;
         (void)i;
         struct nlist_64 *syms = (struct nlist_64 *)(base + symtab->symoff);
         const char *strs = (const char *)(base + symtab->stroff);
@@ -70,13 +72,14 @@ static void magiaRebind(const char *name, void *replacement, void **original) {
                     void **slot = (void **)slotAddr;
                     if (original && !*original) *original = *slot;
                     *slot = replacement;
+                    patched++;
                 }
             }
         }
     }
 }
 
-// 便捷封装：一次改一个符号
-void magiaRebindSymbol(const char *name, void *replacement, void **original) {
-    magiaRebind(name, replacement, original);
+// 便捷封装：一次改一个符号；返回补上的槽位数（0 = 未命中任何槽位）
+int magiaRebindSymbol(const char *name, void *replacement, void **original) {
+    return magiaRebind(name, replacement, original);
 }
