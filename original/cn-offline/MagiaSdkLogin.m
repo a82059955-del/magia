@@ -37,11 +37,12 @@ static void magiaLoginInject(void) {
         ok = (got == want);
     }
     if (!ok) {
-        if (tries < 30) {
+        if (tries < 150) {
+            if (tries % 15 == 0) magiaFileLog(@"[MagiaSdkLogin] 第 %d 次尝试，wrapper 未就绪（资源加载中）", tries);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{ magiaLoginInject(); });
         } else {
-            magiaFileLog(@"[MagiaSdkLogin] 30 次未取到有效 wrapper，放弃注入");
+            magiaFileLog(@"[MagiaSdkLogin] 150 次（5 分钟）未取到有效 wrapper，放弃注入");
         }
         return;
     }
