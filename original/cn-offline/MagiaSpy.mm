@@ -108,3 +108,37 @@ static void magiaSdkInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ magiaSdkInstall(); });
 }
+
+
+// ---- country.list nil-data 崩溃诊断 ----
+// 钩住 -[GSCCountryList saveJson:] 记录入参（nil 还是字符串）
+static void (*realSaveJson)(id, SEL, id) = NULL;
+static void spySaveJson(id self, SEL _cmd, id arg) {
+    if (arg) {
+        NSString *desc = [arg isKindOfClass:NSString.class] ? (NSString *)arg
+                       : [arg isKindOfClass:NSData.class] ? [NSString stringWithFormat:@"<NSData %luB>", (unsigned long)[(NSData *)arg length]]
+                       : [NSString stringWithFormat:@"<%@>", [arg class]];
+        magiaFileLog(@"[MagiaSpy] saveJson: 入参非空 %@", desc);
+    } else {
+        magiaFileLog(@"[MagiaSpy] saveJson: 入参 nil！");
+    }
+    if (realSaveJson) realSaveJson(self, _cmd, arg);
+}
+
+static void magiaSaveJsonInstall(void) {
+    Class cls = NSClassFromString(@"GSCCountryList");
+    if (cls) {
+        Method m = class_getInstanceMethod(cls, sel_registerName("saveJson:"));
+        if (m) {
+            realSaveJson = (void (*)(id, SEL, id))method_getImplementation(m);
+            method_setImplementation(m, (IMP)spySaveJson);
+            magiaFileLog(@"[MagiaSpy] GSCCountryList saveJson: 已接管");
+        }
+    }
+}
+
+__attribute__((constructor))
+static void magiaSaveJsonInit(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ magiaSaveJsonInstall(); });
+}

@@ -79,6 +79,7 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
 
 - (void)answerJSON:(NSString *)json status:(NSInteger)status {
     NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
+    magiaFileLog(@"[MagiaURLProtocol] 应答 %@ %lu 字节", self.request.URL.path, (unsigned long)data.length);
     NSHTTPURLResponse *resp = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL
                                                           statusCode:status
                                                          HTTPVersion:@"HTTP/1.1"
