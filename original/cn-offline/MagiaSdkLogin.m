@@ -100,3 +100,35 @@ static void magiaSdkLoginInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ magiaLoginInject(); });
 }
+
+// ---- 卡死诊断：每 30s 转储各线程 PC/LR（离线符号化定位游戏卡在哪个函数） ----
+#include <mach/mach.h>
+#include <mach/thread_act.h>
+
+static void magiaDumpThreads(void) {
+    thread_act_array_t threads = NULL;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS || count == 0) return;
+    NSMutableString *line = [NSMutableString string];
+    for (mach_msg_type_number_t i = 0; i < count && i < 8; i++) {
+        arm_thread_state64_t st;
+        mach_msg_type_number_t sc = ARM_THREAD_STATE64_COUNT;
+        if (thread_get_state(threads[i], ARM_THREAD_STATE64, (thread_state_t)&st, &sc) == KERN_SUCCESS) {
+            [line appendFormat:@" T%u:pc=%016llx,lr=%016llx", i,
+             (unsigned long long)st.__pc, (unsigned long long)st.__lr];
+        }
+    }
+    magiaFileLog(@"[MagiaDump]%@", line);
+    for (mach_msg_type_number_t i = 0; i < count; i++) mach_port_deallocate(mach_task_self(), threads[i]);
+    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
+}
+
+__attribute__((constructor))
+static void magiaDumpInit(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        for (;;) {
+            sleep(30);
+            magiaDumpThreads();
+        }
+    });
+}
