@@ -7,6 +7,7 @@
 #import <arpa/inet.h>
 #import <netdb.h>
 #import <stdlib.h>
+#import <dlfcn.h>
 #import <string.h>
 
 #define MAGIA_H2C_PORT 8980
@@ -42,6 +43,8 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
 
 __attribute__((constructor))
 static void magiaRedirectInit(void) {
-    magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, (void **)&realGetaddrinfo);
+    // 无 DYLD_INTERPOSE 时 dlsym 是干净的：直接取真实实现
+    realGetaddrinfo = dlsym(RTLD_DEFAULT, "getaddrinfo");
+    magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
     magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p", (void *)realGetaddrinfo);
 }

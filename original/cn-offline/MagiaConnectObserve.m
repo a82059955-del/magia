@@ -5,6 +5,7 @@
 #import <sys/socket.h>
 #import <netinet/in.h>
 #import <arpa/inet.h>
+#import <dlfcn.h>
 
 extern void magiaRebindSymbol(const char *name, void *replacement, void **original);
 extern void magiaFileLog(NSString *fmt, ...);
@@ -27,6 +28,7 @@ int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len)
 
 __attribute__((constructor))
 static void magiaConnectObserveInit(void) {
-    magiaRebindSymbol("_connect", magia_interposed_connect, (void **)&realConnect);
+    realConnect = dlsym(RTLD_DEFAULT, "connect");
+    magiaRebindSymbol("_connect", magia_interposed_connect, NULL);
     magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p", (void *)realConnect);
 }

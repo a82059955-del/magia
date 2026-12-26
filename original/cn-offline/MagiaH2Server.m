@@ -17,6 +17,8 @@
 - (BOOL)startOnPort:(uint16_t)port engine:(MagiaEngine *)engine;
 @end
 
+extern void magiaFileLog(NSString *fmt, ...);
+
 // ---- 连接上下文（ObjC 持有，含待发送响应体）----
 @interface MagiaH2Conn : NSObject
 @property(nonatomic) int fd;
@@ -73,24 +75,41 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     if (f->hd.type != NGHTTP2_HEADERS && f->hd.type != NGHTTP2_DATA) return 0;
     BOOL endStream = (f->hd.flags & NGHTTP2_FLAG_END_STREAM) != 0;
     if (!endStream) { NSLog(@"[MagiaH2Server] HEADERS 无 END_STREAM，忽略"); return 0; }
-    // 完整请求：交给引擎，生成响应体并提交（数据提供器随后逐块送出）
-    
-    NSString *json = [c.engine dispatch:c.method path:c.path body:c.body];
-    NSDictionary *env = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
-                                                        options:0 error:nil];
+    // 完整请求：/magica/api/* → 引擎；其余 → 包内 offline-web/www 静态文件
+    NSData *payload;
     NSInteger status = 200;
-    id bodyObj = env;
-    if ([env isKindOfClass:NSDictionary.class] && [env[@"status"] isKindOfClass:NSNumber.class]) {
-        status = [env[@"status"] integerValue];
-        bodyObj = env[@"body"] ?: @{};
+    NSString *ctype = @"application/json; charset=utf-8";
+    if ([c.path hasPrefix:@"/magica/api/"]) {
+        NSString *json = [c.engine dispatch:c.method path:c.path body:c.body];
+        NSDictionary *env = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                            options:0 error:nil];
+        id bodyObj = env;
+        if ([env isKindOfClass:NSDictionary.class] && [env[@"status"] isKindOfClass:NSNumber.class]) {
+            status = [env[@"status"] integerValue];
+            bodyObj = env[@"body"] ?: @{};
+        }
+        payload = [NSJSONSerialization dataWithJSONObject:bodyObj ?: @{} options:0 error:nil] ?: [NSData data];
+    } else {
+        NSString *webRoot = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"];
+        NSString *rel = ([c.path isEqualToString:@"/magica"] || [c.path isEqualToString:@"/magica/"]) ? @"magica/index.html" : c.path;
+        NSString *full = [webRoot stringByAppendingPathComponent:rel];
+        BOOL isDir = NO;
+        if (![[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir] || isDir)
+            full = [webRoot stringByAppendingPathComponent:@"magica/index.html"];
+        payload = [NSData dataWithContentsOfFile:full] ?: [NSData data];
+        if ([full hasSuffix:@".html"]) ctype = @"text/html; charset=utf-8";
+        else if ([full hasSuffix:@".js"]) ctype = @"application/javascript";
+        else if ([full hasSuffix:@".json"]) ctype = @"application/json";
+        else if ([full hasSuffix:@".css"]) ctype = @"text/css";
+        magiaFileLog(@"[MagiaH2Server] 静态服务 %@ -> %lu 字节", c.path, (unsigned long)payload.length);
     }
-    NSData *payload = [NSJSONSerialization dataWithJSONObject:bodyObj ?: @{} options:0 error:nil] ?: [NSData data];
     c.pending = payload;
     c.pendingOff = 0;
     NSString *statusStr = [NSString stringWithFormat:@"%ld", (long)status];
+    const char *ct = ctype.UTF8String;
     nghttp2_nv hdrs[] = {
         { (uint8_t *)":status", (uint8_t *)statusStr.UTF8String, statusStr.length, statusStr.length, NGHTTP2_NV_FLAG_NONE },
-        { (uint8_t *)"content-type", (uint8_t *)"application/json; charset=utf-8", 31, 31, NGHTTP2_NV_FLAG_NONE },
+        { (uint8_t *)"content-type", (uint8_t *)ct, strlen(ct), strlen(ct), NGHTTP2_NV_FLAG_NONE },
     };
     nghttp2_data_provider dp;
     dp.source.ptr = NULL;
