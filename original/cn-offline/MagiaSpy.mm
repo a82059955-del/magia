@@ -92,26 +92,15 @@ static void magiaSpyInit(void) {
 // ---- SDK 门钩子：b_Init getter 恒返 YES ----
 // 依据：-[CBLGameSdkWrapper showLoginView] (0x10024e1f8) 检查 b_Init==0 → 只弹 Error；
 // getter/setter 选择子实锤为 "b_Init"/"setB_Init:"（__objc_selrefs 槽 0x101131dc0/0xe08）。
-static BOOL spyBInit(id self, SEL _cmd) { return YES; }
-
+// b_Init 钩子已撤（phase3n 闪退嫌疑）：SDK 信封修好后链路自然走通，
+// 强置 YES 会让游戏在 SDK 真正初始化完成前提前开登录界面。保留缓存预置。
 static void magiaSdkInstall(void) {
-    Class cls = NSClassFromString(@"CBLGameSdkWrapper");
-    if (cls) {
-        Method m = class_getInstanceMethod(cls, sel_registerName("b_Init"));
-        if (m) {
-            method_setImplementation(m, (IMP)spyBInit);
-            magiaFileLog(@"[MagiaSdk] CBLGameSdkWrapper b_Init getter 已接管（恒 YES）");
-        } else {
-            magiaFileLog(@"[MagiaSdk] b_Init 方法不存在");
-        }
-        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-        [ud setBool:YES forKey:@"GSCAgreementRunFlag"];
-        [ud setObject:@"{\"code\":\"0000\",\"data\":{\"content\":[{\"name\":\"biligame://agreement\",\"subRouters\":[]}]}}"
-               forKey:@"gsc_config_cache/api_route_config_json"];
-        [ud synchronize];
-    } else {
-        magiaFileLog(@"[MagiaSdk] CBLGameSdkWrapper 类不存在");
-    }
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    [ud setBool:YES forKey:@"GSCAgreementRunFlag"];
+    [ud setObject:@"{\"code\":\"0000\",\"data\":{\"content\":[{\"name\":\"biligame://agreement\",\"subRouters\":[]}]}}"
+           forKey:@"gsc_config_cache/api_route_config_json"];
+    [ud synchronize];
+    magiaFileLog(@"[MagiaSdk] SDK 缓存已预置（b_Init 钩子已撤，走自然链路）");
 }
 
 __attribute__((constructor))
