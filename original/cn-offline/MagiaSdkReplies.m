@@ -59,6 +59,13 @@ NSString *magiaFakeSdkReplyImpl(NSString *path) {
                @"\"expires\":\"4102444800\","
                @"\"limit_alert_status\":false,\"limit_alert_message\":\"\"}";
     }
+    if ([path isEqualToString:@"/api/client/user.info"]) {
+        // 登录后第一个请求：BLAuth 字段族（mid/access_key 与注入同源）
+        return @"{\"code\":0,\"message\":\"success\","
+               @"\"mid\":\"1000001\",\"access_key\":\"offline-fake-access-key-0123456789abcdef\","
+               @"\"expires\":\"4102444800\",\"nickname\":\"离线玩家\","
+               @"\"avatar\":\"\",\"bigAvatar\":\"\"}";
+    }
     if ([path isEqualToString:@"/api/client/notify.zone"] || [path isEqualToString:@"/api/client/createrole"]) {
         return @"{\"code\":0,\"message\":\"success\",\"requestId\":\"0\",\"timestamp\":\"0\"}";
     }
