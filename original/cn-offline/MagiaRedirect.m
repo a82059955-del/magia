@@ -41,10 +41,16 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
     return EAI_SYSTEM;
 }
 
+static void magiaRedirectInstall(void) {
+    int slots = magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
+    magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p 补槽=%d", (void *)realGetaddrinfo, slots);
+}
+
 __attribute__((constructor))
 static void magiaRedirectInit(void) {
     // 无 DYLD_INTERPOSE 时 dlsym 是干净的：直接取真实实现
     realGetaddrinfo = dlsym(RTLD_DEFAULT, "getaddrinfo");
-    int slots = magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
-    magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p 补槽=%d", (void *)realGetaddrinfo, slots);
+    // 推迟到启动后：dyld 惰性 LINKEDIT 映射，构造器期符号表可能未就绪
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ magiaRedirectInstall(); });
 }

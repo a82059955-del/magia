@@ -6,6 +6,12 @@
 #include <mach-o/nlist.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdarg.h>
+
+// 诊断日志钩子（由 ObjC 侧注入 magiaFileLog）
+static void (*magiaRebindLog)(const char *fmt, ...) = NULL;
+void magiaRebindSetLogger(void (*logger)(const char *, ...)) { magiaRebindLog = logger; }
+#define RLOG(...) do { if (magiaRebindLog) magiaRebindLog(__VA_ARGS__); } while (0)
 
 static int magiaRebind(const char *name, void *replacement, void **original) {
     int patched = 0;
@@ -14,7 +20,7 @@ static int magiaRebind(const char *name, void *replacement, void **original) {
     for (uint32_t i = 0; i < 1; i++) {
         const struct mach_header_64 *mh =
             (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!mh || mh->magic != MH_MAGIC_64) continue;
+        if (!mh || mh->magic != MH_MAGIC_64) { RLOG("[Rebind] 镜像 %d mh=%p magic=%08x 跳过", i, (const void *)mh, mh ? mh->magic : 0); continue; }
         uint8_t *base = (uint8_t *)mh;
         uintptr_t slide = _dyld_get_image_vmaddr_slide(i);
         struct symtab_command *symtab = NULL;
@@ -36,7 +42,11 @@ static int magiaRebind(const char *name, void *replacement, void **original) {
             }
             lc = (struct load_command *)((uint8_t *)lc + lc->cmdsize);
         }
-        if (!symtab || !dysym || !(la || nl || stubs)) continue;
+        if (!symtab || !dysym || !(la || nl || stubs)) {
+            RLOG("[Rebind] 镜像 %d 缺结构 symtab=%p dysym=%p la=%p nl=%p stubs=%p", i,
+                 (const void *)symtab, (const void *)dysym, (const void *)la, (const void *)nl, (const void *)stubs);
+            continue;
+        }
         (void)patched;
         (void)i;
         struct nlist_64 *syms = (struct nlist_64 *)(base + symtab->symoff);
@@ -47,6 +57,7 @@ static int magiaRebind(const char *name, void *replacement, void **original) {
             if (syms[s].n_un.n_strx > symtab->strsize) continue;
             if (strcmp(strs + syms[s].n_un.n_strx, name)) continue;
             foundName=1;
+            RLOG("[Rebind] %s 命中 idx=%u type=%02x sect=%u", name, s, syms[s].n_type, syms[s].n_sect);
             // 命中符号：在 indirect 表里找引用它的槽
             const struct section_64 *secs[3] = { la, nl, stubs };
             for (int t = 0; t < 3; t++) {

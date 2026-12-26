@@ -6,6 +6,7 @@
 #import <netinet/in.h>
 #import <arpa/inet.h>
 #import <dlfcn.h>
+#import <stdarg.h>
 
 extern int magiaRebindSymbol(const char *name, void *replacement, void **original);
 extern void magiaFileLog(NSString *fmt, ...);
@@ -26,9 +27,24 @@ int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len)
     return -1;
 }
 
+extern void magiaRebindSetLogger(void (*)(const char *, ...));
+static void rebindLogBridge(const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt);
+    NSString *s = [[NSString alloc] initWithFormat:[NSString stringWithUTF8String:fmt] arguments:ap];
+    va_end(ap);
+    magiaFileLog(@"%@", s);
+}
+
+static void magiaConnectObserveInstall(void) {
+    int slots = magiaRebindSymbol("_connect", magia_interposed_connect, NULL);
+    magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p 补槽=%d", (void *)realConnect, slots);
+}
+
 __attribute__((constructor))
 static void magiaConnectObserveInit(void) {
     realConnect = dlsym(RTLD_DEFAULT, "connect");
-    int slots = magiaRebindSymbol("_connect", magia_interposed_connect, NULL);
-    magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p 补槽=%d", (void *)realConnect, slots);
+    magiaRebindSetLogger(rebindLogBridge);
+    // 推迟到启动后：dyld 惰性 LINKEDIT 映射，构造器期符号表可能未就绪
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ magiaConnectObserveInstall(); });
 }
