@@ -21,6 +21,11 @@
 + (void)setWebRoot:(NSString *)webRoot;
 @end
 
+@interface MagiaH2Server : NSObject
++ (instancetype)shared;
+- (BOOL)startOnPort:(uint16_t)port engine:(MagiaEngine *)engine;
+@end
+
 static void magiaLog(NSString *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -73,7 +78,12 @@ static void bootEngine(void) {
         if (ok) {
             [MagiaURLProtocol setEngine:gEngine];
             [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
-            magiaLog(@"网络接管就绪（NSURLProtocol 已接引擎与静态网页）");
+            if ([MagiaH2Server.shared startOnPort:8980 engine:gEngine]) {
+                magiaLog(@"h2c 服务端已启动（原生 http2 栈直呼由 getaddrinfo 重定向接入）");
+            } else {
+                magiaLog(@"h2c 服务端启动失败");
+            }
+            magiaLog(@"网络接管就绪（协议层+静态网页+h2c）");
         }
     }];
 }
@@ -87,6 +97,7 @@ static void showMarker(void) {
             if (!win) {
                 win = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
                 win.windowLevel = UIWindowLevelAlert + 100000;  // 压过一切窗口
+                win.userInteractionEnabled = NO;                // 触摸穿透，不挡游戏操作
                 win.backgroundColor = [[UIColor magentaColor] colorWithAlphaComponent:0.9f];
                 UILabel *label = [[UILabel alloc] initWithFrame:win.bounds];
                 label.text = @"MagiaOffline 注入成功\n(Phase 1 marker)";
