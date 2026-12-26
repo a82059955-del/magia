@@ -350,3 +350,54 @@
 - 注意事项：现代链接器的 __stubs/__got 链式修正无 la 槽（测试壳需
   -Wl,-no_fixup_chains 重建）；游戏二进制为 2024 年经典方案（含
   __la_symbol_ptr），fishhook 式改写适用。
+
+---
+
+## 第 13 节：三端交叉对比与路线图修订（2026-12-26，三份深挖报告综合）
+
+> 证据源：①安卓离线 APK 实包解析（/tmp/magiapatch/android-offline-patch-report.md）；
+> ②国服决策链静态分析（子代理报告，字节已复核）；③美服 EN 1.2.0 vs 国服
+> 2.2.1 对比（/tmp/us-cn-compare-report.md）；④本机 GameConfig.json 解密实测。
+
+### 13.1 三端总对比
+
+| 维度 | 安卓离线版 1.8.5 | 国服 iOS 2.2.1（图鉴版） | 美服 iOS 1.2.0（2020） |
+|---|---|---|---|
+| 包形态 | io.kamihama.totentanz：原 CN dex + 重建 libMagiaLegacy.so + ~1000 补丁类 + shadowhook + Rhino | com.bilibili.madoka：自研 http2 栈 + nghttp2 静态 + GameConfig 加密配置 | com.aniplex.magireco.en：**armv7-only**（现代设备无法运行），剥符号 |
+| 登录 | **无原生登录 SDK**，登录全在 web+服务端会话层（g_sns/isLocal/isDebug） | CBLGameSdkWrapper + B 站 SDK 外挂（但 checkLogin 运行时确认从不触发） | 纯网页登录（JSBridge login/resume）+ /magica/api/user/login |
+| 模式决策 | 无 standalone_collection 等价物；维护页仅当 resultCode=="maintenance"，服务恒答 success → 永不维护 | **场景链硬编码**：错误路径无条件 push EndingSceneLayer → 硬编码 cstring → file:// 图鉴页 | toppage 硬编码 https://ios.magica-us.com/magica/index.html；standalone 机制只剩数据 glue，永不成为入口 |
+| 网络栈 | 同源自研 http2/boost | 同源（Http2Session/Http2SessionManager + nghttp2） | 同源 |
+| 原生握手 | system/check + system/native/getDomainPath | user/login + prologue/changeName + continue/check + money/{add,create} + bili/order | /magica/api/user/login |
+| 离线方案 | 端点注入 + WebView 代理 + Rhino 服务 133 路由 + 18 包安装 | （本计划）dylib：fishhook 改写 + getaddrinfo 重定向 + h2c + JSC 引擎 | — |
+
+### 13.2 国服「为何进图鉴」的完整证据链（综合两报告，字节已核）
+
+1. 启动 → `MainScene::init`（0x100257ba0）：`cbz w20, 0x100257c30`（字节 `33 02 00 34` @0x100257bec）——**userId 为空 → 走错误流程**（新装必空）。
+2. 错误流程 → `NetworkErrorSceneLayer::init`（0x100267b40）→ **无条件** push `EndingSceneLayer`（0x100267b5c–0x100267b9c，17 条指令，已验证）。
+3. `EndingSceneLayer::init`（0x100246cf8）→ 41 字节定长拷贝硬编码 cstring `resource/standalone_collection/index.html`（0x100e06aef）→ `WebSceneLayerInfo` → `loadURL` 无 "http" 子串 → FILE 分支 → `WKWebView loadFileURL:file://…/resource/standalone_collection/index.html`（主二进制唯一调用点 0x100028db4，与设备日志完全吻合）。
+4. 全程零网络（与设备观察一致）。UrlConfig 的 web(4) 字段（+0x2d8）在本二进制中**只写不读**；GameConfig.json（字母 1/2/3 循环移位加密）解密后 = `{"version":"61242","url":["https://<前缀>prod.all.bilibiligame.net/maintenance/magica/config" ×3],"devurl":[...]}` —— 即维护配置端点多线表，与决策无直接关系。
+
+### 13.3 补丁方案（三种，均已在二进制上实测验证字节）
+
+- **B-2（入口翻转，首选）**：0x100257bec `33 02 00 34`→`35 02 00 34`（cbz→cbnz）——新装用户由错误流程改走 StartUpSceneLayer 游戏流程。
+- **B-1（切断图鉴兜底）**：0x100267b5c–0x100267b9c 共 68 字节全 NOP——错误层不再推集合版网页。
+- **A（字符串替换，此前已试）**：0x100e06aef 41 字节换 `/magica/index.html`+NUL——**黑屏根因已查明**：消费方走 fileURLWithPath，bundle 内无 `/magica/index.html` 资产；须同时补资产才成立。
+- 工具：`tools/patch_macho.py`（VA/文件偏移 + 期望字节断言 + NOP 区），B-1/B-2 均已烟雾验证通过。
+
+### 13.4 修订后路线图（Phase 3 重排，其余不变）
+
+- **Phase 3a（本轮决策产出）**：入口翻转 B-2 + 兜底切断 B-1 打包真机验证——观察是否进入游戏流程（此时会开始打网络：Http2Session 握手、getDomainPath 等，观察器记录）。
+- **Phase 3b（配置/域名）**：若游戏流程因 base 域为空卡住——解密 GameConfig.json 改写 firstUrl 为本地端点 `http://127.0.0.1:8980` 后重加密（消费方 loadURL 含 "http" → http 分支 → 我们的 h2c 服务端；维护配置端点由本地应答 success）。
+- **Phase 3c（登录假应答）**：engine.js 实测缺 3–4 条原生路由：`user/login`（假成功 {resultCode:'success',user:{userId,accessToken}}）、`system/check`、`system/native/getDomainPath`、`bili/order`（失败可容忍）——安卓最小应答集证实登录门全在服务端层。
+- Phase 4–7（资源导入/全功能/多档/文档）不变。
+
+### 13.5 路线排序更新
+
+**(a) 国服注入（现方案）≫ (c) 仓库 original/ios 宿主（Build 48 保底，已可玩）> (b) 美服宿主 = 死路**（armv7-only，无法运行于现代设备；且 EN 引擎数据与 master.bin 兼容性无验证链）。
+
+### 13.6 待办（下一步行动清单）
+
+1. [ ] 用 patch_macho.py 产出 B-1+B-2 合体二进制（MagiaCN.patched4）+ 全量 dylib 打包 phase3f；包内核验四项 + 提交。
+2. [ ] 真机观察：是否离开图鉴页、观察器日志里的首个网络动作（getDomainPath？system/check？user/login？）。
+3. [ ] 据观察补 Phase 3b（配置改写工具 + 本地应答 success）或 Phase 3c（3–4 条假路由）。
+4. [ ] 新增路由并入 MagiaEngine（iOS 侧独立于仓库 engine.js 的补丁层，先写本地，Phase 7 前决定是否上游化）。
