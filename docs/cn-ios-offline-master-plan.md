@@ -332,3 +332,21 @@
 - 已落地第一步：MagiaConnectObserve.m（connect 被动观察器，仅记日志不改
   行为）——下一次装机即可从设备日志确认原生网络的真实目标，验证该判断。
 - NSURLProtocol 层保留：SDK 死域名伪造与网页静态服务仍走它。
+
+---
+
+## 第 12 节：插桩机制换型（dlsym 污染 → fishhook 式改写）
+
+- **实锤**：DYLD_INTERPOSE + dlsym(RTLD_NEXT) 在当代 dyld 上会把真实函数解析
+  回插桩自身（`real==自身`），导致无限递归 → 栈溢出闪退——正是 phase2c
+  设备闪退的根因（崩溃日志与 macOS 复现双重确认）。
+- 且 dlsym 的污染是进程级的（无插桩的辅助 dylib 解析同样中招）。
+- **换型**：MagiaRebind.c（fishhook 式符号改写）——直接改主可执行镜像
+  __la_symbol_ptr 槽位（运行时槽地址 = 文件绝对地址 + ASLR slide），
+  原实现指针一并保存。仅处理主镜像（共享缓存镜像的 symoff 相对整个
+  缓存，不可按镜像基址解读）。
+- macOS 复现验证：重定向触发（127.0.0.1:8980）、普通主机走真解析、
+  NULL 节点不崩、6 连跑零崩溃。
+- 注意事项：现代链接器的 __stubs/__got 链式修正无 la 槽（测试壳需
+  -Wl,-no_fixup_chains 重建）；游戏二进制为 2024 年经典方案（含
+  __la_symbol_ptr），fishhook 式改写适用。

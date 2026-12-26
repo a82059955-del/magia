@@ -1,18 +1,14 @@
-// MagiaConnectObserve：connect 被动观察器（DYLD_INTERPOSE）。
-// 只记录进程内所有 IPv4 连接（游戏自研 http2/tcp::Socket 栈与 SDK 都走这里），
+// MagiaConnectObserve：connect 改写（fishhook 式，MagiaRebind）。
+// 只记录进程内所有 IPv4 连接目标（游戏自研 http2/tcp::Socket 栈与 SDK），
 // 不改任何行为——用于在设备日志中确认原生 API 走哪条链路。
 #import <Foundation/Foundation.h>
-#import <dlfcn.h>
 #import <sys/socket.h>
 #import <netinet/in.h>
 #import <arpa/inet.h>
 
-static int magiaRealConnect(int fd, const struct sockaddr *addr, socklen_t len) {
-    // 原实现：直接调用 libSystem 的 connect（RTLD_NEXT 找真实符号）
-    static int (*real)(int, const struct sockaddr *, socklen_t);
-    if (!real) real = dlsym(RTLD_NEXT, "connect");
-    return real(fd, addr, len);
-}
+extern void magiaRebindSymbol(const char *name, void *replacement, void **original);
+
+static int (*realConnect)(int, const struct sockaddr *, socklen_t);
 
 static void magiaObserveConnect(const struct sockaddr *addr) {
     if (!addr || addr->sa_family != AF_INET) return;
@@ -24,14 +20,12 @@ static void magiaObserveConnect(const struct sockaddr *addr) {
 
 int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len) {
     magiaObserveConnect(addr);
-    return magiaRealConnect(fd, addr, len);
+    if (realConnect) return realConnect(fd, addr, len);
+    return -1;
 }
 
-// DYLD_INTERPOSE：以符号名 connect 替换
-__attribute__((used))
-static const struct {
-    const void *replacement;
-    const void *replacee;
-} magia_connect_interpose[] __attribute__((section("__DATA,__interpose"))) = {
-    { magia_interposed_connect, connect },
-};
+__attribute__((constructor))
+static void magiaConnectObserveInit(void) {
+    magiaRebindSymbol("_connect", magia_interposed_connect, (void **)&realConnect);
+    NSLog(@"[MagiaConnectObserve] connect 改写安装 real=%p", (void *)realConnect);
+}
