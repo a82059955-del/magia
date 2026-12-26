@@ -49,6 +49,19 @@ NSString *magiaFakeSdkReplyImpl(NSString *path) {
                @"\"liveConfig\":{\"areaID\":\"0\",\"guideDisplayNum\":0,"
                @"\"biliAppDownloadUrl\":\"\",\"state\":0}}}";
     }
+    if ([path isEqualToString:@"/api/client/activate"]) {
+        return @"{\"code\":0,\"message\":\"success\",\"requestId\":\"0\",\"timestamp\":\"0\"}";
+    }
+    if ([path hasPrefix:@"/api/client/session.renew"]) {
+        return @"{\"code\":0,\"message\":\"success\","
+               @"\"uid\":\"1000001\","
+               @"\"access_key\":\"offline-fake-access-key-0123456789abcdef\","
+               @"\"expires\":\"4102444800\","
+               @"\"limit_alert_status\":false,\"limit_alert_message\":\"\"}";
+    }
+    if ([path isEqualToString:@"/api/client/notify.zone"] || [path isEqualToString:@"/api/client/createrole"]) {
+        return @"{\"code\":0,\"message\":\"success\",\"requestId\":\"0\",\"timestamp\":\"0\"}";
+    }
     if ([path hasPrefix:@"/collector/api/report"]) {
         return @"{\"code\":0}";
     }

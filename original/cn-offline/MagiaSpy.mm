@@ -99,6 +99,9 @@ static void magiaSdkInstall(void) {
     [ud setBool:YES forKey:@"GSCAgreementRunFlag"];
     [ud setObject:@"{\"code\":\"0000\",\"data\":{\"content\":[{\"name\":\"biligame://agreement\",\"subRouters\":[]}]}}"
            forKey:@"gsc_config_cache/api_route_config_json"];
+    // 预置激活标记：两条 activate 路径短路，7.5s 重试风暴消除（报告2 §4A）
+    [ud setBool:YES forKey:@"bilibili_game_activated"];
+    [[[NSUserDefaults alloc] initWithSuiteName:@"gsc_game_cache"] setObject:@YES forKey:@"game_activate"];
     [ud synchronize];
     magiaFileLog(@"[MagiaSdk] SDK 缓存已预置（b_Init 钩子已撤，走自然链路）");
 }
