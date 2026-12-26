@@ -128,6 +128,20 @@ static void magiaDumpThreads(void) {
         if (thread_get_state(threads[i], ARM_THREAD_STATE64, (thread_state_t)&st, &sc) == KERN_SUCCESS) {
             [line appendFormat:@" T%u:pc=%016llx,lr=%016llx", i,
              (unsigned long long)st.__pc, (unsigned long long)st.__lr];
+            // 帧指针回溯（尽力而为）：沿 x29 链最多 8 帧
+            uintptr_t fp = st.__fp;
+            int frames = 0;
+            while (fp && frames < 8) {
+                uintptr_t prevFp = 0, prevLr = 0;
+                if (fp < 0x100000000ULL || fp > 0x8000000000ULL) break;  // 粗粒度界防
+                prevFp = *(uintptr_t *)(fp);
+                prevLr = *(uintptr_t *)(fp + 8);
+                if (!prevLr) break;
+                [line appendFormat:@" |%llx", (unsigned long long)prevLr];
+                if (prevFp <= fp) break;  // 链不前进即止
+                fp = prevFp;
+                frames++;
+            }
         }
     }
     magiaFileLog(@"[MagiaDump]%@", line);
