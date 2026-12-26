@@ -43,7 +43,7 @@
 - `CNHotUpdate*`/`CNJsDelta`/`CNOfflineDelta` —— 安卓增量热更（iOS 的 web 打包在 IPA）。
 - `CN*Origin` 编号类（1045/167/170/…）—— 各版本迁移见证与校验（安卓升级链专用）。
 - `CNCamera*`/`CNMatsuriMotion`/`CNRaid*`/`CNStockOverlap185` —— 安卓设备/版本修补。
-- `CNBgm` —— 安卓 BGM 浮层（iOS 的音频走引擎/原生）。
+- `CNBgm` —— 安卓的 BGM 播放绕行（原生 CRI 放不了才转 OGG 浮层）；**iOS 不需要**：BGM 内容（sound_native/bgm/*.hca）bundle 已带，播放走仓库既有 CRI 原生链（original/audio/SDKPlayer.h + voice.js）。
 
 ## 6. 待办（按依赖序）
 
@@ -52,4 +52,5 @@
 3. [ ] base 域（GameConfig 改写，安卓 getEndpoint 语义的 iOS 落地）
 4. [ ] 资源完整树导入验收（6 基础包）
 5. [ ] Phase 6：84 模块引擎重建（build-runtime.js）
-6. [ ] 全套早答/假应答与安卓 84 模块逐一对照
+6. [ ] BGM/语音接通验收：iOS 走仓库 CRI 原生链（不需安卓 OGG 绕行），资源从 madomagi 的 sound_native 提供
+7. [ ] 全套早答/假应答与安卓 84 模块逐一对照
