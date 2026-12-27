@@ -13,7 +13,15 @@ extern BOOL magiaEngineIsReady(void);
 #import <string.h>
 extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 
-#define MAGIA_H2C_PORT 8980
+#include <strings.h>
+static BOOL gameHost(const char *node) {
+    if (!node) return NO;
+    size_t n=strlen(node);
+    if (n && node[n-1]=='.') --n;
+    const size_t len=sizeof("biligame.net")-1;
+    return n>=len && (n==len || node[n-len-1]=='.') &&
+        strncasecmp(node+n-len,"biligame.net",len)==0;
+}
 
 extern int magiaRebindSymbol(const char *name, void *replacement, void **original);
 extern void magiaFileLog(NSString *fmt, ...);
@@ -22,24 +30,15 @@ static int (*realGetaddrinfo)(const char *, const char *, const struct addrinfo 
 
 static int resolveAddress(const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
-    if (node && strstr(node, "biligame.net")) {
-        magiaFileLog(@"[MagiaRedirect] 重定向解析 %s -> 127.0.0.1:%d", node, MAGIA_H2C_PORT);
-        magiaStage(@"request", @"dns_redirect", YES, [NSString stringWithUTF8String:node]);
-        struct addrinfo *ai = calloc(1, sizeof(struct addrinfo));
-        if (!ai) return EAI_MEMORY;
-        struct sockaddr_in *sin = calloc(1, sizeof(struct sockaddr_in));
-        if (!sin) { free(ai); return EAI_MEMORY; }
-        sin->sin_family = AF_INET;
-        sin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        sin->sin_port = htons(MAGIA_H2C_PORT);
-        ai->ai_family = AF_INET;
-        ai->ai_socktype = SOCK_STREAM;
-        ai->ai_protocol = IPPROTO_TCP;
-        ai->ai_addrlen = sizeof(struct sockaddr_in);
-        ai->ai_addr = (struct sockaddr *)sin;
-        ai->ai_next = NULL;
-        *res = ai;
-        return 0;
+    if (gameHost(node)) {
+        // Use system-owned results so freeaddrinfo and Darwin sockaddr lengths
+        // follow the same ABI as other resolver results. Preserve the local route.
+        struct addrinfo local = {0};
+        local.ai_family=AF_INET;
+        local.ai_socktype=SOCK_STREAM;
+        local.ai_protocol=IPPROTO_TCP;
+        local.ai_flags=AI_NUMERICHOST | AI_NUMERICSERV;
+        return realGetaddrinfo("127.0.0.1","8980",&local,res);
     }
     if (realGetaddrinfo) return realGetaddrinfo(node, service, hints, res);
     return EAI_SYSTEM;
@@ -55,8 +54,8 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
         logging=1;
         @autoreleasepool {
             magiaStage(@"request",@"dns_result",rc==0,
-                [NSString stringWithFormat:@"redirect=%d rc=%d errno=%d host_ready=%d",
-                    node && strstr(node,"biligame.net")!=NULL,rc,rc==EAI_SYSTEM?saved:0,ready]);
+                [NSString stringWithFormat:@"redirect=%d rc=%d errno=%d host_ready=%d resolver_msg=%s",
+                    gameHost(node),rc,rc==EAI_SYSTEM?saved:0,ready,rc?gai_strerror(rc):"ok"]);
         }
         logging=0;
     }
@@ -68,6 +67,8 @@ static int magiaRedirectTries = 0;
 
 static void magiaRedirectInstall(void) {
     int slots = magiaRebindSymbol("_getaddrinfo", magia_interposed_getaddrinfo, NULL);
+    magiaStage(@"request",@"binding_verified",slots>0,
+        [NSString stringWithFormat:@"symbol=getaddrinfo slots=%d attempt=%d",slots,magiaRedirectTries]);
     magiaFileLog(@"[MagiaRedirect] getaddrinfo 改写安装 real=%p 补槽=%d（第 %d 次）",
                  (void *)realGetaddrinfo, slots, magiaRedirectTries);
     if (slots == 0 && magiaRedirectTries < 30) {
@@ -81,6 +82,7 @@ __attribute__((constructor))
 static void magiaRedirectInit(void) {
     // 无 DYLD_INTERPOSE 时 dlsym 是干净的：直接取真实实现
     realGetaddrinfo = dlsym(RTLD_DEFAULT, "getaddrinfo");
+    if (!realGetaddrinfo) { magiaStage(@"request",@"binding_verified",NO,@"symbol=getaddrinfo missing=1"); return; }
     magiaRedirectTries = 1;
     magiaRedirectInstall();
 }

@@ -59,6 +59,8 @@ static int magiaConnectObserveTries = 0;
 
 static void magiaConnectObserveInstall(void) {
     int slots = magiaRebindSymbol("_connect", magia_interposed_connect, NULL);
+    magiaStage(@"request",@"binding_verified",slots>0,
+        [NSString stringWithFormat:@"symbol=connect slots=%d attempt=%d",slots,magiaConnectObserveTries]);
     magiaFileLog(@"[MagiaConnectObserve] connect 改写安装 real=%p 补槽=%d（第 %d 次）",
                  (void *)realConnect, slots, magiaConnectObserveTries);
     if (slots == 0 && magiaConnectObserveTries < 30) {
@@ -71,6 +73,7 @@ static void magiaConnectObserveInstall(void) {
 __attribute__((constructor))
 static void magiaConnectObserveInit(void) {
     realConnect = dlsym(RTLD_DEFAULT, "connect");
+    if (!realConnect) { magiaStage(@"request",@"binding_verified",NO,@"symbol=connect missing=1"); return; }
     magiaRebindSetLogger(rebindLogBridge);
     // 尽早安装；dyld 惰性 LINKEDIT 映射未就绪时补槽=0，重试至命中
     magiaConnectObserveTries = 1;

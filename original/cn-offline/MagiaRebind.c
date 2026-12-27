@@ -4,6 +4,7 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+#include <mach/vm_prot.h>
 #include <string.h>
 #include <stdint.h>
 #include <stdarg.h>
@@ -13,86 +14,70 @@ static void (*magiaRebindLog)(const char *fmt, ...) = NULL;
 void magiaRebindSetLogger(void (*logger)(const char *, ...)) { magiaRebindLog = logger; }
 #define RLOG(...) do { if (magiaRebindLog) magiaRebindLog(__VA_ARGS__); } while (0)
 
-static int magiaRebind(const char *name, void *replacement, void **original) {
-    int patched = 0;
-    // 只处理主可执行镜像：游戏与 SDK 对系统符号的调用都经主镜像的惰性槽；
-    // 系统共享缓存镜像的 symoff 是相对整个缓存的偏移，不可按镜像基址解读。
-    for (uint32_t i = 0; i < 1; i++) {
-        const struct mach_header_64 *mh =
-            (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!mh || mh->magic != MH_MAGIC_64) { RLOG("[Rebind] 镜像 %d mh=%p magic=%08x 跳过", i, (const void *)mh, mh ? mh->magic : 0); continue; }
-        uint8_t *base = (uint8_t *)mh;
-        uintptr_t slide = _dyld_get_image_vmaddr_slide(i);
-        struct symtab_command *symtab = NULL;
-        struct dysymtab_command *dysym = NULL;
-        const struct section_64 *la = NULL, *nl = NULL, *stubs = NULL;
-        uint32_t ncmds = mh->ncmds;
-        struct load_command *lc = (struct load_command *)(base + sizeof(struct mach_header_64));
-        for (uint32_t j = 0; j < ncmds; j++) {
-            if (lc->cmd == LC_SYMTAB) symtab = (struct symtab_command *)lc;
-            else if (lc->cmd == LC_DYSYMTAB) dysym = (struct dysymtab_command *)lc;
-            else if (lc->cmd == LC_SEGMENT_64) {
-                struct segment_command_64 *seg = (struct segment_command_64 *)lc;
-                struct section_64 *sec = (struct section_64 *)((uint8_t *)seg + sizeof(struct segment_command_64));
-                for (uint32_t k = 0; k < seg->nsects; k++, sec++) {
-                    if (!strcmp(sec->sectname, "__la_symbol_ptr")) la = sec;
-                    else if (!strcmp(sec->sectname, "__nl_symbol_ptr")) nl = sec;
-                    else if (!strcmp(sec->sectname, "__stubs")) stubs = sec;
-                }
-            }
-            lc = (struct load_command *)((uint8_t *)lc + lc->cmdsize);
-        }
-        if (!symtab || !dysym || !(la || nl || stubs)) {
-            RLOG("[Rebind] 镜像 %d 缺结构 symtab=%p dysym=%p la=%p nl=%p stubs=%p", i,
-                 (const void *)symtab, (const void *)dysym, (const void *)la, (const void *)nl, (const void *)stubs);
-            continue;
-        }
-        (void)patched;
-        (void)i;
-        struct nlist_64 *syms = (struct nlist_64 *)(base + symtab->symoff);
-        const char *strs = (const char *)(base + symtab->stroff);
-        uint32_t *indirect = (uint32_t *)(base + dysym->indirectsymoff);
-        int foundName=0;
-        for (uint32_t s = 0; s < symtab->nsyms; s++) {
-            if (syms[s].n_un.n_strx > symtab->strsize) continue;
-            if (strcmp(strs + syms[s].n_un.n_strx, name)) continue;
-            foundName=1;
-            RLOG("[Rebind] %s 命中 idx=%u type=%02x sect=%u", name, s, syms[s].n_type, syms[s].n_sect);
-            // 命中符号：在 indirect 表里找引用它的槽
-            const struct section_64 *secs[3] = { la, nl, stubs };
-            for (int t = 0; t < 3; t++) {
-                const struct section_64 *sec = secs[t];
-                if (!sec) continue;
-                uint32_t start = sec->reserved1;
-                // __stubs 每条 12 字节（adrp+ldr+br），其余指针节 8 字节
-                uint32_t stride = (sec == stubs) ? 12 : 8;
-                uint32_t count = (uint32_t)(sec->size / stride);
-                for (uint32_t k = 0; k < count; k++) {
-                    if (start + k >= dysym->nindirectsyms) break;  // 越界保护
-                    if (indirect[start + k] != s) continue;
-                    uintptr_t slotAddr = sec->addr + slide + k * stride;
-                    if (sec == stubs) {
-                        // 认证桩：adrp x16,page; ldr x16,[x16,#off] → GOT 槽位
-                        uint32_t ins1 = *(uint32_t *)slotAddr;
-                        uint32_t ins2 = *(uint32_t *)(slotAddr + 4);
-                        if ((ins1 & 0x9F00001F) != 0x90000010 || (ins2 & 0xFFC003FF) != 0xF9400210) continue;
-                        int64_t imm = ((int64_t)((ins1 >> 5) & 0x7FFFF) | ((int64_t)((ins1 >> 29) & 0x3) << 19));
-                        imm = (imm << 13) >> 13;   // 21 位符号扩展
-                        int64_t page = ((int64_t)slotAddr & ~0xfffLL) + (imm << 12);
-                        uint32_t off = ((ins2 >> 10) & 0xFFF) << 3;
-                        slotAddr = (uintptr_t)(page + off);  // 落到 __got
-                    }
-                    void **slot = (void **)slotAddr;
-                    if (original && !*original) *original = *slot;
-                    *slot = replacement;
-                    patched++;
-                }
-            }
-        }
-    }
+// File offsets in LC_SYMTAB and LC_DYSYMTAB are relative to the file,
+// not the mapped header. Build 92 has a zero-fill gap before __LINKEDIT.
+static const void *tableAt(const struct segment_command_64 *link, uintptr_t slide,
+                           uint64_t offset, uint64_t length) {
+    if (offset < link->fileoff) return NULL;
+    uint64_t delta = offset - link->fileoff;
+    if (delta > link->filesize || length > link->filesize-delta ||
+        delta > link->vmsize || length > link->vmsize-delta) return NULL;
+    return (const void *)(slide + link->vmaddr + delta);
 }
 
-// 便捷封装：一次改一个符号；返回补上的槽位数（0 = 未命中任何槽位）
 int magiaRebindSymbol(const char *name, void *replacement, void **original) {
-    return magiaRebind(name, replacement, original);
+    const struct mach_header_64 *mh = (const void *)_dyld_get_image_header(0);
+    if (!mh || mh->magic != MH_MAGIC_64 || !name || !replacement) return 0;
+    uintptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    const struct symtab_command *st = NULL;
+    const struct dysymtab_command *dt = NULL;
+    const struct segment_command_64 *link = NULL, *data = NULL;
+    const uint8_t *p = (const uint8_t *)(mh+1);
+    size_t left = mh->sizeofcmds;
+    for (uint32_t j=0; j<mh->ncmds; ++j) {
+        if (left < sizeof(struct load_command)) return 0;
+        const struct load_command *lc = (const void *)p;
+        if (lc->cmdsize < sizeof(*lc) || lc->cmdsize > left) return 0;
+        if (lc->cmd == LC_SYMTAB && lc->cmdsize >= sizeof(*st)) st = (const void *)p;
+        if (lc->cmd == LC_DYSYMTAB && lc->cmdsize >= sizeof(*dt)) dt = (const void *)p;
+        if (lc->cmd == LC_SEGMENT_64 && lc->cmdsize >= sizeof(*link)) {
+            const struct segment_command_64 *seg = (const void *)p;
+            if (!strncmp(seg->segname,"__LINKEDIT",16)) link = seg;
+            if (!strncmp(seg->segname,"__DATA",16) && (seg->initprot & VM_PROT_WRITE)) data = seg;
+        }
+        left -= lc->cmdsize;
+        p += lc->cmdsize;
+    }
+    if (!link || !data || !st || !dt ||
+        data->nsects > (data->cmdsize-sizeof(*data))/sizeof(struct section_64)) return 0;
+    const struct nlist_64 *syms = tableAt(link,slide,st->symoff,(uint64_t)st->nsyms*sizeof(*syms));
+    const char *strs = tableAt(link,slide,st->stroff,st->strsize);
+    const uint32_t *ids = tableAt(link,slide,dt->indirectsymoff,(uint64_t)dt->nindirectsyms*4);
+    if (!syms || !strs || !ids) return 0;
+    int verified=0;
+    // Only existing writable data pointers. No decoding or alteration of text stubs.
+    const struct section_64 *sec=(const void *)(data+1);
+    for (uint32_t i=0; i<data->nsects; ++i,++sec) {
+        if (strncmp(sec->sectname,"__la_symbol_ptr",16) &&
+            strncmp(sec->sectname,"__nl_symbol_ptr",16)) continue;
+        if (sec->addr < data->vmaddr || sec->size > data->vmsize ||
+            sec->addr-data->vmaddr > data->vmsize-sec->size ||
+            sec->reserved1 > dt->nindirectsyms ||
+            sec->size/sizeof(void *) > dt->nindirectsyms-sec->reserved1) continue;
+        void *volatile *slots=(void *volatile *)(slide+sec->addr);
+        for (size_t k=0; k<sec->size/sizeof(void *); ++k) {
+            uint32_t idx=ids[sec->reserved1+k];
+            if (idx>=st->nsyms) continue;
+            uint32_t off=syms[idx].n_un.n_strx;
+            if (off>=st->strsize || !memchr(strs+off,0,st->strsize-off) ||
+                strcmp(strs+off,name)) continue;
+            if (slots[k]!=replacement) {
+                if (original && !*original) *original=slots[k];
+                slots[k]=replacement;
+            }
+            if (slots[k]==replacement) ++verified;
+        }
+    }
+    if (verified) RLOG("[Rebind] %s verified=%d",name,verified);
+    return verified;
 }

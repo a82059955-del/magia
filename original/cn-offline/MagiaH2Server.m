@@ -8,6 +8,7 @@
 #import <arpa/inet.h>
 #include <nghttp2/nghttp2.h>
 #include <errno.h>
+#include <string.h>
 extern BOOL magiaEngineIsReady(void);
 
 @interface MagiaEngine : NSObject
@@ -214,12 +215,26 @@ static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length
     return magiaH2SendAll(c.fd, data, length);
 }
 
+// Classify the first bytes only. Preserve recv boundaries and all input bytes.
+static const char *clientProtocol(const unsigned char *p, size_t n) {
+    static const char magic[]="PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+    if (!n) return NULL;
+    if (p[0]==0x16) {
+        if (n<6) return NULL;
+        return p[1]==3 && p[5]==1 ? "tls_client_hello" : "other";
+    }
+    if (memcmp(p,magic,n<24?n:24)) return "other";
+    return n>=24 ? "h2c" : NULL;
+}
+
 static void serveConn(int fd, MagiaEngine *engine) {
     MagiaH2Conn *conn = [MagiaH2Conn new];
     static unsigned nextID;
     conn.traceID = __atomic_add_fetch(&nextID,1,__ATOMIC_RELAXED);
     magiaStage(@"h2",@"accepted",YES,[NSString stringWithFormat:@"conn=H%u",conn.traceID]);
     conn.fd = fd;
+    int noSignal=1;
+    setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&noSignal,sizeof(noSignal));
     conn.engine = engine;
     nghttp2_session_callbacks *cbs = NULL;
     nghttp2_session_callbacks_new(&cbs);
@@ -246,7 +261,9 @@ static void serveConn(int fd, MagiaEngine *engine) {
         if (outlen <= 0) break;
         magiaH2SendAll(fd, out, (size_t)outlen);
     }
-    uint8_t buf[65536];
+    uint8_t buf[65536], prefix[24];
+    size_t have=0;
+    const char *protocol=NULL;
     NSLog(@"[MagiaH2Server] 连接进入服务循环");
     for (;;) {
         ssize_t n = recv(fd, buf, sizeof(buf), 0);
@@ -256,6 +273,16 @@ static void serveConn(int fd, MagiaEngine *engine) {
             break;
         }
         NSLog(@"[MagiaH2Server] 收到 %zd 字节", n);
+        if (!protocol) {
+            size_t take=MIN((size_t)n,sizeof(prefix)-have);
+            memcpy(prefix+have,buf,take);
+            have+=take;
+            protocol=clientProtocol(prefix,have);
+            if (protocol)
+                magiaStage(@"h2",@"client_preface",strcmp(protocol,"h2c")==0,
+                    [NSString stringWithFormat:@"conn=H%u observed=%s expected=h2c host_ready=%d",
+                        conn.traceID,protocol,magiaEngineIsReady()]);
+        }
         ssize_t used = nghttp2_session_mem_recv(conn.session, buf, (size_t)n);
         NSLog(@"[MagiaH2Server] mem_recv 用 %zd", used);
         if (used < 0) {
@@ -270,6 +297,9 @@ static void serveConn(int fd, MagiaEngine *engine) {
             magiaH2SendAll(fd, out, (size_t)outlen);
         }
     }
+    if (!protocol)
+        magiaStage(@"h2",@"client_preface",NO,[NSString stringWithFormat:
+            @"conn=H%u observed=incomplete bytes=%zu",conn.traceID,have]);
     nghttp2_session_del(conn.session);
     close(fd);
 }

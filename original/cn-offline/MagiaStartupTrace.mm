@@ -1,4 +1,4 @@
-// V9: read-only scene snapshots. No scene creation, no changes to the render loop.
+// V10: read-only scene snapshots. No scene creation, no changes to the render loop.
 #import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
@@ -66,6 +66,49 @@ static bool hasTable(uintptr_t object, uintptr_t relative) {
     return field(object,0,table) && table == (uintptr_t)_dyld_get_image_header(0)+relative;
 }
 
+// Build 92 getURI and getDomain return copies of Apple libc++ strings at
+// +40 and +64. Read bounded snapshots. Never log userinfo, query or fragment.
+static NSString *sessionText(uintptr_t session, size_t offset) {
+    struct Storage { unsigned char bytes[24]; } a={}, b={};
+    if (!field(session,offset,a)) return nil;
+    uint64_t length=a.bytes[23];
+    const void *bytes=a.bytes;
+    unsigned char scratch[2048];
+    if (length & 128) {
+        uintptr_t ptr=0;
+        memcpy(&ptr,a.bytes,8);
+        memcpy(&length,a.bytes+8,8);
+        if (!ptr || !length || length>sizeof(scratch)) return nil;
+        vm_size_t readSize=0;
+        if (vm_read_overwrite(mach_task_self(),ptr,length,(vm_address_t)scratch,&readSize)
+            !=KERN_SUCCESS || readSize!=length) return nil;
+        bytes=scratch;
+    } else if (length>22) return nil;
+    if (!field(session,offset,b) || memcmp(&a,&b,sizeof(a))) return nil;
+    return [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+}
+
+static NSString *endpoint(uintptr_t session) {
+    NSString *uri=sessionText(session,40);
+    NSString *domain=sessionText(session,64);
+    NSURLComponents *parts=uri.length ? [NSURLComponents componentsWithString:uri] : nil;
+    NSString *scheme=parts.scheme.lowercaseString;
+    BOOL tls=[scheme isEqualToString:@"https"];
+    BOOL http=[scheme isEqualToString:@"http"];
+    NSString *host=parts.host.lowercaseString;
+    NSCharacterSet *bad=[[NSCharacterSet characterSetWithCharactersInString:
+        @"abcdefghijklmnopqrstuvwxyz0123456789.:-"] invertedSet];
+    if (!host.length || host.length>253 || [host rangeOfCharacterFromSet:bad].location!=NSNotFound)
+        host=@"unknown";
+    NSString *path=parts.percentEncodedPath;
+    NSString *route=[path isEqualToString:@"/magica/api/system/native/getDomainPath"] ?
+        path : (!path.length || [path isEqualToString:@"/"] ? @"root_or_empty" : @"other");
+    return [NSString stringWithFormat:
+        @"endpoint_scheme=%@ host=%@ port=%@ route=%@ domain_present=%d service=h2c",
+        (tls || http) ? scheme : @"unknown",host,
+        parts.port.stringValue ?: (tls ? @"443" : (http ? @"80" : @"unknown")),route,domain.length>0];
+}
+
 static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
     if (!enter && !error) return @"inactive";
     uintptr_t root=0, table=0, child=0;
@@ -87,7 +130,7 @@ static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
             // Snapshot scalar queue lengths only. Never pop or follow queue nodes.
             int status=0;
             uint64_t requests=0,responses=0,errors=0;
-            [s appendFormat:@" retries=%d",retries];
+            [s appendFormat:@" retries=%d %@",retries,endpoint(session)];
             if (field(session,36,status) && field(session,112,requests) &&
                 field(session,136,responses) && field(session,160,errors))
                 [s appendFormat:@" status_raw=%d request_q=%llu response_q=%llu error_q=%llu",
@@ -149,6 +192,19 @@ static void sampleScenes(BOOL force) {
     if (force || ![lastNative isEqualToString:detail])
         magiaStage(@"enter", @"native_snapshot",ready && ![snapshot hasPrefix:@"unsupported"]
             && ![snapshot containsString:@"unknown"],detail);
+    // State transitions only. Sampling cannot prove absence of short retries.
+    static BOOL sawError=NO, sawReady=NO, previousError=NO;
+    if (ready) {
+        BOOL host=magiaEngineIsReady();
+        if (error) sawError=YES;
+        if (sawError && (force || host!=sawReady || error!=previousError))
+            magiaStage(@"enter",@"recovery_sample",YES,[NSString stringWithFormat:
+                @"host_ready=%d error_layer=%d enter=%d transition=%@",host,error,enter,
+                error!=previousError ? (error ? @"appeared" : @"cleared") :
+                (host!=sawReady ? @"host_changed" : @"checkpoint")]);
+        sawReady=host;
+        previousError=error;
+    }
     lastNative=detail;
 }
 

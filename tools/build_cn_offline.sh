@@ -1,12 +1,12 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V9
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V10
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V9}"
+OUT="${3:-MagiaCN-V10}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-09a-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-10a-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 cd build/cn-offline
 sources=()
@@ -22,7 +22,7 @@ for path in "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
 echo "Building $BUILD"
-tmp=$(mktemp -d ./v9-build.XXXXXX)
+tmp=$(mktemp -d ./v10-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 xcrun -sdk iphoneos clang -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
@@ -40,9 +40,9 @@ with zipfile.ZipFile(ipa) as z:
     paths = [p for p in z.namelist() if re.fullmatch(r'Payload/[^/]+\.app/MagiaOffline\.dylib', p)]
     if len(paths) != 1 or z.read(paths[0]) != data:
         sys.exit("Packaged dylib differs from the freshly signed library")
-for marker in [build, "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready"]:
-    if marker.encode() not in data:
-        sys.exit("Missing V9 marker: " + marker)
+for marker in [build, "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample"]:
+    if marker.encode() not in data and marker.encode("utf-16le") not in data:
+        sys.exit("Missing V10 marker: " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
 mv "$tmp/new.ipa" "$OUT.ipa"
