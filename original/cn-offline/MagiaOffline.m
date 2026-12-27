@@ -3,6 +3,7 @@
 // NSURLProtocol 注册 + 若包内存在 engine.js/master.bin 则启动 JSC 引擎。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
+extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 
 @interface MagiaEngine : NSObject
 - (instancetype)initWithEnginePath:(NSString *)enginePath masterPath:(NSString *)masterPath
@@ -81,8 +82,10 @@ static void bootEngine(void) {
     } else {
         magiaLog(@"h2c 服务端启动失败");
     }
+    magiaStage(@"host", @"engine_boot_submit", YES, nil);
     [gEngine prepare:^(BOOL ok, NSString *detail) {
         magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
+        magiaStage(@"host", @"engine_ready", ok, detail);
         if (ok) {
             [MagiaURLProtocol setEngine:gEngine];
             [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
@@ -158,6 +161,7 @@ static void importResources(void) {
 __attribute__((constructor))
 static void magiaOfflineInit(void) {
     magiaLog(@"dylib loaded, pid=%d", getpid());
+    magiaStage(@"host", @"dylib_loaded", YES, [NSString stringWithFormat:@"pid=%d", getpid()]);
     [MagiaInterceptor install];
     [NSURLProtocol registerClass:[MagiaURLProtocol class]];
     showMarker();

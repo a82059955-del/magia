@@ -102,12 +102,26 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
         payload = [NSJSONSerialization dataWithJSONObject:bodyObj ?: @{} options:0 error:nil] ?: [NSData data];
     } else {
         NSString *webRoot = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"];
-        NSString *rel = ([c.path isEqualToString:@"/magica"] || [c.path isEqualToString:@"/magica/"]) ? @"magica/index.html" : c.path;
+        NSString *rel = c.path;
+        NSRange q = [rel rangeOfString:@"?"];
+        if (q.location != NSNotFound) rel = [rel substringToIndex:q.location];  // 分离查询参数
+        if ([rel isEqualToString:@"/magica"] || [rel isEqualToString:@"/magica/"] || [rel isEqualToString:@""])
+            rel = @"magica/index.html";
         NSString *full = [webRoot stringByAppendingPathComponent:rel];
         BOOL isDir = NO;
-        if (![[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir] || isDir)
-            full = [webRoot stringByAppendingPathComponent:@"magica/index.html"];
-        payload = [NSData dataWithContentsOfFile:full] ?: [NSData data];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir] && !isDir) {
+            payload = [NSData dataWithContentsOfFile:full] ?: [NSData data];
+        } else {
+            // 缺失：仅页面入口（.html）回退首页，脚本/JSON/图片返回 404
+            if ([rel hasSuffix:@".html"]) {
+                full = [webRoot stringByAppendingPathComponent:@"magica/index.html"];
+                payload = [NSData dataWithContentsOfFile:full] ?: [NSData data];
+            } else {
+                payload = [NSData data];
+                status = 404;
+                magiaFileLog(@"[MagiaH2Server] 静态缺失 404 %@", rel);
+            }
+        }
         if ([full hasSuffix:@".html"]) ctype = @"text/html; charset=utf-8";
         else if ([full hasSuffix:@".js"]) ctype = @"application/javascript";
         else if ([full hasSuffix:@".json"]) ctype = @"application/json";
@@ -127,7 +141,10 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     nghttp2_data_provider dp;
     dp.source.ptr = NULL;
     dp.read_callback = h2_on_data_src;
-    nghttp2_submit_response(s, f->hd.stream_id, hdrs, 2, &dp);
+    int rc = nghttp2_submit_response(s, f->hd.stream_id, hdrs, 2, &dp);
+    if (rc != 0) {
+        magiaFileLog(@"[MagiaH2Server] 响应提交失败 rc=%d stream=%d", rc, f->hd.stream_id);
+    }
     return 0;
 }
 
@@ -161,11 +178,11 @@ static int h2_frame_not_send(nghttp2_session *s, const nghttp2_frame *f, int cod
     return 0;
 }
 
-static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length, int flags, void *ud) {
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
+// 统一循环发送：处理短写与 EINTR，写完整个缓冲区
+static ssize_t magiaH2SendAll(int fd, const uint8_t *data, size_t length) {
     size_t sent = 0;
     while (sent < length) {
-        ssize_t n = send(c.fd, data + sent, length - sent, 0);
+        ssize_t n = send(fd, data + sent, length - sent, 0);
         if (n < 0) {
             if (errno == EINTR) continue;
             return sent > 0 ? (ssize_t)sent : n;
@@ -174,6 +191,11 @@ static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length
         sent += (size_t)n;
     }
     return (ssize_t)sent;
+}
+
+static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length, int flags, void *ud) {
+    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
+    return magiaH2SendAll(c.fd, data, length);
 }
 
 static void serveConn(int fd, MagiaEngine *engine) {
@@ -202,7 +224,7 @@ static void serveConn(int fd, MagiaEngine *engine) {
         const uint8_t *out = NULL;
         ssize_t outlen = nghttp2_session_mem_send(session, &out);
         if (outlen <= 0) break;
-        send(fd, out, (size_t)outlen, 0);
+        magiaH2SendAll(fd, out, (size_t)outlen);
     }
     uint8_t buf[65536];
     NSLog(@"[MagiaH2Server] 连接进入服务循环");
@@ -217,8 +239,7 @@ static void serveConn(int fd, MagiaEngine *engine) {
             const uint8_t *out = NULL;
             ssize_t outlen = nghttp2_session_mem_send(conn.session, &out);
             if (outlen <= 0) break;
-            NSLog(@"[MagiaH2Server] 发送 %zd 字节", outlen);
-            send(fd, out, (size_t)outlen, 0);
+            magiaH2SendAll(fd, out, (size_t)outlen);
         }
     }
     nghttp2_session_del(conn.session);
@@ -253,6 +274,8 @@ static void serveConn(int fd, MagiaEngine *engine) {
         return NO;
     }
     NSLog(@"[MagiaH2Server] h2c 服务监听 127.0.0.1:%d", port);
+    extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
+    magiaStage(@"service", @"listener", YES, [NSString stringWithFormat:@"port=%d", port]);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSLog(@"[MagiaH2Server] accept 循环启动");
         for (;;) {

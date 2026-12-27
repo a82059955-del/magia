@@ -1,0 +1,33 @@
+// MagiaStage：boot-diag 分阶段日志（核查文档 boot-diag-01 规格）。
+// 统一格式：run=Rxx build=boot-diag-01 t_ms=… thread=… stage=… event=… ok=… detail
+// 单调时钟从启动计毫秒；只在诊断构建使用。
+#import <Foundation/Foundation.h>
+#import <time.h>
+
+extern void magiaFileLog(NSString *fmt, ...);
+
+static NSString *gBuildId = @"boot-diag-01";
+static NSString *gRunId = @"R00";
+static uint64_t gStartMs = 0;
+
+__attribute__((constructor))
+static void magiaStageInit(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    gStartMs = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    gRunId = [NSString stringWithFormat:@"R%llu", (unsigned long long)(gStartMs % 100000)];
+}
+
+static uint64_t magiaNowMs(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    uint64_t now = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    return now - gStartMs;
+}
+
+void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail) {
+    NSString *thread = [NSThread currentThread].isMainThread ? @"main" : @"bg";
+    magiaFileLog(@"run=%@ build=%@ t_ms=%llu thread=%@ stage=%@ event=%@ ok=%d %@",
+                 gRunId, gBuildId, (unsigned long long)magiaNowMs(),
+                 thread, stage, event, ok ? 1 : 0, detail ?: @"");
+}

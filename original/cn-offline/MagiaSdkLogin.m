@@ -149,14 +149,57 @@ static void magiaDumpThreads(void) {
     vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
 }
 
+// 统计采样：每 100ms 抓各线程 PC，30 秒聚合输出 top-8 热地址
+static uint64_t gSamples[8][300];
+static int gSampleCounts[8];
+static NSMutableString *gSampleDump(void) {
+    // 聚合：按地址计数
+    NSMutableDictionary *agg = [NSMutableDictionary dictionary];
+    for (int t = 0; t < 8; t++) {
+        for (int i = 0; i < gSampleCounts[t]; i++) {
+            NSString *k = [NSString stringWithFormat:@"T%d:%llx", t, (unsigned long long)gSamples[t][i]];
+            agg[k] = @([agg[k] intValue] + 1);
+        }
+    }
+    NSArray *sorted = [agg keysSortedByValueUsingComparator:^NSComparisonResult(id a, id b) {
+        return [agg[b] compare:agg[a]];
+    }];
+    NSMutableString *out = [NSMutableString stringWithString:@"[MagiaSample] top:"];
+    for (int i = 0; i < 8 && i < sorted.count; i++) {
+        [out appendFormat:@" %@×%d", sorted[i], [agg[sorted[i]] intValue]];
+    }
+    return out;
+}
+
 __attribute__((constructor))
 static void magiaDumpInit(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         sleep(20);
         magiaDumpImages();
+        uint32_t cycle = 0;
         for (;;) {
-            sleep(30);
-            magiaDumpThreads();
+            thread_act_array_t threads = NULL;
+            mach_msg_type_number_t count = 0;
+            if (task_threads(mach_task_self(), &threads, &count) == KERN_SUCCESS && count > 0) {
+                for (mach_msg_type_number_t i = 0; i < count && i < 8; i++) {
+                    arm_thread_state64_t st;
+                    mach_msg_type_number_t sc = ARM_THREAD_STATE64_COUNT;
+                    if (thread_get_state(threads[i], ARM_THREAD_STATE64, (thread_state_t)&st, &sc) == KERN_SUCCESS) {
+                        int idx = gSampleCounts[i];
+                        if (idx < 300) gSamples[i][idx++] = st.__pc;
+                        gSampleCounts[i] = idx;
+                    }
+                }
+                for (mach_msg_type_number_t i = 0; i < count; i++) mach_port_deallocate(mach_task_self(), threads[i]);
+                vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
+            }
+            usleep(100000);
+            cycle++;
+            if (cycle % 300 == 0) {  // 每 30 秒输出
+                magiaFileLog(@"%@", gSampleDump());
+                memset(gSamples, 0, sizeof(gSamples));
+                memset(gSampleCounts, 0, sizeof(gSampleCounts));
+            }
         }
     });
 }

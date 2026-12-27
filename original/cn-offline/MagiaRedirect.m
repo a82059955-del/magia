@@ -9,6 +9,7 @@
 #import <stdlib.h>
 #import <dlfcn.h>
 #import <string.h>
+extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 
 #define MAGIA_H2C_PORT 8980
 
@@ -21,6 +22,7 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
     if (node && strstr(node, "biligame.net")) {
         magiaFileLog(@"[MagiaRedirect] 重定向解析 %s -> 127.0.0.1:%d", node, MAGIA_H2C_PORT);
+        magiaStage(@"request", @"dns_redirect", YES, [NSString stringWithUTF8String:node]);
         struct addrinfo *ai = calloc(1, sizeof(struct addrinfo));
         if (!ai) return EAI_MEMORY;
         struct sockaddr_in *sin = calloc(1, sizeof(struct sockaddr_in));
