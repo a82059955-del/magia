@@ -1,0 +1,38 @@
+#include "../original/cn-offline/MagiaPackIO.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <limits.h>
+
+int main(void) {
+    char root[]="/tmp/mgpack-XXXXXX";
+    assert(mkdtemp(root));
+    int base=open(root,O_DIRECTORY|O_RDONLY);
+    assert(base>=0);
+    const MGPack *p=mgPack("4");
+    assert(p && !strcmp(p->file,"cn_base_04.zip") && !mgPack("../4"));
+    assert(mgRange(p->size,0,1048576) && mgRange(p->size,p->size-1,1));
+    assert(!mgRange(p->size,-1,1) && !mgRange(p->size,1,0));
+    assert(!mgRange(p->size,0,1048577) && !mgRange(p->size,LLONG_MAX,1));
+    assert(!mgRange(p->size,p->size-1,2));
+    int fd=openat(base,"sample",O_CREAT|O_RDWR,0600);
+    off_t length;
+    assert(fd>=0 && write(fd,"PK\003\004test",8)==8);
+    assert(!mgCheckFile(fd,p,&length));
+    MGPack fixture={"fixture","sample",8};
+    assert(mgCheckFile(fd,&fixture,&length) && length==8);
+    assert(!mgCheckFile(fd,NULL,&length));
+    assert(pwrite(fd,"\211PNG\r\n\032\n",8,0)==8);
+    assert(!mgCheckFile(fd,&fixture,&length) && mgCheckFile(fd,NULL,&length));
+    close(fd);
+    fd=mgOpen(root,"sample",0);
+    assert(fd>=0);
+    close(fd);
+    assert(!symlinkat("sample",base,"link"));
+    assert(mgOpen(root,"link",0)<0 && mgOpen(root,"../sample",0)<0);
+    assert(!symlinkat(".",base,"dir") && mgOpen(root,"dir/sample",0)<0);
+    unlinkat(base,"link",0); unlinkat(base,"dir",0); unlinkat(base,"sample",0);
+    close(base);
+    assert(!rmdir(root));
+    puts("Pack identity, range, file type and path guards passed");
+}

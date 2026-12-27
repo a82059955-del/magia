@@ -21,6 +21,24 @@
     const name = Array.isArray(e.requireModules) && e.requireModules[0];
     s.module=modules.indexOf(name)+1;
   }
+  let errorType=0;
+  const frames=Array(9).fill(0);
+  // Only known script ordinals and coordinates may leave the web process.
+  function capture(error) {
+    if (errorType) return;
+    errorType=7;
+    try {
+      const names=['TypeError','ReferenceError','SyntaxError','RangeError','Error','DOMException'];
+      errorType=names.indexOf(error.name)+1 || 7;
+      let i=0;
+      for (const line of String(error.stack || '').slice(0,4096).split('\n')) {
+        const m=line.match(/\/([A-Za-z0-9_.-]+\.js)(?:\?[^:\s]*)?:(\d+):(\d+)\)?$/);
+        if (!m || !fileId(m[1])) continue;
+        frames[i++]=fileId(m[1]); frames[i++]=Number(m[2])|0; frames[i++]=Number(m[3])|0;
+        if (i===9) break;
+      }
+    } catch (_) {}
+  }
   function onError(e) {
     const tag=e.target;
     if (tag && tag.tagName==='SCRIPT') {
@@ -33,6 +51,7 @@
     if (++s.errors===1) {
       s.line=e.lineno|0; s.col=e.colno|0; s.file=fileId(e.filename);
     }
+    capture(e.error);
     noteAMD(e.error);
   }
   function onLoad(e) {
@@ -47,7 +66,7 @@
       };
     }
   }
-  function rejected() { s.rejections++; }
+  function rejected(e) { s.rejections++; capture(e.reason); }
   function listen() {
     window.addEventListener('error',onError,true);
     window.addEventListener('unhandledrejection',rejected);
@@ -94,7 +113,8 @@
       h.magiaSaves,h.magiaPacks,h.gameCommand,h.mgWebVisibility15,window.gameCommand];
     const mask=flags.reduce((v,f,i)=>f ? v|(1<<i) : v,0);
     return [s.open,s.loaded,s.failed,mask,defined,waiting,broken,s.errors,s.rejections,
-      s.file,s.line,s.col,s.amd,s.module,s.wrapped,s.commands,s.show,s.hide,s.last,s.dom,s.alias];
+      s.file,s.line,s.col,s.amd,s.module,s.wrapped,s.commands,s.show,s.hide,s.last,s.dom,s.alias,
+      errorType,window.__mg16bg|0,window.__mg16storage|0,...frames];
   };
   listen();
   // The engine replaces the initial HTML via document.open/write/close.

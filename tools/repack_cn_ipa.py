@@ -45,6 +45,9 @@ def main():
         if os.path.exists(extra_dst):
             shutil.rmtree(extra_dst)
         shutil.copytree(extra, extra_dst)
+        if "--web-v16" in sys.argv[6:]:
+            from cn_web_v16 import stage
+            stage(extra_dst)
         print(f'已放入离线网页: {extra} -> offline-web/')
     # 打 zip（保留符号链接与压缩）
     if os.path.exists(out):

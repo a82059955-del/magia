@@ -32,13 +32,14 @@ for (const name of ['replacement.js','jquery-3.7.1.min.js','require.js','baseCon
   events.load({target:{tagName:'SCRIPT',src:'/magica/js/'+name+'?key=secret'}});
 ctx.requirejs.onError({requireType:'timeout',requireModules:['router']});
 assert.equal(previous,1);
-events.error({filename:'MyPage.js',lineno:10,colno:8});
+events.error({filename:'MyPage.js',lineno:10,colno:8,error:{name:'TypeError',stack:'fn@http://127.0.0.1:8982/magica/entry.js?secret:1122:9'}});
 events.unhandledrejection({reason:'private'});
 let state=Array.from(ctx.__mg15());
-assert.equal(state.length,21);
+assert.equal(state.length,33);
 assert.equal(state[1],31);
 assert.deepEqual(state.slice(4,19),[1,8,8,1,1,9,10,8,1,4,1,18,1,1,-1]);
 assert(state.every(Number.isInteger));
+assert.deepEqual(state.slice(21,27),[1,0,0,6,1122,9]);
 events.error({target:{tagName:'SCRIPT',src:'base.js'}});
 assert.equal(ctx.__mg15()[2],16);
 console.log('Document replacement, command relay, script/AMD errors, rejection and numeric telemetry passed');

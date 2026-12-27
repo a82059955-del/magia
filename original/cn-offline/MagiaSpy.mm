@@ -110,6 +110,7 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
 }
 @end
 
+extern "C" void magiaInstallPacks(WKUserContentController *);
 static void installWebProbe(WKWebView *view) {
     WKUserContentController *controller=view.configuration.userContentController;
     if (!controller || objc_getAssociatedObject(controller,&installKey)) return;
@@ -118,6 +119,7 @@ static void installWebProbe(WKWebView *view) {
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
     MagiaVisibility15 *handler=[MagiaVisibility15 new];
     [controller addScriptMessageHandler:handler name:@"mgWebVisibility15"];
+    magiaInstallPacks(controller);
     [controller addUserScript:script];
     objc_setAssociatedObject(controller,&installKey,handler,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -144,16 +146,16 @@ static void observeIndex(WKWebView *view, unsigned int requestID, int seconds) {
         [current evaluateJavaScript:probe completionHandler:^(id result,NSError *error){
             if (!activeIndex(current,watch,requestID)) return;
             BOOL valid=!error && [result isKindOfClass:NSArray.class] &&
-                ([result count]==7 || [result count]==28);
+                ([result count]==7 || [result count]==40);
             if (valid) for (id n in (NSArray *)result) if (![n isKindOfClass:NSNumber.class]) valid=NO;
             NSArray *a=valid ? result : nil;
             magiaStage(@"web",@"web_js_state",valid,[NSString stringWithFormat:
                 @"req=W%u delay_s=%d complete=%d game=%d offline=%d my_route=%d my_dom=%d boot_error=%d saves_bridge=%d error=%ld probe=%d",
                 requestID,seconds,[a[0] boolValue],[a[1] boolValue],[a[2] boolValue],[a[3] boolValue],
-                [a[4] boolValue],[a[5] boolValue],[a[6] boolValue],(long)error.code,a.count==28]);
-            if (a.count!=28) return;
-            int d[21];
-            for (int i=0;i<21;i++) d[i]=[a[i+7] intValue];
+                [a[4] boolValue],[a[5] boolValue],[a[6] boolValue],(long)error.code,a.count==40]);
+            if (a.count!=40) return;
+            int d[33];
+            for (int i=0;i<33;i++) d[i]=[a[i+7] intValue];
             magiaStage(@"web",@"web_boot_modules",d[1]==31 && !d[2] && !d[6],[NSString stringWithFormat:
                 @"req=W%u delay_s=%d open=%d loaded=%d failed=%d flags=%d defined=%d waiting=%d broken=%d dom_seen=%d alias=%d",
                 requestID,seconds,d[0],d[1],d[2],d[3],d[4],d[5],d[6],d[19],d[20]]);
@@ -163,6 +165,9 @@ static void observeIndex(WKWebView *view, unsigned int requestID, int seconds) {
             magiaStage(@"web",@"web_bridges",d[14]!=0,[NSString stringWithFormat:
                 @"req=W%u relay=%d commands=%d show=%d hide=%d last=%d saves=%d packs=%d game_handler=%d visibility=%d",
                 requestID,d[14],d[15],d[16],d[17],d[18],!!(d[3]&256),!!(d[3]&512),!!(d[3]&1024),!!(d[3]&2048)]);
+            magiaStage(@"web",@"web_v16",d[21]==0,[NSString stringWithFormat:
+                @"req=W%u delay_s=%d error_type=%d bg=%d storage=%d frames=%d:%d:%d,%d:%d:%d,%d:%d:%d",
+                requestID,seconds,d[21],d[22],d[23],d[24],d[25],d[26],d[27],d[28],d[29],d[30],d[31],d[32]]);
             // One bounded display test. Never override an explicit hide or
             // a newer command, never reveal a different navigation or scene.
             BOOL ready=!current.loading && [a[0] boolValue] && [a[1] boolValue] &&

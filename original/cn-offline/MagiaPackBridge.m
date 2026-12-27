@@ -1,0 +1,132 @@
+#import <Foundation/Foundation.h>
+#import <WebKit/WebKit.h>
+#import "MagiaPackIO.h"
+#import <math.h>
+extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
+
+static NSArray<NSString *> *roots(void) {
+    static NSArray *paths;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        NSString *support=NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,YES).firstObject;
+        NSString *docs=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject;
+        paths=@[support,docs];
+    });
+    return paths;
+}
+
+static void inventory(void) {
+    for (NSString *path in @[@"madomagi/resource/image_native/bg",@"madomagi/magica/resource/image_native/bg",
+                             @"madomagi/resource/sound_native",@"madomagi/resource/scenario",@"madomagi/packs"]) {
+        int fd=mgOpen(roots().firstObject.fileSystemRepresentation,path.UTF8String,1);
+        magiaStage(@"web",@"pack_layout",YES,[NSString stringWithFormat:@"dir=%@ present=%d",path,fd>=0]);
+        if (fd>=0) close(fd);
+    }
+}
+
+static BOOL numberInRange(id n, long long limit) {
+    return [n isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)n)!=CFBooleanGetTypeID()
+        && [n doubleValue]>=0 && [n doubleValue]<=limit && [n doubleValue]==[n longLongValue];
+}
+
+static id packRequest(NSDictionary *body) {
+    NSString *key=body[@"key"], *op=body[@"op"];
+    if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
+    const MGPack *pack=mgPack(key.UTF8String);
+    if (!pack || ![key isEqualToString:[NSString stringWithUTF8String:pack->key]]) return nil;
+    BOOL status=[op isEqualToString:@"status"];
+    BOOL loose=[op isEqualToString:@"background"] && [key isEqualToString:@"4"];
+    if (!status && !loose && ![op isEqualToString:@"read"]) return nil;
+    NSString *name=[NSString stringWithUTF8String:pack->file];
+    NSArray *prefixes=@[@"madomagi/",@"madomagi/packs/",@"packs/",@"",@"madomagi/magica/"];
+    if (loose) {
+        name=body[@"name"];
+        if (![name isKindOfClass:NSString.class] || name.length>150 ||
+            [name rangeOfString:@"^(web|story|quest_top)/[A-Za-z0-9_-]+[.](jpg|png)\\z"
+                         options:NSRegularExpressionSearch].location==NSNotFound) return nil;
+        prefixes=@[@"madomagi/resource/image_native/bg/",@"madomagi/magica/resource/image_native/bg/"];
+    }
+    int fd=-1;
+    off_t length=0;
+    int source=0, invalid=0;
+    for (NSString *root in roots()) {
+        for (NSString *prefix in prefixes) {
+            source++;
+            NSString *relative=[prefix stringByAppendingString:name];
+            fd=mgOpen(root.fileSystemRepresentation,relative.UTF8String,0);
+            if (fd<0) continue;
+            if (mgCheckFile(fd,loose?NULL:pack,&length)) break;
+            invalid++;
+            close(fd);
+            fd=-1;
+        }
+        if (fd>=0) break;
+    }
+    if (status || loose) {
+        static unsigned logged;
+        if (logged++<48) magiaStage(@"web",@"pack_lookup",YES,[NSString stringWithFormat:
+            @"key=%@ loose=%d found=%d source=%d invalid=%d",key,loose,fd>=0,fd<0?0:source,invalid]);
+    }
+    if (status) {
+        if (fd>=0) close(fd);
+        return @{@"ready":@(fd>=0),@"file":name,@"size":@(fd<0?0:length)};
+    }
+    if (fd<0) return loose ? @"" : nil;
+    long long start=0,count=length;
+    if (!loose) {
+        id pos=body[@"offset"], n=body[@"size"];
+        if (!numberInRange(pos,length) || !numberInRange(n,1048576) ||
+            !mgRange(length,[pos longLongValue],[n longLongValue])) { close(fd); return nil; }
+        start=[pos longLongValue];
+        count=[n longLongValue];
+    }
+    NSMutableData *data=[NSMutableData dataWithLength:(NSUInteger)count];
+    ssize_t got=pread(fd,data.mutableBytes,(size_t)count,start);
+    close(fd);
+    return got==count ? [data base64EncodedStringWithOptions:0] : nil;
+}
+
+API_AVAILABLE(ios(14.0))
+@interface MagiaPackBridge : NSObject <WKScriptMessageHandlerWithReply>
+@end
+@implementation MagiaPackBridge
+- (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message
+                 replyHandler:(void (^)(id,NSString *))reply {
+    WKSecurityOrigin *origin=message.frameInfo.securityOrigin;
+    NSURL *url=message.webView.URL;
+    if (!message.frameInfo.mainFrame || ![origin.protocol isEqualToString:@"http"] ||
+        ![origin.host isEqualToString:@"127.0.0.1"] || origin.port!=8982 ||
+        ![url.scheme isEqualToString:@"http"] || ![url.host isEqualToString:@"127.0.0.1"] ||
+        url.port.integerValue!=8982 || ![@[@"/magica/index.html",@"/magica/collection.html"] containsObject:url.path ?: @""] ||
+        ![message.body isKindOfClass:NSDictionary.class]) {
+        reply(nil,@"not_local");
+        return;
+    }
+    NSDictionary *body=message.body;
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        queue=dispatch_queue_create("magia.pack.read",DISPATCH_QUEUE_SERIAL);
+        dispatch_async(queue,^{ inventory(); });
+    });
+    dispatch_async(queue,^{
+        @autoreleasepool {
+            id result=packRequest(body);
+            dispatch_async(dispatch_get_main_queue(),^{ reply(result,result ? nil : @"unsupported_or_unavailable"); });
+        }
+    });
+}
+@end
+
+void magiaInstallPacks(WKUserContentController *controller) {
+    if (@available(iOS 14.0,*)) {
+        @try {
+            [controller addScriptMessageHandlerWithReply:[MagiaPackBridge new]
+                                           contentWorld:WKContentWorld.pageWorld name:@"magiaPacks"];
+            magiaStage(@"web",@"pack_bridge",YES,@"mode=read_only");
+        } @catch (NSException *e) {
+            magiaStage(@"web",@"pack_bridge",NO,@"registration_failed");
+        }
+    } else magiaStage(@"web",@"pack_bridge",NO,@"requires_ios14");
+}
