@@ -220,9 +220,12 @@ static void spyDidLoginFailure(id self, SEL _cmd, id err) {
     if (realDidLoginFailure) realDidLoginFailure(self, _cmd, err);
 }
 
+static BOOL magiaSdkLifeInstalled = NO;
 static void magiaSdkLifeInstall(void) {
+    if (magiaSdkLifeInstalled) return;
     Class cls = NSClassFromString(@"CBLGameSdkWrapper");
     if (!cls) { magiaFileLog(@"[MagiaSdkLife] 类不存在"); return; }
+    magiaSdkLifeInstalled = YES;
     Method m;
     if ((m = class_getInstanceMethod(cls, sel_registerName("didInitSDKSuccess")))) {
         realDidInitSDKSuccess = (void (*)(id, SEL))method_getImplementation(m);
@@ -247,8 +250,20 @@ static void magiaSdkLifeInstall(void) {
     magiaFileLog(@"[MagiaSdkLife] SDK 生命周期钩子已装（纯日志）");
 }
 
+static int magiaSdkLifeTries = 0;
+static void magiaSdkLifeInstallRetry(void) {
+    Class cls = NSClassFromString(@"CBLGameSdkWrapper");
+    if (cls) { magiaSdkLifeInstall(); return; }
+    if (++magiaSdkLifeTries < 200) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ magiaSdkLifeInstallRetry(); });
+    } else {
+        magiaFileLog(@"[MagiaSdkLife] 200 次未等到 CBLGameSdkWrapper 类，观测放弃");
+    }
+}
+
 __attribute__((constructor))
 static void magiaSdkLifeInit(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ magiaSdkLifeInstall(); });
+    // 立即开始探测（SDK 回调在启动 ~2 秒即发生，1 秒延迟会漏记）
+    magiaSdkLifeInstallRetry();
 }

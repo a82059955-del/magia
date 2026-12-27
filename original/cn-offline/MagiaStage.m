@@ -12,13 +12,22 @@ extern void magiaFileLog(NSString *fmt, ...);
 static NSString *gBuildId = @(MAGIA_BUILD_ID);
 static NSString *gRunId = @"R00";
 static uint64_t gStartMs = 0;
+static dispatch_once_t gStageOnce;
 
-__attribute__((constructor))
-static void magiaStageInit(void) {
+static void magiaStageInitOnce(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
     gStartMs = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
     gRunId = [NSString stringWithFormat:@"R%llu", (unsigned long long)(gStartMs % 100000)];
+}
+
+// 每次使用前确保初始化（修复 MagiaOffline 构造器先于本模块导致的 R00/乱序）
+static uint64_t magiaNowMs(void) {
+    dispatch_once(&gStageOnce, ^{ magiaStageInitOnce(); });
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    uint64_t now = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    return now - gStartMs;
 }
 
 uint64_t magiaClockMs(void) {
@@ -28,12 +37,7 @@ uint64_t magiaClockMs(void) {
     return now;
 }
 
-static uint64_t magiaNowMs(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
-    uint64_t now = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-    return now - gStartMs;
-}
+
 
 void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail) {
     NSString *thread = [NSThread currentThread].isMainThread ? @"main" : @"bg";

@@ -12,7 +12,7 @@ cd "build/cn-offline"
 
 # 1) 同步源码（显式列出，缺文件立即报错退出）
 SRC_M="MagiaOffline MagiaEngine MagiaInterceptor MagiaURLProtocol MagiaSdkReplies MagiaConnectObserve MagiaRedirect MagiaH2Server MagiaLog MagiaSdkLogin MagiaStage MagiaResScan"
-SRC_MM="MagiaSpy"
+SRC_MM="MagiaSpy MagiaStartupTrace"
 SRC_C="MagiaRebind"
 for f in $SRC_M; do
   [ -f "../../original/cn-offline/$f.m" ] || { echo "缺源文件: $f.m"; exit 1; }

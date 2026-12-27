@@ -237,7 +237,14 @@ static void magiaResScanInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
                    dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         magiaResScan();
-        magiaResScanFull();
+        // 全量扫描默认关闭（约 8 分钟），MAGIA_FULL_SCAN=1 时才执行
+        const char *fs = getenv("MAGIA_FULL_SCAN");
+        if (fs && !strcmp(fs, "1")) {
+            magiaFileLog(@"[MagiaResScan] 全量扫描已启用（MAGIA_FULL_SCAN=1）");
+            magiaResScanFull();
+        } else {
+            magiaFileLog(@"[MagiaResScan] 全量扫描跳过（默认关闭，设 MAGIA_FULL_SCAN=1 开启）");
+        }
     });
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         for (int i = 0; i < 30; i++) {
