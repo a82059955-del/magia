@@ -1,6 +1,4 @@
-// MagiaRedirect：getaddrinfo 改写（fishhook 式，MagiaRebind）。
-// 游戏 API 主机（*realtime-api.biligame.net）的解析重写为 127.0.0.1:8980，
-// 使原生自研 http2 栈的请求落到进程内 h2c 服务端；其余主机走原实现。
+// V11: route the CN game service and existing legacy hosts to local HTTP/2.
 #import <Foundation/Foundation.h>
 #import <sys/socket.h>
 #import <netinet/in.h>
@@ -13,24 +11,16 @@ extern BOOL magiaEngineIsReady(void);
 #import <string.h>
 extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 
-#include <strings.h>
-static BOOL gameHost(const char *node) {
-    if (!node) return NO;
-    size_t n=strlen(node);
-    if (n && node[n-1]=='.') --n;
-    const size_t len=sizeof("biligame.net")-1;
-    return n>=len && (n==len || node[n-len-1]=='.') &&
-        strncasecmp(node+n-len,"biligame.net",len)==0;
-}
+#include "MagiaHostRoute.h"
 
 extern int magiaRebindSymbol(const char *name, void *replacement, void **original);
 extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realGetaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
 
-static int resolveAddress(const char *node, const char *service,
+static int resolveAddress(enum MagiaRoute route, const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
-    if (gameHost(node)) {
+    if (route!=MagiaDirect) {
         // Use system-owned results so freeaddrinfo and Darwin sockaddr lengths
         // follow the same ABI as other resolver results. Preserve the local route.
         struct addrinfo local = {0};
@@ -47,15 +37,22 @@ static int resolveAddress(const char *node, const char *service,
 int magia_interposed_getaddrinfo(const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
     BOOL ready=magiaEngineIsReady();
-    int rc=resolveAddress(node,service,hints,res);
+    static unsigned sequence;
+    unsigned seq=__atomic_add_fetch(&sequence,1,__ATOMIC_RELAXED);
+    enum MagiaRoute route=magiaHostRoute(node);
+    int rc=resolveAddress(route,node,service,hints,res);
     int saved=errno;
     static _Thread_local int logging;
     if (!logging) {
         logging=1;
         @autoreleasepool {
+            const char *rule=route==MagiaCNGame ? "cn_game" :
+                (route==MagiaLegacy ? "legacy" : "direct");
             magiaStage(@"request",@"dns_result",rc==0,
-                [NSString stringWithFormat:@"redirect=%d rc=%d errno=%d host_ready=%d resolver_msg=%s",
-                    gameHost(node),rc,rc==EAI_SYSTEM?saved:0,ready,rc?gai_strerror(rc):"ok"]);
+                [NSString stringWithFormat:@"dns=D%u host=%s service=%s rule=%s redirect=%d target=%s rc=%d errno=%d host_ready=%d resolver_msg=%s",
+                    seq,magiaDnsToken(node),magiaDnsToken(service),rule,route!=MagiaDirect,
+                    route==MagiaDirect ? "system" : "127.0.0.1:8980",rc,
+                    rc==EAI_SYSTEM?saved:0,ready,rc?gai_strerror(rc):"ok"]);
         }
         logging=0;
     }

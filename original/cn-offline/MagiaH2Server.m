@@ -227,11 +227,11 @@ static const char *clientProtocol(const unsigned char *p, size_t n) {
     return n>=24 ? "h2c" : NULL;
 }
 
-static void serveConn(int fd, MagiaEngine *engine) {
+static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
     MagiaH2Conn *conn = [MagiaH2Conn new];
     static unsigned nextID;
     conn.traceID = __atomic_add_fetch(&nextID,1,__ATOMIC_RELAXED);
-    magiaStage(@"h2",@"accepted",YES,[NSString stringWithFormat:@"conn=H%u",conn.traceID]);
+    magiaStage(@"h2",@"accepted",YES,[NSString stringWithFormat:@"conn=H%u client_port=%d host_ready=%d",conn.traceID,clientPort,magiaEngineIsReady()]);
     conn.fd = fd;
     int noSignal=1;
     setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&noSignal,sizeof(noSignal));
@@ -280,8 +280,8 @@ static void serveConn(int fd, MagiaEngine *engine) {
             protocol=clientProtocol(prefix,have);
             if (protocol)
                 magiaStage(@"h2",@"client_preface",strcmp(protocol,"h2c")==0,
-                    [NSString stringWithFormat:@"conn=H%u observed=%s expected=h2c host_ready=%d",
-                        conn.traceID,protocol,magiaEngineIsReady()]);
+                    [NSString stringWithFormat:@"conn=H%u observed=%s expected=h2c host_ready=%d client_port=%d",
+                        conn.traceID,protocol,magiaEngineIsReady(),clientPort]);
         }
         ssize_t used = nghttp2_session_mem_recv(conn.session, buf, (size_t)n);
         NSLog(@"[MagiaH2Server] mem_recv 用 %zd", used);
@@ -343,7 +343,7 @@ static void serveConn(int fd, MagiaEngine *engine) {
             if (fd < 0) { NSLog(@"[MagiaH2Server] accept 失败 errno=%d", errno); continue; }
             NSLog(@"[MagiaH2Server] 接受连接 fd=%d", fd);
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                serveConn(fd, engine);
+                serveConn(fd, engine, ntohs(peer.sin_port));
             });
         }
     });

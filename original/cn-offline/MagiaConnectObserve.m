@@ -37,9 +37,19 @@ int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len)
                 port=ntohs(v6->sin6_port);
                 loopback=IN6_IS_ADDR_LOOPBACK(&v6->sin6_addr);
             }
+            // Pair the local client with the accepted H2 socket even on
+            // nonblocking connects. A missing local port is not a failure.
+            int sourcePort=-1;
+            if (loopback==1 && port==8980 && (rc==0 || pending)) {
+                struct sockaddr_storage local={0};
+                socklen_t size=sizeof(local);
+                if (getsockname(fd,(struct sockaddr *)&local,&size)==0 &&
+                    local.ss_family==AF_INET && size>=sizeof(struct sockaddr_in))
+                    sourcePort=ntohs(((struct sockaddr_in *)&local)->sin_port);
+            }
             magiaStage(@"request",@"connect_result",rc==0 || pending,
-                [NSString stringWithFormat:@"family=%d loopback=%d port=%d rc=%d errno=%d pending=%d host_ready=%d",
-                addr->sa_family,loopback,port,rc,rc<0?saved:0,pending,ready]);
+                [NSString stringWithFormat:@"family=%d loopback=%d port=%d client_port=%d rc=%d errno=%d pending=%d host_ready=%d",
+                addr->sa_family,loopback,port,sourcePort,rc,rc<0?saved:0,pending,ready]);
         }
         logging=0;
     }
