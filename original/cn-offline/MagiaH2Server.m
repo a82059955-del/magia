@@ -120,8 +120,9 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     NSString *statusStr = [NSString stringWithFormat:@"%ld", (long)status];
     const char *ct = ctype.UTF8String;
     nghttp2_nv hdrs[] = {
-        { (uint8_t *)":status", (uint8_t *)statusStr.UTF8String, statusStr.length, statusStr.length, NGHTTP2_NV_FLAG_NONE },
-        { (uint8_t *)"content-type", (uint8_t *)ct, strlen(ct), strlen(ct), NGHTTP2_NV_FLAG_NONE },
+        // nghttp2_nv 的 namelen/valuelen 分别为字段名与字段值的字节数（核查文档 P0）
+        { (uint8_t *)":status", (uint8_t *)statusStr.UTF8String, sizeof(":status") - 1, statusStr.length, NGHTTP2_NV_FLAG_NONE },
+        { (uint8_t *)"content-type", (uint8_t *)ct, sizeof("content-type") - 1, strlen(ct), NGHTTP2_NV_FLAG_NONE },
     };
     nghttp2_data_provider dp;
     dp.source.ptr = NULL;
@@ -162,8 +163,17 @@ static int h2_frame_not_send(nghttp2_session *s, const nghttp2_frame *f, int cod
 
 static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length, int flags, void *ud) {
     MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    ssize_t n = send(c.fd, data, length, 0);
-    return n;
+    size_t sent = 0;
+    while (sent < length) {
+        ssize_t n = send(c.fd, data + sent, length - sent, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return sent > 0 ? (ssize_t)sent : n;
+        }
+        if (n == 0) break;
+        sent += (size_t)n;
+    }
+    return (ssize_t)sent;
 }
 
 static void serveConn(int fd, MagiaEngine *engine) {
@@ -183,6 +193,17 @@ static void serveConn(int fd, MagiaEngine *engine) {
     nghttp2_session_server_new(&session, cbs, (__bridge void *)conn);
     nghttp2_session_callbacks_del(cbs);
     conn.session = session;
+    // 核查文档 P0：创建会话后提交并发送初始 SETTINGS（检查返回码）
+    int rc = nghttp2_submit_settings(session, NGHTTP2_FLAG_NONE, NULL, 0);
+    if (rc != 0) {
+        magiaFileLog(@"[MagiaH2Server] 初始 SETTINGS 提交失败 rc=%d", rc);
+    }
+    for (;;) {
+        const uint8_t *out = NULL;
+        ssize_t outlen = nghttp2_session_mem_send(session, &out);
+        if (outlen <= 0) break;
+        send(fd, out, (size_t)outlen, 0);
+    }
     uint8_t buf[65536];
     NSLog(@"[MagiaH2Server] 连接进入服务循环");
     for (;;) {

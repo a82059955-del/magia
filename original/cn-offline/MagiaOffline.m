@@ -58,9 +58,7 @@ static void bootEngine(void) {
         magiaLog(@"包内无 engine.js/master.bin（网页打包阶段未到），引擎不启动");
         return;
     }
-    // bring-up 阶段：启动即清档（每轮实验 = 全新档案，防「新号」重名）
-    NSString *wipePath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"magia_offline_slots.plist"];
-    [[NSFileManager defaultManager] removeItemAtPath:wipePath error:nil];
+    // 不自动清档（核查文档 01）：档案持久化，boot 脚本 add 幂等已防重名
     NSString *storePath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)
                            .firstObject stringByAppendingPathComponent:@"magia_offline_slots.plist"];
     NSMutableDictionary *slots = [NSMutableDictionary dictionaryWithContentsOfFile:storePath] ?: [NSMutableDictionary dictionary];
