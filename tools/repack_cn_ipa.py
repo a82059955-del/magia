@@ -3,7 +3,7 @@
 
 用法: repack_cn_ipa.py <解压目录> <补丁二进制> <dylib路径> <输出IPA> [离线网页目录]
 离线网页目录（如 offline-web）会整体复制为 app/offline-web/。
-解压目录需含 Payload/<app>.app/。主二进制 = app 根层唯一 >20MB 且无扩展名的文件。
+解压目录需含 Payload/<app>.app/。主二进制 = Info.plist 中的 CFBundleExecutable。
 """
 import os
 import sys
@@ -18,15 +18,16 @@ def main():
     if len(apps) != 1:
         raise SystemExit(f'预期唯一 .app，实际: {apps}')
     app = os.path.join(payload, apps[0])
-    # 找主二进制：无扩展名且 >20MB
-    binary = None
-    for name in os.listdir(app):
-        p = os.path.join(app, name)
-        if os.path.isfile(p) and '.' not in name and os.path.getsize(p) > 20 * 1024 * 1024:
-            binary = p
-            break
-    if not binary:
-        raise SystemExit('未找到主二进制')
+    import plistlib
+    plist_path = os.path.join(app, 'Info.plist')
+    with open(plist_path, 'rb') as fh:
+        plist = plistlib.load(fh)
+    name = plist.get("CFBundleExecutable")
+    if not name or name != os.path.basename(name) or name in (".",".."):
+        raise SystemExit("Invalid CFBundleExecutable")
+    binary = os.path.join(app, name)
+    if not os.path.isfile(binary) or os.path.islink(binary):
+        raise SystemExit("Missing or unsafe app executable")
     print(f'主二进制: {os.path.basename(binary)} ({os.path.getsize(binary)} 字节)')
     shutil.copyfile(patched_bin, binary)
     print(f'已替换为: {os.path.basename(patched_bin)}')
@@ -34,10 +35,6 @@ def main():
     shutil.copyfile(dylib, dst)
     print(f'已放入: {os.path.basename(dst)}')
     # 开启文件共享：资源导入（18 包解出的 madomagi 目录）经「文件」App 拷入
-    import plistlib
-    plist_path = os.path.join(app, 'Info.plist')
-    with open(plist_path, 'rb') as fh:
-        plist = plistlib.load(fh)
     plist['UIFileSharingEnabled'] = True
     plist['LSSupportsOpeningDocumentsInPlace'] = True
     with open(plist_path, 'wb') as fh:

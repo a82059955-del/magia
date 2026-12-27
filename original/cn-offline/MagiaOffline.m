@@ -28,25 +28,8 @@ extern void magiaEngineSetReady(BOOL ready);
 - (BOOL)startOnPort:(uint16_t)port engine:(MagiaEngine *)engine;
 @end
 
-static void magiaLog(NSString *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
-    va_end(ap);
-    NSLog(@"[MagiaOffline] %@", msg);
-    NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *doc = paths.firstObject ?: NSTemporaryDirectory();
-    NSString *line = [NSString stringWithFormat:@"%@ %@\n", [NSDate date].description, msg];
-    NSString *file = [doc stringByAppendingPathComponent:@"magia_offline.log"];
-    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:file];
-    if (!fh) {
-        [line writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    } else {
-        [fh seekToEndOfFile];
-        [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
-        [fh closeFile];
-    }
-}
+extern void magiaFileLog(NSString *fmt, ...);
+#define magiaLog magiaFileLog
 
 static MagiaEngine *gEngine;
 
@@ -63,7 +46,10 @@ static void bootEngine(void) {
     // 不自动清档（核查文档 01）：档案持久化，boot 脚本 add 幂等已防重名
     NSString *storePath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)
                            .firstObject stringByAppendingPathComponent:@"magia_offline_slots.plist"];
-    NSMutableDictionary *slots = [NSMutableDictionary dictionaryWithContentsOfFile:storePath] ?: [NSMutableDictionary dictionary];
+    NSMutableDictionary *slots = [NSMutableDictionary dictionaryWithContentsOfFile:storePath];
+    magiaStage(@"host",@"slot_store",slots != nil,
+        [NSString stringWithFormat:@"entries=%lu profiles=%d",(unsigned long)slots.count,slots[@"profiles"] != nil]);
+    if (!slots) slots = [NSMutableDictionary dictionary];
     NSString *(^storage)(NSString *, NSString *, NSString *) =
         ^NSString *(NSString *op, NSString *slot, NSString *value) {
             @synchronized (slots) {
@@ -172,7 +158,7 @@ static void importResources(void) {
             for (NSString *e in (gMergeErrors ?: @[])) magiaLog(@"导入失败项: %@", e);
         }
         magiaStage(@"host", @"import_done", gMergeFail == 0,
-                   [NSString stringWithFormat:@"ok=%d fail=%d skip=%d", gMergeOK, gMergeFail, gMergeSkip]);
+                   [NSString stringWithFormat:@"moved=%d fail=%d skip=%d", gMergeOK, gMergeFail, gMergeSkip]);
         NSString *asMadomagi = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"madomagi"];
         NSArray *keys = @[@"magica/asset_main.json", @"magica/asset_config.json", @"magica/cn_base_done.flag", @"madomagi.db"];
         NSMutableString *check = [NSMutableString string];
@@ -190,7 +176,6 @@ static void importResources(void) {
 
 __attribute__((constructor))
 static void magiaOfflineInit(void) {
-    magiaLog(@"dylib loaded, pid=%d", getpid());
     magiaStage(@"host", @"dylib_loaded", YES, [NSString stringWithFormat:@"pid=%d", getpid()]);
     [MagiaInterceptor install];
     [NSURLProtocol registerClass:[MagiaURLProtocol class]];

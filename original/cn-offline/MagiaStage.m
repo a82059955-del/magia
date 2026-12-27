@@ -9,8 +9,10 @@ extern void magiaFileLog(NSString *fmt, ...);
 #ifndef MAGIA_BUILD_ID
 #define MAGIA_BUILD_ID "boot-diag-dev"
 #endif
-static NSString *gBuildId = @(MAGIA_BUILD_ID);
-static NSString *gRunId = @"R00";
+#define MAGIA_NS_LITERAL_(value) @value
+#define MAGIA_NS_LITERAL(value) MAGIA_NS_LITERAL_(value)
+static NSString *const gBuildId = MAGIA_NS_LITERAL(MAGIA_BUILD_ID);
+static NSString *gRunId;
 static uint64_t gStartMs = 0;
 static dispatch_once_t gStageOnce;
 
@@ -18,7 +20,7 @@ static void magiaStageInitOnce(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
     gStartMs = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-    gRunId = [NSString stringWithFormat:@"R%llu", (unsigned long long)(gStartMs % 100000)];
+    gRunId = NSUUID.UUID.UUIDString;
 }
 
 // 每次使用前确保初始化（修复 MagiaOffline 构造器先于本模块导致的 R00/乱序）
@@ -40,14 +42,15 @@ uint64_t magiaClockMs(void) {
 
 
 void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail) {
+    uint64_t elapsed = magiaNowMs();
     NSString *thread = [NSThread currentThread].isMainThread ? @"main" : @"bg";
     magiaFileLog(@"run=%@ build=%@ t_ms=%llu thread=%@ stage=%@ event=%@ ok=%d %@",
-                 gRunId, gBuildId, (unsigned long long)magiaNowMs(),
+                 gRunId, gBuildId, (unsigned long long)elapsed,
                  thread, stage, event, ok ? 1 : 0, detail ?: @"");
 }
 
 int magiaSdkAttemptSeq = 0;
-static BOOL gEngineReady = NO;
+static _Atomic(BOOL) gEngineReady = NO;
 void magiaEngineSetReady(BOOL ready) { gEngineReady = ready; }
 BOOL magiaEngineIsReady(void) { return gEngineReady; }
 BOOL magiaWebRootExists(void) {

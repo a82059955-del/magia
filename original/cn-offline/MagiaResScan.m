@@ -1,3 +1,5 @@
+#include <errno.h>
+#include <string.h>
 // MagiaResScan：资源目录实际扫描 + 游戏原生读取观测（用户要求 5 项）。
 // 1) Application Support/madomagi 文件总数 2) 总容量 GB 3) 一级/二级目录名
 // 4) 数据库文件真实名称与路径 5) 游戏原生 open() 实际读取的资源路径。
@@ -72,31 +74,29 @@ static int (*realOpen)(const char *, int, ...) = NULL;
 static __thread int inOpenHook = 0;
 
 static int spyOpen(const char *path, int flags, ...) {
-    if (inOpenHook) {
-        if (realOpen) {
-            va_list ap; va_start(ap, flags);
-            mode_t mode = va_arg(ap, mode_t);
-            va_end(ap);
-            return realOpen(path, flags, mode);
-        }
-        return -1;
-    }
-    inOpenHook = 1;
-    int fd = -1;
-    if (path) {
-        const char *hit = strstr(path, "madomagi");
-        if (hit) {
-            // 只记录资源相关的读取（去噪：跳过我们自己的日志/临时文件）
-            magiaFileLog(@"[MagiaResScan] 原生读取: %s flags=0x%x", path, flags);
-        }
-    }
-    if (realOpen) {
-        va_list ap; va_start(ap, flags);
-        mode_t mode = va_arg(ap, mode_t);
+    if (!realOpen) { errno = ENOSYS; return -1; }
+    int fd;
+    if (flags & O_CREAT) {
+        va_list ap;
+        va_start(ap, flags);
+        int mode = va_arg(ap, int);
         va_end(ap);
-        fd = realOpen(path, flags, mode);
+        fd = realOpen(path,flags,mode);
+    } else {
+        fd = realOpen(path,flags);
     }
-    inOpenHook = 0;
+    if (inOpenHook || !path) return fd;
+    int saved = errno;
+    const char *file = strrchr(path,'/');
+    file = file ? file + 1 : path;
+    if (!strcmp(file,"GameConfig.json") || !strcmp(file,"asset_main.json") ||
+        !strcmp(file,"asset_config.json") || !strcmp(file,"madomagi.db")) {
+        inOpenHook = 1;
+        magiaStage(@"file",@"open",fd >= 0,[NSString stringWithFormat:@"name=%s errno=%d source=unattributed",
+            file,fd < 0 ? saved : 0]);
+        inOpenHook = 0;
+    }
+    errno = saved;
     return fd;
 }
 

@@ -22,6 +22,7 @@ extern void magiaFileLog(NSString *fmt, ...);
 // ---- 连接上下文（ObjC 持有，含待发送响应体）----
 @interface MagiaH2Conn : NSObject
 @property(nonatomic) int fd;
+@property(nonatomic) unsigned traceID;
 @property(nonatomic,assign) nghttp2_session *session;
 @property(nonatomic,strong) MagiaEngine *engine;
 @property(nonatomic,strong) NSMutableString *method, *path, *authority, *body;
@@ -68,6 +69,13 @@ static int h2_on_data_chunk(nghttp2_session *s, uint8_t flags, int32_t stream_id
     return 0;
 }
 
+extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
+static int traceStreamClose(nghttp2_session *s, int32_t stream, uint32_t code, void *ud) {
+    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
+    magiaStage(@"h2",@"stream_closed",code==0,[NSString stringWithFormat:@"req=H%u.%d code=%u",c.traceID,stream,code]);
+    return 0;
+}
+
 static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud) {
     MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
     if (f->hd.type == NGHTTP2_HEADERS)
@@ -81,15 +89,19 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     NSString *ctype = @"application/json; charset=utf-8";
     extern NSString *magiaFakeSdkReply(NSString *path);
     extern NSString *magiaEarlyReply(NSString *path);
+    NSString *pathOnly = [c.path componentsSeparatedByString:@"?"].firstObject;
+    NSString *rid = [NSString stringWithFormat:@"H%u.%d",c.traceID,f->hd.stream_id];
     NSString *early = magiaEarlyReply(c.path);
+    magiaStage(@"h2",@"received",YES,[NSString stringWithFormat:@"req=%@ method=%@ path=%@ query=%d early=%d",
+        rid,c.method,pathOnly,![pathOnly isEqualToString:c.path],early != nil]);
     if (early) {
         payload = [early dataUsingEncoding:NSUTF8StringEncoding];
-        magiaFileLog(@"[MagiaH2Server] 早答路由 %@", c.path);
+        magiaFileLog(@"[MagiaH2Server] 早答路由 %@", pathOnly);
     } else {
     NSString *sdkReply = magiaFakeSdkReply(c.path);
     if (sdkReply) {
         payload = [sdkReply dataUsingEncoding:NSUTF8StringEncoding];
-        magiaFileLog(@"[MagiaH2Server] SDK 信封应答 %@", c.path);
+        magiaFileLog(@"[MagiaH2Server] SDK 信封应答 %@", pathOnly);
     } else if ([c.path hasPrefix:@"/magica/api/"]) {
         NSString *json = [c.engine dispatch:c.method path:c.path body:c.body];
         NSDictionary *env = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
@@ -126,7 +138,7 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
         else if ([full hasSuffix:@".js"]) ctype = @"application/javascript";
         else if ([full hasSuffix:@".json"]) ctype = @"application/json";
         else if ([full hasSuffix:@".css"]) ctype = @"text/css";
-        magiaFileLog(@"[MagiaH2Server] 静态服务 %@ -> %lu 字节", c.path, (unsigned long)payload.length);
+        magiaFileLog(@"[MagiaH2Server] 静态服务 %@ -> %lu 字节", pathOnly, (unsigned long)payload.length);
     }
     }
     c.pending = payload;
@@ -142,6 +154,8 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     dp.source.ptr = NULL;
     dp.read_callback = h2_on_data_src;
     int rc = nghttp2_submit_response(s, f->hd.stream_id, hdrs, 2, &dp);
+    magiaStage(@"h2",@"response_submitted",rc==0,[NSString stringWithFormat:@"req=%@ status=%ld bytes=%lu rc=%d",
+        rid,(long)status,(unsigned long)payload.length,rc]);
     if (rc != 0) {
         magiaFileLog(@"[MagiaH2Server] 响应提交失败 rc=%d stream=%d", rc, f->hd.stream_id);
     }
@@ -200,6 +214,9 @@ static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length
 
 static void serveConn(int fd, MagiaEngine *engine) {
     MagiaH2Conn *conn = [MagiaH2Conn new];
+    static unsigned nextID;
+    conn.traceID = __atomic_add_fetch(&nextID,1,__ATOMIC_RELAXED);
+    magiaStage(@"h2",@"accepted",YES,[NSString stringWithFormat:@"conn=H%u",conn.traceID]);
     conn.fd = fd;
     conn.engine = engine;
     nghttp2_session_callbacks *cbs = NULL;
@@ -208,6 +225,7 @@ static void serveConn(int fd, MagiaEngine *engine) {
     nghttp2_session_callbacks_set_on_header_callback(cbs, h2_on_header);
     nghttp2_session_callbacks_set_on_data_chunk_recv_callback(cbs, h2_on_data_chunk);
     nghttp2_session_callbacks_set_on_frame_recv_callback(cbs, h2_on_frame_recv);
+    nghttp2_session_callbacks_set_on_stream_close_callback(cbs, traceStreamClose);
     nghttp2_session_callbacks_set_send_callback(cbs, h2_send_cb);
     nghttp2_session_callbacks_set_on_invalid_frame_recv_callback(cbs, h2_invalid_frame);
     nghttp2_session_callbacks_set_on_frame_not_send_callback(cbs, h2_frame_not_send);

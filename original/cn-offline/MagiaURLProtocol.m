@@ -14,7 +14,7 @@ extern void magiaFileLog(NSString *fmt, ...);
 @end
 
 @implementation MagiaURLProtocol {
-    NSMutableData *_body;
+    int _traceID;
 }
 
 static MagiaEngine *gEngine;
@@ -61,7 +61,9 @@ extern BOOL magiaEngineIsReady(void);
 extern BOOL magiaWebRootExists(void);
 
 - (void)startLoading {
-    magiaFileLog(@"[MagiaURLProtocol] startLoading %@ %@", self.request.HTTPMethod, self.request.URL.path);
+    _traceID = __atomic_add_fetch(&gReqSeq,1,__ATOMIC_RELAXED);
+    magiaStage(@"url",@"received",YES,[NSString stringWithFormat:@"req=U%d method=%@ path=%@ query=%d",
+        _traceID,self.request.HTTPMethod,self.request.URL.path,self.request.URL.query != nil]);
     NSString *path = self.request.URL.path ?: @"/";
     // 游戏 API → 引擎；游戏网页/静态资源 → 包内 offline-web/www
     if ([path hasPrefix:@"/magica/api/"]) {
@@ -99,6 +101,7 @@ extern BOOL magiaWebRootExists(void);
     [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:NSURLCacheStorageNotAllowed];
     [self.client URLProtocol:self didLoadData:data];
     [self.client URLProtocolDidFinishLoading:self];
+    magiaStage(@"url",@"finished",YES,[NSString stringWithFormat:@"req=U%d status=%ld",_traceID,(long)resp.statusCode]);
 }
 
 - (void)answerFromEngine {
@@ -106,6 +109,7 @@ extern BOOL magiaWebRootExists(void);
     if (!gEngine) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:1
                                        userInfo:@{NSLocalizedDescriptionKey: @"engine not ready"}];
+        magiaStage(@"url",@"failed",NO,[NSString stringWithFormat:@"req=U%d code=%ld",_traceID,(long)err.code]);
         [self.client URLProtocol:self didFailWithError:err];
         return;
     }
@@ -128,6 +132,7 @@ extern BOOL magiaWebRootExists(void);
     if (!json) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:2
                                        userInfo:@{NSLocalizedDescriptionKey: @"dispatch failed"}];
+        magiaStage(@"url",@"failed",NO,[NSString stringWithFormat:@"req=U%d code=%ld",_traceID,(long)err.code]);
         [self.client URLProtocol:self didFailWithError:err];
         return;
     }
@@ -147,6 +152,7 @@ extern BOOL magiaWebRootExists(void);
     [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:NSURLCacheStorageNotAllowed];
     [self.client URLProtocol:self didLoadData:out];
     [self.client URLProtocolDidFinishLoading:self];
+    magiaStage(@"url",@"finished",YES,[NSString stringWithFormat:@"req=U%d status=%ld",_traceID,(long)resp.statusCode]);
 }
 
 - (void)stopLoading {
@@ -159,6 +165,7 @@ extern BOOL magiaWebRootExists(void);
     if (!gWebRoot) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:3
                                        userInfo:@{NSLocalizedDescriptionKey: @"web root missing"}];
+        magiaStage(@"url",@"failed",NO,[NSString stringWithFormat:@"req=U%d code=%ld",_traceID,(long)err.code]);
         [self.client URLProtocol:self didFailWithError:err];
         return;
     }
@@ -171,6 +178,7 @@ extern BOOL magiaWebRootExists(void);
     if (!data) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:404
                                        userInfo:@{NSLocalizedDescriptionKey: [@"未找到静态资源: " stringByAppendingString:rel]}];
+        magiaStage(@"url",@"failed",NO,[NSString stringWithFormat:@"req=U%d code=%ld",_traceID,(long)err.code]);
         [self.client URLProtocol:self didFailWithError:err];
         return;
     }
@@ -188,6 +196,7 @@ extern BOOL magiaWebRootExists(void);
     [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:NSURLCacheStorageAllowed];
     [self.client URLProtocol:self didLoadData:data];
     [self.client URLProtocolDidFinishLoading:self];
+    magiaStage(@"url",@"finished",YES,[NSString stringWithFormat:@"req=U%d status=%ld",_traceID,(long)resp.statusCode]);
 }
 
 @end

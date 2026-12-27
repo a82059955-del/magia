@@ -12,40 +12,37 @@ extern "C" int magiaSdkAttemptSeq;
 
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
-static void spyLogCaller(NSString *tag, NSString *urlOrInfo) {
-    void *ret = __builtin_return_address(0);
-    uintptr_t slide = _dyld_get_image_vmaddr_slide(0);
-    magiaFileLog(@"[MagiaSpy] %@ 目标=\"%@\" 调用者VA=0x%llx（slide=0x%llx）",
-                 tag, urlOrInfo, (unsigned long long)((uintptr_t)ret - slide), (unsigned long long)slide);
+static void spyLogCaller(NSString *tag) {
+    magiaStage(@"web", @"load_requested", YES, tag);
 }
 
 // ---- WKWebView loadRequest: ----
 static void (*realLoadRequest)(id, SEL, NSURLRequest *) = NULL;
 static void spyLoadRequest(id self, SEL _cmd, NSURLRequest *req) {
-    spyLogCaller(@"WKWebView loadRequest", req.URL.absoluteString ?: @"?");
+    spyLogCaller(@"WKWebView loadRequest");
     if (realLoadRequest) realLoadRequest(self, _cmd, req);
 }
 
 // ---- WKWebView loadFileURL:allowingReadAccessToURL: ----
 static void (*realLoadFileURL)(id, SEL, NSURL *, NSURL *) = NULL;
 static void spyLoadFileURL(id self, SEL _cmd, NSURL *url, NSURL *readAccess) {
-    spyLogCaller(@"WKWebView loadFileURL", url.absoluteString ?: @"?");
+    spyLogCaller(@"WKWebView loadFileURL");
     if (realLoadFileURL) realLoadFileURL(self, _cmd, url, readAccess);
 }
 
 // ---- WKWebView loadHTMLString:baseURL: ----
 static void (*realLoadHTML)(id, SEL, NSString *, NSURL *) = NULL;
 static void spyLoadHTML(id self, SEL _cmd, NSString *html, NSURL *base) {
-    spyLogCaller(@"WKWebView loadHTML", base.absoluteString ?: @"?");
+    spyLogCaller(@"WKWebView loadHTML");
     if (realLoadHTML) realLoadHTML(self, _cmd, html, base);
 }
 
 // ---- CBLGameSdkWrapper checkLogin ----
 static void (*realCheckLogin)(id, SEL) = NULL;
 static void spyCheckLogin(id self, SEL _cmd) {
-    magiaFileLog(@"[MagiaSpy] CBLGameSdkWrapper checkLogin 被调用（调用者VA=0x%llx）",
-                 (unsigned long long)((uintptr_t)__builtin_return_address(0) - _dyld_get_image_vmaddr_slide(0)));
+    magiaStage(@"sdk",@"check_login_enter",YES,NSStringFromClass(object_getClass(self)));
     if (realCheckLogin) realCheckLogin(self, _cmd);
+    magiaStage(@"sdk",@"check_login_return",YES,nil);
 }
 
 static void spyInstall(void) {
@@ -71,26 +68,33 @@ static void spyInstall(void) {
     } @catch (NSException *e) {
         magiaFileLog(@"[MagiaSpy] WKWebView 接管异常: %@", e);
     }
-    Class cbl = NSClassFromString(@"CBLGameSdkWrapper");
-    if (cbl) {
-        Method m = class_getInstanceMethod(cbl, sel_registerName("checkLogin"));
-        if (m) {
-            realCheckLogin = (void (*)(id, SEL))method_getImplementation(m);
-            method_setImplementation(m, (IMP)spyCheckLogin);
-            magiaFileLog(@"[MagiaSpy] CBLGameSdkWrapper checkLogin 已接管");
-        }
+}
+
+// The login observer must not depend on WKWebView registration.
+static void installCheckLogin(void) {
+    static int attempts;
+    if (realCheckLogin) return;
+    ++attempts;
+    Class cls = NSClassFromString(@"CBLGameSdkWrapper");
+    Method method = cls ? class_getInstanceMethod(cls, sel_registerName("checkLogin")) : NULL;
+    if (method) {
+        realCheckLogin = (void (*)(id, SEL))method_getImplementation(method);
+        method_setImplementation(method, (IMP)spyCheckLogin);
+        magiaStage(@"sdk",@"check_observer",YES,[NSString stringWithFormat:@"attempt=%d",attempts]);
+    } else if (attempts < 200) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
+            installCheckLogin();
+        });
     } else {
-        magiaFileLog(@"[MagiaSpy] CBLGameSdkWrapper 类不存在");
+        magiaStage(@"sdk",@"check_observer",NO,cls ? @"missing_method" : @"missing_class");
     }
 }
 
 __attribute__((constructor))
 static void magiaSpyInit(void) {
-    // 稍后安装（WebKit 与游戏类注册完成之后）
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ spyInstall(); });
+    installCheckLogin();
+    dispatch_async(dispatch_get_main_queue(), ^{ spyInstall(); });
 }
-
 
 // ---- SDK 门钩子：b_Init getter 恒返 YES ----
 // 依据：-[CBLGameSdkWrapper showLoginView] (0x10024e1f8) 检查 b_Init==0 → 只弹 Error；
@@ -119,7 +123,7 @@ static void magiaSdkInstall(void) {
     [ud setBool:YES forKey:@"bilibili_game_activated"];
     [[[NSUserDefaults alloc] initWithSuiteName:@"gsc_game_cache"] setObject:@YES forKey:@"game_activate"];
     [ud synchronize];
-    magiaFileLog(@"[MagiaSdk] SDK 缓存已预置（b_Init 钩子已撤，走自然链路）");
+    magiaFileLog(@"[MagiaSdk] SDK 缓存已预置");
 }
 
 __attribute__((constructor))
@@ -190,7 +194,12 @@ static void magiaSaveJsonInit(void) {
 // ---- v2：SDK 生命周期纯日志钩子（不改行为） ----
 static void (*realDidInitSDKSuccess)(id, SEL) = NULL;
 
+extern "C" void magiaNoteSDKReceiver(id receiver);
 static void spyDidInitSDKSuccess(id self, SEL _cmd) {
+    magiaNoteSDKReceiver(self);
+    magiaStage(@"sdk",@"callback_receiver",YES,
+        [NSString stringWithFormat:@"class=%@ check_observer=%s", NSStringFromClass(object_getClass(self)),
+         realCheckLogin ? "ready" : "early_gap"]);
     int attempt = ++magiaSdkAttemptSeq;
     magiaStage(@"sdk", @"didInitSDKSuccess_enter", YES, [NSString stringWithFormat:@"attempt=%d", attempt]);
     magiaFileLog(@"[MagiaSdkLife] didInitSDKSuccess 进入 attempt=%d", attempt);
@@ -206,7 +215,7 @@ static void spyDidGetUserInfoSuccess(id self, SEL _cmd, id auth) {
 }
 static void (*realDidGetUserInfoFailure)(id, SEL, id) = NULL;
 static void spyDidGetUserInfoFailure(id self, SEL _cmd, id err) {
-    magiaStage(@"sdk", @"userInfo_failure", NO, [NSString stringWithFormat:@"%@", err]);
+    magiaStage(@"sdk", @"userInfo_failure", NO, err ? NSStringFromClass(object_getClass(err)) : @"none");
     if (realDidGetUserInfoFailure) realDidGetUserInfoFailure(self, _cmd, err);
 }
 static void (*realDidLoginSuccess)(id, SEL, id, id) = NULL;
@@ -216,7 +225,7 @@ static void spyDidLoginSuccess(id self, SEL _cmd, id ak, id uid) {
 }
 static void (*realDidLoginFailure)(id, SEL, id) = NULL;
 static void spyDidLoginFailure(id self, SEL _cmd, id err) {
-    magiaStage(@"sdk", @"login_failure", NO, [NSString stringWithFormat:@"%@", err]);
+    magiaStage(@"sdk", @"login_failure", NO, err ? NSStringFromClass(object_getClass(err)) : @"none");
     if (realDidLoginFailure) realDidLoginFailure(self, _cmd, err);
 }
 
