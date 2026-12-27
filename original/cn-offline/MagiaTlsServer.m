@@ -1,111 +1,96 @@
-// MagiaTlsServer：V12 可信 TLS 入口（SecureTransport）。
-// 游戏客户端是标准 h2-over-TLS：V11 已实测每条线路发 378 字节 TLS
-// ClientHello，明文解析 -903。此处先握手、确认 ALPN=h2，再把解密后的
-// 应用数据交给 nghttp2，响应经 TLS 回写。握手失败记录阶段后释放连接。
-#import <Foundation/Foundation.h>
-#import <Security/Security.h>
-#import <sys/socket.h>
-#import <unistd.h>
-#import <errno.h>
+#import "MagiaTlsServer.h"
 
-extern void magiaFileLog(NSString *fmt, ...);
-extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
-
-// 包内证书（构建时嵌入的 PEM/P12 二进制）
+extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
 extern const unsigned char magiaDevP12[];
 extern const unsigned long magiaDevP12Len;
 
-static SSLContextRef magiaMakeTlsContext(int fd, unsigned *traceID) {
-    SSLContextRef ctx = SSLCreateContext(NULL, kSSLServerSide, kSSLStreamType);
-    if (!ctx) return NULL;
-    SSLSetIOFuncs(ctx,
-        (SSLReadFunc)read, (SSLWriteFunc)write);
-    SSLSetConnection(ctx, (SSLConnectionRef)(intptr_t)fd);
-    // 证书身份
-    CFDataRef p12 = CFDataCreate(NULL, magiaDevP12, (CFIndex)magiaDevP12Len);
-    if (p12) {
-        CFStringRef pass = CFSTR("");
-        const void *keys[] = { kSecImportExportPassphrase };
-        const void *vals[] = { pass };
-        CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, 1, NULL, NULL);
-        CFArrayRef items = NULL;
-        if (SecPKCS12Import(p12, opts, &items) == errSecSuccess && items &&
-            CFArrayGetCount(items) > 0) {
-            CFDictionaryRef first = CFArrayGetValueAtIndex(items, 0);
-            SecIdentityRef ident = (SecIdentityRef)CFDictionaryGetValue(first, kSecImportItemIdentity);
-            CFArrayRef certs = CFArrayCreate(NULL, (const void **)&ident, 1, NULL);
-            SSLSetCertificate(ctx, certs);
-            CFRelease(certs);
-        }
-        if (items) CFRelease(items);
-        if (opts) CFRelease(opts);
-        CFRelease(p12);
-    }
-    // ALPN：只接受 h2（V12 要求）。iOS API 为两参：CFArray 的 CFData 列表
-    const uint8_t h2bytes[] = {'h', '2'};
-    CFDataRef h2data = CFDataCreate(NULL, h2bytes, 2);
-    CFArrayRef alpnList = CFArrayCreate(NULL, (const void **)&h2data, 1, NULL);
-    SSLSetALPNProtocols(ctx, alpnList);
-    if (h2data) CFRelease(h2data);
-    if (alpnList) CFRelease(alpnList);
-    return ctx;
+static OSStatus tlsRead(SSLConnectionRef ref, void *data, size_t *length) {
+    int rc=magiaExact((MagiaSocket *)ref,data,NULL,length);
+    return rc==1 ? noErr : errSSLClosedAbort;
+}
+static OSStatus tlsWrite(SSLConnectionRef ref, const void *data, size_t *length) {
+    int rc=magiaExact((MagiaSocket *)ref,NULL,data,length);
+    return rc==1 ? noErr : errSSLClosedAbort;
 }
 
-// 非阻塞握手循环：返回 0=完成，1=需重试，-1=失败
-static int magiaTlsHandshake(SSLContextRef ctx, NSString **errDetail) {
-    OSStatus st;
-    for (int i = 0; i < 40; i++) {
-        st = SSLHandshake(ctx);
-        if (st == noErr) return 0;
-        if (st == errSSLWouldBlock) {
-            usleep(25000);
-            continue;
-        }
-        *errDetail = [NSString stringWithFormat:@"OSStatus=%d", (int)st];
-        return -1;
-    }
-    *errDetail = @"timeout";
-    return -1;
+static BOOL checked(unsigned tid, NSString *step, OSStatus code) {
+    magiaStage(@"tls",@"tls_setup",code==noErr,
+        [NSString stringWithFormat:@"conn=H%u step=%@ status=%d",tid,step,(int)code]);
+    return code==noErr;
 }
 
-void magiaServeTls(int fd, unsigned *traceID, void (^onHttp2)(SSLContextRef, unsigned)) {
-    uint64_t t0 = (uint64_t)[[NSProcessInfo processInfo] systemUptime] * 1000;
-    static unsigned localNext;
-    unsigned tid = traceID ? __atomic_add_fetch(traceID, 1, __ATOMIC_RELAXED)
-                           : __atomic_add_fetch(&localNext, 1, __ATOMIC_RELAXED);
-    magiaStage(@"tls", @"tls_start", YES, [NSString stringWithFormat:@"conn=H%u", tid]);
-    SSLContextRef ctx = magiaMakeTlsContext(fd, &tid);
-    if (!ctx) {
-        magiaStage(@"tls", @"tls_handshake_failed", NO, [NSString stringWithFormat:@"conn=H%u err=context", tid]);
-        close(fd);
-        return;
+static BOOL installIdentity(SSLContextRef ctx, unsigned tid) {
+    NSData *p12=[NSData dataWithBytes:magiaDevP12 length:magiaDevP12Len];
+    if (!p12.length) return checked(tid,@"p12_data",errSecDecode);
+    NSDictionary *options=@{(__bridge NSString *)kSecImportExportPassphrase:@""};
+    CFArrayRef imported=NULL;
+    OSStatus status=SecPKCS12Import((__bridge CFDataRef)p12,
+        (__bridge CFDictionaryRef)options,&imported);
+    NSArray *items=CFBridgingRelease(imported);
+    if (!checked(tid,@"p12_import",status)) return NO;
+    NSDictionary *item=items.firstObject;
+    if (![item isKindOfClass:NSDictionary.class]) return checked(tid,@"p12_item",errSecDecode);
+    id identity=item[(__bridge NSString *)kSecImportItemIdentity];
+    if (!identity || CFGetTypeID((__bridge CFTypeRef)identity)!=SecIdentityGetTypeID())
+        return checked(tid,@"identity",errSecItemNotFound);
+    NSMutableArray *certs=[NSMutableArray arrayWithObject:identity];
+    NSArray *chain=item[(__bridge NSString *)kSecImportItemCertChain];
+    // PKCS#12 chain starts with the leaf already represented by the identity.
+    if ([chain isKindOfClass:NSArray.class]) {
+        for (NSUInteger i=1;i<chain.count;i++) {
+            id cert=chain[i];
+            if (CFGetTypeID((__bridge CFTypeRef)cert)!=SecCertificateGetTypeID())
+                return checked(tid,@"chain",errSecDecode);
+            [certs addObject:cert];
+        }
     }
-    NSString *err = nil;
-    int hr = magiaTlsHandshake(ctx, &err);
-    uint64_t dur = (uint64_t)[[NSProcessInfo processInfo] systemUptime] * 1000 - t0;
-    if (hr != 0) {
-        magiaStage(@"tls", @"tls_handshake_failed", NO,
-                   [NSString stringWithFormat:@"conn=H%u dur=%llums %@", tid, (unsigned long long)dur, err ?: @""]);
-        SSLClose(ctx);
-        CFRelease(ctx);
-        close(fd);
-        return;
+    return checked(tid,@"certificate",SSLSetCertificate(ctx,(__bridge CFArrayRef)certs));
+}
+
+static BOOL configure(SSLContextRef ctx, MagiaSocket *io, unsigned tid) {
+    if (!checked(tid,@"io",SSLSetIOFuncs(ctx,tlsRead,tlsWrite)) ||
+        !checked(tid,@"connection",SSLSetConnection(ctx,io)) ||
+        !installIdentity(ctx,tid)) return NO;
+    NSArray<NSString *> *protocols=@[@"h2"];
+    return checked(tid,@"alpn_config",SSLSetALPNProtocols(ctx,(__bridge CFArrayRef)protocols));
+}
+
+static BOOL negotiatedH2(SSLContextRef ctx,unsigned tid) {
+    CFArrayRef result=NULL;
+    OSStatus status=SSLCopyALPNProtocols(ctx,&result);
+    NSArray *values=CFBridgingRelease(result);
+    id first=values.firstObject;
+    BOOL valid=status==noErr && values.count==1 && [first isKindOfClass:NSString.class]
+        && [first isEqualToString:@"h2"];
+    magiaStage(@"tls",@"alpn_selected",valid,[NSString stringWithFormat:
+        @"conn=H%u status=%d count=%lu alpn=%@",tid,(int)status,
+        (unsigned long)values.count,valid ? @"h2" : (first ? @"unexpected" : @"none")]);
+    return valid;
+}
+
+void magiaServeTls(MagiaSocket *io,unsigned tid,void (^onHttp2)(SSLContextRef)) {
+    uint64_t start=magiaIOTime();
+    magiaStage(@"tls",@"tls_start",YES,[NSString stringWithFormat:@"conn=H%u",tid]);
+    SSLContextRef ctx=SSLCreateContext(NULL,kSSLServerSide,kSSLStreamType);
+    if (!ctx) { checked(tid,@"context",errSecAllocate); return; }
+    if (configure(ctx,io,tid)) {
+        io->deadline=magiaIOTime()+10000;
+        OSStatus status;
+        do {
+            status=SSLHandshake(ctx);
+            if (status!=errSSLWouldBlock) break;
+            if (magiaIOTime()>=io->deadline) { io->error=ETIMEDOUT; break; }
+            usleep(1000);
+        } while (1);
+        magiaStage(@"tls",status==noErr ? @"tls_handshake_ok" : @"tls_handshake_failed",
+            status==noErr,[NSString stringWithFormat:
+            @"conn=H%u dur_ms=%llu status=%d socket_errno=%d",tid,
+            (unsigned long long)(magiaIOTime()-start),(int)status,io->error]);
+        if (status==noErr) {
+            if (negotiatedH2(ctx,tid)) onHttp2(ctx);
+            io->deadline=magiaIOTime()+1000;
+            SSLClose(ctx);
+        }
     }
-    // ALPN 结果：iOS 两参 API（返回 CFArray，元素为 CFData）
-    CFArrayRef negotiated = NULL;
-    SSLCopyALPNProtocols(ctx, &negotiated);
-    NSString *alpn = @"none";
-    if (negotiated && CFArrayGetCount(negotiated) > 0) {
-        CFDataRef first = CFArrayGetValueAtIndex(negotiated, 0);
-        if (first) alpn = [[NSString alloc] initWithBytes:CFDataGetBytePtr(first)
-                                                   length:CFDataGetLength(first)
-                                                 encoding:NSASCIIStringEncoding] ?: @"?";
-    }
-    if (negotiated) CFRelease(negotiated);
-    magiaStage(@"tls", @"tls_handshake_ok", YES, [NSString stringWithFormat:@"conn=H%u dur=%llums", tid, (unsigned long long)dur]);
-    magiaStage(@"tls", @"alpn_selected", YES, [NSString stringWithFormat:@"conn=H%u alpn=%@", tid, alpn ?: @"none"]);
-    onHttp2(ctx, tid);
-    SSLClose(ctx);
     CFRelease(ctx);
-    close(fd);
 }
