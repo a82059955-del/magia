@@ -7,6 +7,8 @@
 #import <netinet/in.h>
 #import <arpa/inet.h>
 #include <nghttp2/nghttp2.h>
+#include <errno.h>
+extern BOOL magiaEngineIsReady(void);
 
 @interface MagiaEngine : NSObject
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body;
@@ -92,8 +94,8 @@ static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud
     NSString *pathOnly = [c.path componentsSeparatedByString:@"?"].firstObject;
     NSString *rid = [NSString stringWithFormat:@"H%u.%d",c.traceID,f->hd.stream_id];
     NSString *early = magiaEarlyReply(c.path);
-    magiaStage(@"h2",@"received",YES,[NSString stringWithFormat:@"req=%@ method=%@ path=%@ query=%d early=%d",
-        rid,c.method,pathOnly,![pathOnly isEqualToString:c.path],early != nil]);
+    magiaStage(@"h2",@"received",YES,[NSString stringWithFormat:@"req=%@ method=%@ path=%@ query=%d early=%d host_ready=%d",
+        rid,c.method,pathOnly,![pathOnly isEqualToString:c.path],early != nil,magiaEngineIsReady()]);
     if (early) {
         payload = [early dataUsingEncoding:NSUTF8StringEncoding];
         magiaFileLog(@"[MagiaH2Server] 早答路由 %@", pathOnly);
@@ -248,11 +250,19 @@ static void serveConn(int fd, MagiaEngine *engine) {
     NSLog(@"[MagiaH2Server] 连接进入服务循环");
     for (;;) {
         ssize_t n = recv(fd, buf, sizeof(buf), 0);
-        if (n <= 0) break;
+        if (n <= 0) {
+            int err=n<0?errno:0;
+            magiaStage(@"h2",@"recv_end",n==0,[NSString stringWithFormat:@"conn=H%u errno=%d",conn.traceID,err]);
+            break;
+        }
         NSLog(@"[MagiaH2Server] 收到 %zd 字节", n);
         ssize_t used = nghttp2_session_mem_recv(conn.session, buf, (size_t)n);
         NSLog(@"[MagiaH2Server] mem_recv 用 %zd", used);
-        if (used < 0) break;
+        if (used < 0) {
+            magiaStage(@"h2",@"frame_error",NO,[NSString stringWithFormat:@"conn=H%u rc=%zd reason=%s",
+                conn.traceID,used,nghttp2_strerror((int)used)]);
+            break;
+        }
         for (;;) {
             const uint8_t *out = NULL;
             ssize_t outlen = nghttp2_session_mem_send(conn.session, &out);

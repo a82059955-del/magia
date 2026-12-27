@@ -1,108 +1,22 @@
-// MagiaSdkLogin：登录旁路注入（报告3 的方案 A）。
-// 1) 预置 BLAuthDictionary（SDK 登录态缓存）
-// 2) hook setSDKImpl: 捕获游戏 wrapper 实例
-// 3) 启动后 ~5s：didLoginSuccessWithAccessKey:uid: + checkLoginCallback:YES
-//    → wrapper._isSDKLogin=1 → 游戏走已登录分支（WebSceneLayer loadSdkURL）
+// V9: identify only a live receiver supplied by the SDK. Do not infer a
+// login result from the receiver type, or dereference a guessed singleton.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
-#import <objc/message.h>
+#import <unistd.h>
+#import <string.h>
 #import <mach-o/dyld.h>
-
 extern void magiaFileLog(NSString *fmt, ...);
+extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
 
-static id gSdkWrapper = nil;
-// Observe a receiver supplied by the SDK itself. Never use it to change login state.
-static __weak id observedReceiver;
 void magiaNoteSDKReceiver(id receiver) {
-    observedReceiver = receiver;
-}
-
-
-// ---- 注入登录态 ----
-// 报告3 §3 的 C++ 单例链：CBLGameSdk::Instance 静态对象 @0x101163cc0
-// → [+8]=CBLGameSdkImpl* → [+0]=CBLGameSdkWrapper*（实例获取不依赖 setSDKImpl 钩子）
-static id magiaWrapperFromSingleton(void) {
-    uintptr_t slide = _dyld_get_image_vmaddr_slide(0);
-    // 内联静态对象（不是指针槽）：对象本体就在 0x101163cc0+slide，
-    // [+8] = CBLGameSdkImpl*，Impl[+0] = CBLGameSdkWrapper*
-    void *sdk = (void *)((uintptr_t)0x101163cc0 + slide);
-    void *impl = *(void **)((uint8_t *)sdk + 8);
-    if (!impl) return nil;
-    return (__bridge id)(*(void **)impl);
-}
-
-static void magiaLoginInject(void) {
-    static int tries = 0;
-    tries++;
-    // 防御：wrapper 非空且原始 isa == CBLGameSdkWrapper 类才注入
-    id wrapper = magiaWrapperFromSingleton();
-    BOOL ok = NO;
-    if (wrapper) {
-        Class want = NSClassFromString(@"CBLGameSdkWrapper");
-        Class got = (__bridge Class)*(void **)(__bridge void *)wrapper;
-        ok = (got == want);
-    }
-    if (!ok) {
-        if (tries < 150) {
-            if (tries == 1 || tries % 15 == 0) {
-                id receiver = observedReceiver;
-                magiaFileLog(@"[MagiaSdkLogin] callback_class=%@ same_candidate=%d",
-                    receiver ? NSStringFromClass(object_getClass(receiver)) : @"unobserved",
-                    receiver ? (receiver == wrapper) : -1);
-                magiaFileLog(@"[MagiaSdkLogin] attempt=%d gate=%@",
-                    tries, wrapper ? @"legacy_class_check_failed" : @"no_candidate");
-            }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{ magiaLoginInject(); });
-        } else {
-            magiaFileLog(@"[MagiaSdkLogin] 150 次（5 分钟）未取到有效 wrapper，放弃注入");
-        }
-        return;
-    }
-    gSdkWrapper = wrapper;
-    magiaFileLog(@"[MagiaSdkLogin] wrapper 有效（第 %d 次尝试），开始注入", tries);
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    // BLAuthDictionary：SDK 登录态（mid/accessKey 与 user.info 假应答同源）
-    NSDictionary *auth = @{
-        @"mid": @"1000001",
-        @"accessKey": @"offline-fake-access-key-0123456789abcdef",
-        @"expire": @"4102444800",
-        @"originalExpire": @"4102444800",
-        @"activated": @YES,
-        @"isTourist": @NO,
-        @"nickname": @"离线玩家",
-        @"avatar": @"",
-        @"bigAvatar": @"",
-    };
-    [ud setObject:auth forKey:@"BLAuthDictionary"];
-    [ud synchronize];
-
-    if (!gSdkWrapper) {
-        magiaFileLog(@"[MagiaSdkLogin] wrapper 仍为空，跳过");
-        return;
-    }
-    @try {
-        SEL selLogin = sel_registerName("didLoginSuccessWithAccessKey:uid:");
-        SEL selCb = sel_registerName("checkLoginCallback:");
-        if ([gSdkWrapper respondsToSelector:selLogin] && [gSdkWrapper respondsToSelector:selCb]) {
-            ((void (*)(id, SEL, NSString *, NSString *))objc_msgSend)(gSdkWrapper, selLogin,
-                @"offline-fake-access-key-0123456789abcdef", @"1000001");
-            ((void (*)(id, SEL, BOOL))objc_msgSend)(gSdkWrapper, selCb, YES);
-            magiaFileLog(@"[MagiaSdkLogin] 登录态注入完成（didLoginSuccess + checkLoginCallback:YES）");
-        } else {
-            magiaFileLog(@"[MagiaSdkLogin] wrapper 缺少登录方法");
-        }
-    } @catch (NSException *e) {
-        magiaFileLog(@"[MagiaSdkLogin] 注入异常: %@", e);
-    }
-}
-
-__attribute__((constructor))
-static void magiaSdkLoginInit(void) {
-    // 只用 C++ 单例链拿 wrapper（setSDKImpl 钩子在游戏构造函数里 retain
-    // 半构造对象会崩，已撤）；注入时机：SDK 初始化完成后 ~5s
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ magiaLoginInject(); });
+    Class expected = NSClassFromString(@"CBLGameSdkWrapper");
+    Class actual = object_getClass(receiver);
+    Class current = actual;
+    while (current && current != expected) current = class_getSuperclass(current);
+    BOOL match = expected && current == expected;
+    magiaStage(@"sdk",@"receiver_verified",match,
+        [NSString stringWithFormat:@"class=%@ expected_loaded=%d match=%d",
+            actual ? NSStringFromClass(actual) : @"none",expected != Nil,match]);
 }
 
 // ---- 卡死诊断：每 30s 转储各线程 PC/LR（离线符号化定位游戏卡在哪个函数） ----

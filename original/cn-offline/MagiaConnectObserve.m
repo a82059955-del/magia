@@ -7,24 +7,44 @@
 #import <arpa/inet.h>
 #import <dlfcn.h>
 #import <stdarg.h>
+#import <errno.h>
+extern BOOL magiaEngineIsReady(void);
+extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
 
 extern int magiaRebindSymbol(const char *name, void *replacement, void **original);
 extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realConnect)(int, const struct sockaddr *, socklen_t);
 
-static void magiaObserveConnect(const struct sockaddr *addr) {
-    if (!addr || addr->sa_family != AF_INET) return;
-    struct sockaddr_in *sin = (struct sockaddr_in *)addr;
-    char ip[INET_ADDRSTRLEN] = {0};
-    inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
-    magiaFileLog(@"[MagiaConnectObserve] connect %s:%d", ip, ntohs(sin->sin_port));
-}
-
 int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len) {
-    magiaObserveConnect(addr);
-    if (realConnect) return realConnect(fd, addr, len);
-    return -1;
+    BOOL ready = magiaEngineIsReady();
+    if (!realConnect) { errno=ENOSYS; return -1; }
+    int rc=realConnect(fd,addr,len);
+    int saved=errno;
+    static _Thread_local int logging;
+    if (!logging && addr && len>=sizeof(struct sockaddr) &&
+        (addr->sa_family==AF_INET || addr->sa_family==AF_INET6)) {
+        logging=1;
+        @autoreleasepool {
+            BOOL pending=rc<0 && (saved==EINPROGRESS || saved==EALREADY);
+            int port=-1,loopback=-1;
+            if (addr->sa_family==AF_INET && len>=sizeof(struct sockaddr_in)) {
+                const struct sockaddr_in *v4=(const struct sockaddr_in *)addr;
+                port=ntohs(v4->sin_port);
+                loopback=(ntohl(v4->sin_addr.s_addr)>>24)==127;
+            } else if (addr->sa_family==AF_INET6 && len>=sizeof(struct sockaddr_in6)) {
+                const struct sockaddr_in6 *v6=(const struct sockaddr_in6 *)addr;
+                port=ntohs(v6->sin6_port);
+                loopback=IN6_IS_ADDR_LOOPBACK(&v6->sin6_addr);
+            }
+            magiaStage(@"request",@"connect_result",rc==0 || pending,
+                [NSString stringWithFormat:@"family=%d loopback=%d port=%d rc=%d errno=%d pending=%d host_ready=%d",
+                addr->sa_family,loopback,port,rc,rc<0?saved:0,pending,ready]);
+        }
+        logging=0;
+    }
+    errno=saved;
+    return rc;
 }
 
 extern void magiaRebindSetLogger(void (*)(const char *, ...));

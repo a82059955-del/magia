@@ -6,6 +6,8 @@
 #import <netinet/in.h>
 #import <arpa/inet.h>
 #import <netdb.h>
+#import <errno.h>
+extern BOOL magiaEngineIsReady(void);
 #import <stdlib.h>
 #import <dlfcn.h>
 #import <string.h>
@@ -18,7 +20,7 @@ extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realGetaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
 
-int magia_interposed_getaddrinfo(const char *node, const char *service,
+static int resolveAddress(const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
     if (node && strstr(node, "biligame.net")) {
         magiaFileLog(@"[MagiaRedirect] 重定向解析 %s -> 127.0.0.1:%d", node, MAGIA_H2C_PORT);
@@ -41,6 +43,25 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
     }
     if (realGetaddrinfo) return realGetaddrinfo(node, service, hints, res);
     return EAI_SYSTEM;
+}
+
+int magia_interposed_getaddrinfo(const char *node, const char *service,
+                                 const struct addrinfo *hints, struct addrinfo **res) {
+    BOOL ready=magiaEngineIsReady();
+    int rc=resolveAddress(node,service,hints,res);
+    int saved=errno;
+    static _Thread_local int logging;
+    if (!logging) {
+        logging=1;
+        @autoreleasepool {
+            magiaStage(@"request",@"dns_result",rc==0,
+                [NSString stringWithFormat:@"redirect=%d rc=%d errno=%d host_ready=%d",
+                    node && strstr(node,"biligame.net")!=NULL,rc,rc==EAI_SYSTEM?saved:0,ready]);
+        }
+        logging=0;
+    }
+    errno=saved;
+    return rc;
 }
 
 static int magiaRedirectTries = 0;

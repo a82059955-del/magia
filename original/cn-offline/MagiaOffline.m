@@ -72,11 +72,12 @@ static void bootEngine(void) {
     magiaStage(@"host", @"engine_boot_submit", YES, nil);
     [gEngine prepare:^(BOOL ok, NSString *detail) {
         magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
-        magiaStage(@"host", @"engine_ready", ok, detail);
         magiaEngineSetReady(ok);
+        magiaStage(@"host", @"engine_ready", ok, detail);
         if (ok) {
             [MagiaURLProtocol setEngine:gEngine];
             [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
+            magiaStage(@"host", @"routes_ready", YES, nil);
             magiaLog(@"网络接管就绪（协议层+静态网页+h2c）");
         }
     }];

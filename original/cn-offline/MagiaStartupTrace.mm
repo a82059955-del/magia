@@ -1,9 +1,10 @@
-// V8: read-only scene snapshots. No scene creation, no changes to the render loop.
+// V9: read-only scene snapshots. No scene creation, no changes to the render loop.
 #import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 #import <dlfcn.h>
 #include <string.h>
+#import <mach/mach.h>
 
 extern "C" void magiaStage(NSString *, NSString *, BOOL, NSString *);
 extern "C" BOOL magiaEngineIsReady(void);
@@ -51,6 +52,68 @@ static void configureScenes(void) {
          uuid, module, coverage, api.config != nullptr, api.needsSDK != nullptr]);
 }
 
+// CN 2.2.1 (92) only. Read from our own process without retaining game objects.
+// A mismatched vtable, unmapped field or new build must produce unknown, never code 0.
+template<typename T> static bool field(uintptr_t p, size_t offset, T &out) {
+    if (!p || p > UINTPTR_MAX - offset - sizeof(T)) return false;
+    vm_size_t size = 0;
+    return vm_read_overwrite(mach_task_self(),p+offset,sizeof(T),
+        (vm_address_t)&out,&size)==KERN_SUCCESS && size==sizeof(T);
+}
+
+static bool hasTable(uintptr_t object, uintptr_t relative) {
+    uintptr_t table = 0;
+    return field(object,0,table) && table == (uintptr_t)_dyld_get_image_header(0)+relative;
+}
+
+static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
+    if (!enter && !error) return @"inactive";
+    uintptr_t root=0, table=0, child=0;
+    // Same const getChildByTag call as SceneLayerManager::isExist. The method
+    // is local to this image. Check both the actual dispatch slot and the RVA.
+    if (!field((uintptr_t)manager,8,root) || !hasTable(root,0xf9ed68) ||
+        !field(root,0,table) || !field(table,552,child) ||
+        child != (uintptr_t)_dyld_get_image_header(0)+0x960d88)
+        return @"unsupported_layout";
+    using Lookup = void *(*)(const void *,int);
+    auto lookup = (Lookup)child;
+    uintptr_t session=0, failed=0;
+    NSMutableString *s=[NSMutableString stringWithString:@"sample"];
+    if (enter) {
+        uintptr_t layer=(uintptr_t)lookup((const void *)root,4);
+        int retries=0;
+        if (hasTable(layer,0xf6c0b0) && field(layer,744,retries) &&
+            field(layer,736,session) && hasTable(session,0xf5fc30)) {
+            // Snapshot scalar queue lengths only. Never pop or follow queue nodes.
+            int status=0;
+            uint64_t requests=0,responses=0,errors=0;
+            [s appendFormat:@" retries=%d",retries];
+            if (field(session,36,status) && field(session,112,requests) &&
+                field(session,136,responses) && field(session,160,errors))
+                [s appendFormat:@" status_raw=%d request_q=%llu response_q=%llu error_q=%llu",
+                    status,(unsigned long long)requests,(unsigned long long)responses,(unsigned long long)errors];
+            else [s appendString:@" queues=unknown"];
+        } else {
+            session=0;
+            [s appendString:@" session=unknown"];
+        }
+    }
+    if (error) {
+        uintptr_t layer=(uintptr_t)lookup((const void *)root,28),info=0;
+        int tag=0,code=0;
+        if (hasTable(layer,0xfa0320) && field(layer,736,info) && hasTable(info,0xf538c8)
+            && field(info,36,tag) && tag==28 && field(info,40,code)) {
+            int same=-1;
+            if (session && field(info,48,failed) && failed && hasTable(failed,0xf5fc30))
+                same=(session==failed);
+            // getMessage(int) mapping, not proof that the dialog was rendered.
+            [s appendFormat:@" code=%d same_enter_session=%d mapped_message=%@",code,same,
+                (code==500 || code==-1) ? @"连接网络失败。" : @"网络连接失败。要尝试再次连接吗？"];
+        } else [s appendString:@" code=unknown"];
+    }
+    return s;
+}
+
 // SceneLayerManager::createSceneLayer, CN 2.2.1 build 92. Multiple layers may coexist.
 static void sampleScenes(BOOL force) {
     static NSString *previous;
@@ -63,10 +126,14 @@ static void sampleScenes(BOOL force) {
     void *manager = api.manager ? *api.manager : nullptr;
     BOOL ready = manager && api.exists && api.visible;
     NSMutableArray *layers = [NSMutableArray array];
+    BOOL enter=NO,error=NO;
     if (ready) {
         for (int i = 0; i < 33; ++i) {
-            if (api.exists(manager, i))
+            if (api.exists(manager, i)) {
+                if (i==4) enter=YES;
+                if (i==28) error=YES;
                 [layers addObject:[NSString stringWithFormat:@"%s:%s", names[i], api.visible(manager,i) ? "shown" : "hidden"]];
+            }
         }
     }
     NSString *state = [NSString stringWithFormat:@"query=%@ manager=%d config_instance=%d sdk_init_flag=%d host_ready=%d layers=%@",
@@ -75,6 +142,14 @@ static void sampleScenes(BOOL force) {
         ready ? (layers.count ? [layers componentsJoinedByString:@","] : @"none") : @"unobserved"];
     if (force || ![previous isEqualToString:state]) magiaStage(@"scene", @"scene_snapshot", ready, state);
     previous = state;
+    static NSString *lastNative;
+    NSString *snapshot = ready ? nativeState(manager,enter,error) : @"unobserved";
+    NSString *detail = [NSString stringWithFormat:@"enter=%d network_error=%d host_ready=%d native=%@",
+        enter,error,magiaEngineIsReady(),snapshot];
+    if (force || ![lastNative isEqualToString:detail])
+        magiaStage(@"enter", @"native_snapshot",ready && ![snapshot hasPrefix:@"unsupported"]
+            && ![snapshot containsString:@"unknown"],detail);
+    lastNative=detail;
 }
 
 static void dumpViews(void) {
