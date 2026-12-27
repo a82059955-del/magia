@@ -171,12 +171,24 @@ static NSMutableString *gSampleDump(void) {
     return out;
 }
 
+// V4 状态摘要：5/15/30/60/120 秒
+extern int magiaSdkAttemptSeq;
+static void magiaStatusSummary(void) {
+    extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
+    extern BOOL magiaEngineIsReady(void);
+    extern BOOL magiaWebRootExists(void);
+    magiaStage(@"summary", @"status", YES,
+               [NSString stringWithFormat:@"engine=%d webroot=%d sdk_attempt=%d",
+                magiaEngineIsReady() ? 1 : 0, magiaWebRootExists() ? 1 : 0, magiaSdkAttemptSeq]);
+}
+
 __attribute__((constructor))
 static void magiaDumpInit(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         sleep(20);
         magiaDumpImages();
         uint32_t cycle = 0;
+        uint64_t startT = (uint64_t)[[NSProcessInfo processInfo] systemUptime];
         for (;;) {
             thread_act_array_t threads = NULL;
             mach_msg_type_number_t count = 0;
@@ -194,6 +206,16 @@ static void magiaDumpInit(void) {
                 vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
             }
             usleep(100000);
+            uint64_t elapsed = (uint64_t)[[NSProcessInfo processInfo] systemUptime] - startT;
+            static uint64_t nextSummary = 5;
+            if (elapsed >= nextSummary) {
+                magiaStatusSummary();
+                if (nextSummary == 5) nextSummary = 15;
+                else if (nextSummary == 15) nextSummary = 30;
+                else if (nextSummary == 30) nextSummary = 60;
+                else if (nextSummary == 60) nextSummary = 120;
+                else nextSummary += 3600;  // 之后每小时一次
+            }
             cycle++;
             if (cycle % 300 == 0) {  // 每 30 秒输出
                 magiaFileLog(@"%@", gSampleDump());

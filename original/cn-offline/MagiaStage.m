@@ -6,7 +6,7 @@
 
 extern void magiaFileLog(NSString *fmt, ...);
 
-static NSString *gBuildId = @"boot-diag-01";
+static NSString *gBuildId = @"boot-diag-04a";
 static NSString *gRunId = @"R00";
 static uint64_t gStartMs = 0;
 
@@ -39,6 +39,7 @@ void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail) {
                  thread, stage, event, ok ? 1 : 0, detail ?: @"");
 }
 
+int magiaSdkAttemptSeq = 0;
 static BOOL gEngineReady = NO;
 void magiaEngineSetReady(BOOL ready) { gEngineReady = ready; }
 BOOL magiaEngineIsReady(void) { return gEngineReady; }

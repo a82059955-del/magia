@@ -126,6 +126,9 @@ static void showMarker(void) {
 
 // 资源导入：把「文件」App 拷入的 Documents/madomagi 合并进原生资源目录
 // （Library/Application Support/madomagi），目录级递归合并、逐文件覆盖。
+static int gMergeOK = 0, gMergeFail = 0, gMergeSkip = 0;
+static NSMutableArray<NSString *> *gMergeErrors;
+
 static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm) {
     for (NSString *sub in [fm contentsOfDirectoryAtPath:src.path error:nil] ?: @[]) {
         NSURL *s = [src URLByAppendingPathComponent:sub];
@@ -138,7 +141,15 @@ static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm) {
             }
             [fm removeItemAtURL:d error:nil];
         }
-        [fm moveItemAtURL:s toURL:d error:nil];
+        NSError *err = nil;
+        if ([fm moveItemAtURL:s toURL:d error:&err]) {
+            gMergeOK++;
+        } else {
+            gMergeFail++;
+            if (!gMergeErrors) gMergeErrors = [NSMutableArray array];
+            if (gMergeErrors.count < 20)
+                [gMergeErrors addObject:[NSString stringWithFormat:@"%@ err=%@", sub, err.localizedDescription ?: @"?"]];
+        }
     }
 }
 
@@ -156,7 +167,24 @@ static void importResources(void) {
         magiaLog(@"检测到 Documents/madomagi，开始导入资源…");
         [fm createDirectoryAtURL:dst withIntermediateDirectories:YES attributes:nil error:nil];
         mergeInto(src, dst, fm);
-        magiaLog(@"资源导入完成");
+        magiaLog(@"资源导入完成 成功=%d 失败=%d 跳过=%d", gMergeOK, gMergeFail, gMergeSkip);
+        if (gMergeFail > 0) {
+            for (NSString *e in (gMergeErrors ?: @[])) magiaLog(@"导入失败项: %@", e);
+        }
+        magiaStage(@"host", @"import_done", gMergeFail == 0,
+                   [NSString stringWithFormat:@"ok=%d fail=%d skip=%d", gMergeOK, gMergeFail, gMergeSkip]);
+        NSString *asMadomagi = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"madomagi"];
+        NSArray *keys = @[@"magica/asset_main.json", @"magica/asset_config.json", @"magica/cn_base_done.flag", @"magomagi.db"];
+        NSMutableString *check = [NSMutableString string];
+        for (NSString *k in keys) {
+            NSString *fp = [asMadomagi stringByAppendingPathComponent:k];
+            BOOL isDir = NO;
+            BOOL ex = [fm fileExistsAtPath:fp isDirectory:&isDir];
+            unsigned long long sz = 0;
+            if (ex && !isDir) sz = [[fm attributesOfItemAtPath:fp error:nil] fileSize];
+            [check appendFormat:@" %@=%d/%llu", k, ex ? 1 : 0, sz];
+        }
+        magiaStage(@"host", @"keyfiles", YES, check);
     });
 }
 

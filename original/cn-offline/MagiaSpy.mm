@@ -8,6 +8,7 @@
 #import <WebKit/WebKit.h>
 extern "C" void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 extern "C" uint64_t magiaClockMs(void);
+extern "C" int magiaSdkAttemptSeq;
 
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
@@ -188,9 +189,9 @@ static void magiaSaveJsonInit(void) {
 
 // ---- v2：SDK 生命周期纯日志钩子（不改行为） ----
 static void (*realDidInitSDKSuccess)(id, SEL) = NULL;
-static int sdkAttemptSeq = 0;
+
 static void spyDidInitSDKSuccess(id self, SEL _cmd) {
-    int attempt = ++sdkAttemptSeq;
+    int attempt = ++magiaSdkAttemptSeq;
     magiaStage(@"sdk", @"didInitSDKSuccess_enter", YES, [NSString stringWithFormat:@"attempt=%d", attempt]);
     magiaFileLog(@"[MagiaSdkLife] didInitSDKSuccess 进入 attempt=%d", attempt);
     uint64_t t0 = magiaClockMs();
