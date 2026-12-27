@@ -55,6 +55,11 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
     return request;
 }
 
+static int gReqSeq = 0;
+extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
+extern BOOL magiaEngineIsReady(void);
+extern BOOL magiaWebRootExists(void);
+
 - (void)startLoading {
     magiaFileLog(@"[MagiaURLProtocol] startLoading %@ %@", self.request.HTTPMethod, self.request.URL.path);
     NSString *path = self.request.URL.path ?: @"/";

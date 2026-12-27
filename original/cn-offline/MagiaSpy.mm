@@ -7,6 +7,7 @@
 #import <objc/runtime.h>
 #import <WebKit/WebKit.h>
 extern "C" void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
+extern "C" uint64_t magiaClockMs(void);
 
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
@@ -187,10 +188,15 @@ static void magiaSaveJsonInit(void) {
 
 // ---- v2：SDK 生命周期纯日志钩子（不改行为） ----
 static void (*realDidInitSDKSuccess)(id, SEL) = NULL;
+static int sdkAttemptSeq = 0;
 static void spyDidInitSDKSuccess(id self, SEL _cmd) {
-    magiaStage(@"sdk", @"didInitSDKSuccess", YES, nil);
-    magiaFileLog(@"[MagiaSdkLife] didInitSDKSuccess 被调用");
+    int attempt = ++sdkAttemptSeq;
+    magiaStage(@"sdk", @"didInitSDKSuccess_enter", YES, [NSString stringWithFormat:@"attempt=%d", attempt]);
+    magiaFileLog(@"[MagiaSdkLife] didInitSDKSuccess 进入 attempt=%d", attempt);
+    uint64_t t0 = magiaClockMs();
     if (realDidInitSDKSuccess) realDidInitSDKSuccess(self, _cmd);
+    magiaStage(@"sdk", @"didInitSDKSuccess_return", YES, [NSString stringWithFormat:@"attempt=%d dur_ms=%llu", attempt, (unsigned long long)(magiaClockMs() - t0)]);
+    magiaFileLog(@"[MagiaSdkLife] didInitSDKSuccess 返回 attempt=%d dur=%llu", attempt, (unsigned long long)(magiaClockMs() - t0));
 }
 static void (*realDidGetUserInfoSuccess)(id, SEL, id) = NULL;
 static void spyDidGetUserInfoSuccess(id self, SEL _cmd, id auth) {

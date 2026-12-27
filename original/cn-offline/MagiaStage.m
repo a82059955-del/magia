@@ -18,6 +18,13 @@ static void magiaStageInit(void) {
     gRunId = [NSString stringWithFormat:@"R%llu", (unsigned long long)(gStartMs % 100000)];
 }
 
+uint64_t magiaClockMs(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    uint64_t now = (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    return now;
+}
+
 static uint64_t magiaNowMs(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
@@ -30,4 +37,12 @@ void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail) {
     magiaFileLog(@"run=%@ build=%@ t_ms=%llu thread=%@ stage=%@ event=%@ ok=%d %@",
                  gRunId, gBuildId, (unsigned long long)magiaNowMs(),
                  thread, stage, event, ok ? 1 : 0, detail ?: @"");
+}
+
+static BOOL gEngineReady = NO;
+void magiaEngineSetReady(BOOL ready) { gEngineReady = ready; }
+BOOL magiaEngineIsReady(void) { return gEngineReady; }
+BOOL magiaWebRootExists(void) {
+    NSString *p = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www/magica/index.html"];
+    return [[NSFileManager defaultManager] fileExistsAtPath:p];
 }

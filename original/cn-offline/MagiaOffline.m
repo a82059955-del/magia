@@ -4,6 +4,7 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
+extern void magiaEngineSetReady(BOOL ready);
 
 @interface MagiaEngine : NSObject
 - (instancetype)initWithEnginePath:(NSString *)enginePath masterPath:(NSString *)masterPath
@@ -86,6 +87,7 @@ static void bootEngine(void) {
     [gEngine prepare:^(BOOL ok, NSString *detail) {
         magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
         magiaStage(@"host", @"engine_ready", ok, detail);
+        magiaEngineSetReady(ok);
         if (ok) {
             [MagiaURLProtocol setEngine:gEngine];
             [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
