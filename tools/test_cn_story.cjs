@@ -51,7 +51,7 @@ async function run(mode){
  assert(events.some(e=>e.phase===(mode==='fallback'?'fallback':'loaded')&&e.count>0))
  assert(!seen&&!calls.length)
  if(mode==='finish'){
-  for(let i=0;i<148;i++)click('.next')
+  for(let i=0;i<148;i++)panel.click({stopPropagation(){},target:{closest:()=>null}})
  }else click('.exit')
  assert(!panel&&seen);assert.equal(calls.length,1)
  assert.equal(calls[0].isSkipped,mode!=='finish');assert.equal(ctx.location.hash,'#/MyPage')

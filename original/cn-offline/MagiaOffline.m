@@ -1,6 +1,6 @@
 #import "MagiaResources.h"
-// MagiaOffline 注入 dylib（Phase 1 标记 + Phase 2/3 引擎与网络接管骨架）。
-// 加载顺序：constructor → 标记窗口 + NSURLSessionConfiguration swizzle +
+// MagiaOffline 注入 dylib（离线引擎与网络接管）。
+// 加载顺序：constructor → NSURLSessionConfiguration swizzle +
 // NSURLProtocol 注册 + 若包内存在 engine.js/master.bin 则启动 JSC 引擎。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
@@ -80,34 +80,6 @@ static void bootEngine(void) {
     magiaStage(@"service",@"listener_submitted",submitted,@"backend=network");
 }
 
-static void showMarker(void) {
-    static UIWindow *win;
-    for (NSNumber *delayNumber in @[@1.0, @3.0, @6.0]) {
-        double delay = delayNumber.doubleValue;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            if (!win) {
-                // 角落小横幅：不遮挡游戏画面
-                CGSize ss = [UIScreen mainScreen].bounds.size;
-                win = [[UIWindow alloc] initWithFrame:CGRectMake(8, ss.height - 64, MIN(ss.width - 16, 220), 56)];
-                win.windowLevel = UIWindowLevelAlert + 100000;
-                win.userInteractionEnabled = NO;
-                win.backgroundColor = [[UIColor magentaColor] colorWithAlphaComponent:0.9f];
-                win.layer.cornerRadius = 10;
-                win.clipsToBounds = YES;
-                UILabel *label = [[UILabel alloc] initWithFrame:win.bounds];
-                label.text = @"MagiaOffline";
-                label.textAlignment = NSTextAlignmentCenter;
-                label.font = [UIFont boldSystemFontOfSize:16];
-                label.textColor = [UIColor whiteColor];
-                [win addSubview:label];
-                magiaLog(@"marker window shown");
-            }
-            win.hidden = NO;
-        });
-    }
-}
-
 // 资源导入：把「文件」App 拷入的 Documents/madomagi 合并进原生资源目录
 // （Library/Application Support/madomagi），目录级递归合并、逐文件覆盖。
 static int gMergeOK = 0, gMergeFail = 0, gMergeSkip = 0;
@@ -179,7 +151,6 @@ static void magiaOfflineInit(void) {
     magiaStage(@"host", @"dylib_loaded", YES, [NSString stringWithFormat:@"pid=%d", getpid()]);
     [MagiaInterceptor install];
     [NSURLProtocol registerClass:[MagiaURLProtocol class]];
-    showMarker();
     bootEngine();
     importResources();
 }

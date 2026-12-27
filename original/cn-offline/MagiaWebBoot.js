@@ -3,7 +3,25 @@
 (function () {
   'use strict';
   if (location.origin !== 'http://127.0.0.1:8982' ||
-      location.pathname !== '/magica/index.html' || window.__mg15) return;
+      !['/magica/index.html','/magica/collection.html'].includes(location.pathname) || window.__mg15) return;
+  // Capture the client's WK handler before entry.js can install its JS shim.
+  // Transport success is not an acknowledgement of audible playback.
+  const cnHandler=handlers().gameCommand;
+  const cnPost=typeof cnHandler?.postMessage==='function' ? cnHandler.postMessage.bind(cnHandler) : null;
+  let soundCount=0;
+  window.__mgSound19=function(c) {
+    if(typeof c!=='string'||c.length>200||
+       !/^game:(?:(?:100|110|120|130),[A-Za-z0-9_./-]+|10[123]|111|121|131|(?:104|114|124),(?:0(?:[.]\d+)?|1(?:[.]0+)?))$/.test(c)||
+       c.includes('..')||c.includes(',/'))return false;
+    let sent=false;
+    try { if(cnPost){cnPost(c);sent=true;} } catch (_) {}
+    if(++soundCount<=120)try {
+      handlers().mgTrace17.postMessage({kind:'sound',op:Number(c.slice(5,8)),sent,
+        section:c.includes('fullvoice/'),available:!!cnPost});
+    } catch (_) {}
+    return sent;
+  };
+  if(location.pathname==='/magica/collection.html')return;
   const files = ['replacement.js','jquery-3.7.1.min.js','require.js','baseConfig.js','base.js'];
   const modules = ['jquery','underscore','backbone','router','backboneCommon','ajaxControl',
     'command','apiPathMapping','searchPathMapping','backboneCustom','commonEvent',

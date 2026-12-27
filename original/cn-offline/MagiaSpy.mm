@@ -119,6 +119,14 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *d=message.body;
+    if ([d[@"kind"] isEqual:@"sound"]) {
+        for (NSString *key in @[@"op",@"sent",@"section",@"available"])
+            if (![d[key] isKindOfClass:NSNumber.class]) return;
+        magiaStage(@"web",@"cn_audio", [d[@"sent"] boolValue], [NSString stringWithFormat:
+            @"op=%d handler=%d sent=%d section=%d",[d[@"op"] intValue],[d[@"available"] boolValue],
+            [d[@"sent"] boolValue],[d[@"section"] boolValue]]);
+        return;
+    }
     if ([d[@"kind"] isEqual:@"story"]) {
         NSString *phase=d[@"phase"], *asset=d[@"asset"];
         if (![@[@"mounted",@"loaded",@"fallback",@"drawn",@"failed",@"finish",@"saved",@"skip",
