@@ -6,6 +6,8 @@
 extern "C" {
 #endif
 int magiaWebListen(void);
+typedef int (*MGAssetOpen)(const char *);
+int magiaWebServeWithAssets(int socketFD,int rootFD,const char *ticket,const char **kind,MGAssetOpen resolve);
 int magiaWebServe(int socketFD, int rootFD, const char *ticket, const char **kind);
 #ifdef __cplusplus
 }

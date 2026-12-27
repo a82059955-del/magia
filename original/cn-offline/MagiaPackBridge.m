@@ -1,3 +1,4 @@
+#import "MagiaResources.h"
 #import <Foundation/Foundation.h>
 #import <WebKit/WebKit.h>
 #import "MagiaPackIO.h"
@@ -44,11 +45,17 @@ static id packRequest(NSDictionary *body) {
         if (![name isKindOfClass:NSString.class] || name.length>150 ||
             [name rangeOfString:@"^(web|story|quest_top)/[A-Za-z0-9_-]+[.](jpg|png)\\z"
                          options:NSRegularExpressionSearch].location==NSNotFound) return nil;
-        prefixes=@[@"madomagi/resource/image_native/bg/",@"madomagi/magica/resource/image_native/bg/"];
+        prefixes=@[];
     }
     int fd=-1;
     off_t length=0;
     int source=0, invalid=0;
+    if (loose) {
+        NSString *relative=[@"resource/image_native/bg/" stringByAppendingString:name];
+        fd=magiaResourceOpen(relative.UTF8String);
+        if (fd>=0 && !mgCheckFile(fd,NULL,&length)) { close(fd); fd=-1; invalid++; }
+        if (fd>=0) source=1;
+    }
     for (NSString *root in roots()) {
         for (NSString *prefix in prefixes) {
             source++;

@@ -1,3 +1,4 @@
+#import "MagiaResources.h"
 #import <Foundation/Foundation.h>
 #import "MagiaWebHTTP.h"
 #include <sys/socket.h>
@@ -47,10 +48,11 @@ NSString *magiaWebTicket(void) {
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
                 @autoreleasepool {
                     const char *kind=NULL;
-                    int code=magiaWebServe(client,root,ticket.UTF8String,&kind);
+                    int code=magiaWebServeWithAssets(client,root,ticket.UTF8String,&kind,magiaResourceOpen);
                     close(client);
                     dispatch_semaphore_signal(slots);
-                    static unsigned failures;
+                    static unsigned failures,hits;
+                    if (code==200 && !strcmp(kind,"imported") && __atomic_fetch_add(&hits,1,__ATOMIC_RELAXED)>=12) return;
                     if (strcmp(kind,"other") || (code!=200 && __atomic_fetch_add(&failures,1,__ATOMIC_RELAXED)<20))
                         magiaStage(@"web",@"web_asset",code==200,[NSString stringWithFormat:
                             @"kind=%s status=%d host_ready=%d",kind,code,magiaEngineIsReady()]);

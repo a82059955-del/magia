@@ -110,6 +110,32 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
 }
 @end
 
+@interface MagiaTrace17 : NSObject <WKScriptMessageHandler>
+@end
+@implementation MagiaTrace17
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    WKWebView *view=message.webView;
+    if (!view || !message.frameInfo.mainFrame || !localIndex(view.URL) ||
+        !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
+        ![message.body isKindOfClass:NSDictionary.class]) return;
+    NSDictionary *d=message.body;
+    for (NSString *key in @[@"kind",@"path",@"method",@"reason"]) {
+        NSString *v=d[key];
+        if (![v isKindOfClass:NSString.class] || !v.length || v.length>160 ||
+            [v rangeOfString:@"[^A-Za-z_/]" options:NSRegularExpressionSearch].location!=NSNotFound) return;
+    }
+    for (NSString *key in @[@"seq",@"status",@"requested",@"missing"])
+        if (![d[key] isKindOfClass:NSNumber.class]) return;
+    int status=[d[@"status"] intValue];
+    NSString *event=[d[@"kind"] isEqual:@"popup"] ? @"ajax_popup" :
+        ([d[@"kind"] isEqual:@"reward"] ? @"reward_callback" : @"web_api");
+    magiaStage(@"web",event,[event isEqual:@"reward_callback"] || (status>=200 && status<400),[NSString stringWithFormat:
+        @"seq=%d method=%@ path=%@ status=%d reason=%@ requested=%06x missing=%06x",
+        [d[@"seq"] intValue],d[@"method"],d[@"path"],status,d[@"reason"],
+        [d[@"requested"] unsignedIntValue],[d[@"missing"] unsignedIntValue]]);
+}
+@end
+
 extern "C" void magiaInstallPacks(WKUserContentController *);
 static void installWebProbe(WKWebView *view) {
     WKUserContentController *controller=view.configuration.userContentController;
@@ -119,6 +145,7 @@ static void installWebProbe(WKWebView *view) {
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
     MagiaVisibility15 *handler=[MagiaVisibility15 new];
     [controller addScriptMessageHandler:handler name:@"mgWebVisibility15"];
+    [controller addScriptMessageHandler:[MagiaTrace17 new] name:@"mgTrace17"];
     magiaInstallPacks(controller);
     [controller addUserScript:script];
     objc_setAssociatedObject(controller,&installKey,handler,OBJC_ASSOCIATION_RETAIN_NONATOMIC);

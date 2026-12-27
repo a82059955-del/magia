@@ -103,6 +103,10 @@ static int openAsset(int root,char *path) {
 }
 
 int magiaWebServe(int fd,int root,const char *ticket,const char **kind) {
+    return magiaWebServeWithAssets(fd,root,ticket,kind,NULL);
+}
+
+int magiaWebServeWithAssets(int fd,int root,const char *ticket,const char **kind,MGAssetOpen resolve) {
     *kind="other";
     struct timeval timeout={8,0};
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
@@ -163,7 +167,16 @@ int magiaWebServe(int fd,int root,const char *ticket,const char **kind) {
     }
     if (!host || (!cookie && !entry)) return reject(fd,403);
     const char *type=mime(path);
-    int file=openAsset(root,path+1);
+    int file=-1;
+    if (!strncmp(path,"/magica/resource/",17)) {
+        if (resolve) file=resolve(path+8);
+        if (file>=0) *kind="imported";
+        else if (!strncmp(path+8,"resource/image_native/bg/",25)) *kind="background";
+        else *kind="resource";
+    } else if (!strncmp(path,"/magica/api/",12)) *kind="api_unrouted";
+    else if (!strncmp(path,"/magica/template/",17)) *kind="template";
+    else if (!strncmp(path,"/magica/json/",13)) *kind="json";
+    if (file<0) file=openAsset(root,path+1);
     if (file<0) return reject(fd,404);
     struct stat st;
     if (fstat(file,&st) || !S_ISREG(st.st_mode)) {
@@ -174,7 +187,7 @@ int magiaWebServe(int fd,int root,const char *ticket,const char **kind) {
     if (entry) snprintf(set,sizeof set,"Set-Cookie: %s; Path=/magica/; HttpOnly; SameSite=Strict\r\n",expected);
     int len=snprintf(headers,sizeof headers,
         "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %lld\r\n"
-        "Connection: close\r\nCache-Control: no-store\r\nCross-Origin-Resource-Policy: same-origin\r\n%s\r\n",
+        "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\n%s\r\n",
         type,(long long)st.st_size,set);
     int ok=len>0 && (size_t)len<sizeof headers && sendAll(fd,headers,(size_t)len);
     char data[32768];

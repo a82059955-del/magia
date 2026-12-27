@@ -1,3 +1,4 @@
+#import "MagiaResources.h"
 // MagiaOffline 注入 dylib（Phase 1 标记 + Phase 2/3 引擎与网络接管骨架）。
 // 加载顺序：constructor → 标记窗口 + NSURLSessionConfiguration swizzle +
 // NSURLProtocol 注册 + 若包内存在 engine.js/master.bin 则启动 JSC 引擎。
@@ -144,6 +145,7 @@ static void importResources(void) {
         NSURL *src = [docs URLByAppendingPathComponent:@"madomagi"];
         NSURL *dst = [support URLByAppendingPathComponent:@"madomagi"];
         if (![fm fileExistsAtPath:src.path]) {
+            magiaInventoryStart(0);
             magiaLog(@"Documents 无 madomagi 目录，跳过资源导入");
             return;
         }
@@ -167,6 +169,7 @@ static void importResources(void) {
             if (ex && !isDir) sz = [[fm attributesOfItemAtPath:fp error:nil] fileSize];
             [check appendFormat:@" %@=%d/%llu", k, ex ? 1 : 0, sz];
         }
+        magiaInventoryStart(gMergeOK || gMergeFail);
         magiaStage(@"host", @"keyfiles", YES, check);
     });
 }

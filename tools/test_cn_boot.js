@@ -43,3 +43,16 @@ assert.deepEqual(state.slice(21,27),[1,0,0,6,1122,9]);
 events.error({target:{tagName:'SCRIPT',src:'base.js'}});
 assert.equal(ctx.__mg15()[2],16);
 console.log('Document replacement, command relay, script/AMD errors, rejection and numeric telemetry passed');
+
+ctx.URL=URL
+ctx.location.href='http://127.0.0.1:8982/magica/index.html'
+const traces=[]
+handlers.mgTrace17={postMessage:d=>traces.push(d)}
+ctx.__mgTrace17('api','get','/magica/api/page/MyPage?value=user,gameUser&secret=private',200,{user:{}})
+ctx.__mgTrace17('popup','POST','/magica/api/reward/receive',404,{errorCode:'offline_route_not_implemented'})
+ctx.__mgTrace17('api','GET','/magica/api/friend/user/private',404,{})
+assert.equal(traces[0].requested,3)
+assert.equal(traces[0].missing,2)
+assert.equal(traces[1].reason,'offline_route_not_implemented')
+assert.equal(traces[1].path,'/magica/api/reward/receive')
+assert(!JSON.stringify(traces).includes('private'))

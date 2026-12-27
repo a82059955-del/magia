@@ -17,6 +17,13 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(src),'-o',str(lib)],check=True)
     web = c.CDLL(str(lib))
     web.magiaWebServe.argtypes = [c.c_int,c.c_int,c.c_char_p,c.POINTER(c.c_char_p)]
+    opener=c.CFUNCTYPE(c.c_int,c.c_char_p)
+    web.magiaWebServeWithAssets.argtypes=web.magiaWebServe.argtypes+[opener]
+    seen=[]
+    @opener
+    def resolve(name):
+        seen.append(name)
+        return os.open(Path(tmp)/'loose',os.O_RDONLY) if name==b'resource/image_native/import.png' else -1
     root = Path(sys.argv[1]) if len(sys.argv)>1 else Path(tmp) / 'www'
     base = root / 'magica'
     if len(sys.argv)==1:
@@ -25,6 +32,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (base/'engine.js').write_text('window.test=1')
         (base/'master.bin').write_bytes(bytes(range(256))*1024)
         (base/'link').symlink_to(src)
+        folder=base/'resource/image_native'
+        folder.mkdir(parents=True)
+        (Path(tmp)/'loose').write_bytes(b'loose')
+        (folder/'import.png').write_bytes(b'bundle')
+        (folder/'default.jpg').write_bytes(b'fallback')
     directory = os.open(root,os.O_RDONLY)
     listener = socket.socket(fileno=web.magiaWebListen())
     assert listener.getsockname()==('127.0.0.1',8982)
@@ -35,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
             conn,_=listener.accept()
             with conn:
                 kind=c.c_char_p()
-                result.append(web.magiaWebServe(conn.fileno(),directory,b'test',c.byref(kind)))
+                result.append(web.magiaWebServeWithAssets(conn.fileno(),directory,b'test',c.byref(kind),resolve))
         worker=threading.Thread(target=once)
         worker.start()
         client=http.client.HTTPConnection('127.0.0.1',8982,timeout=10)
@@ -64,6 +76,11 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in ['/magica/../magica/index.html','/magica/%2e%2e/magica/index.html',
                  '/magica/index.html%00','/magica/link','/magica/','/magica/missing','/index.html']:
         get(path,404)
+    if len(sys.argv)==1:
+        get('/magica/resource/image_native/import.png',403,headers={})
+        assert not seen
+        assert get('/magica/resource/image_native/import.png?t=1')[1]==b'loose'
+        assert get('/magica/resource/image_native/default.jpg')[1]==b'fallback'
     listener.close()
     os.close(directory)
     print('Loopback HTTP passed: index,',len(scripts),'scripts, master, HEAD, access and path checks')

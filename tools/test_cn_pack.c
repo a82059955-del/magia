@@ -1,4 +1,4 @@
-#include "../original/cn-offline/MagiaPackIO.h"
+#include "../original/cn-offline/MagiaResources.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -31,6 +31,19 @@ int main(void) {
     assert(!symlinkat("sample",base,"link"));
     assert(mgOpen(root,"link",0)<0 && mgOpen(root,"../sample",0)<0);
     assert(!symlinkat(".",base,"dir") && mgOpen(root,"dir/sample",0)<0);
+    assert(!mgResourceAllowed("resource/scenario/../auto.json"));
+    assert(!mgResourceAllowed("resource/image_native/unsafe.js"));
+    assert(!mgResourceAllowed("resource/image_native/%2e%2e/test.png"));
+    assert(!mgResourceAllowed("resource/scenario/madomagi.db"));
+    assert(mgResourceAllowed("resource/sound_native/voice.acb"));
+    assert(!mkdirat(base,"resource",0700));
+    assert(!mkdirat(base,"resource/image_native",0700));
+    assert(!renameat(base,"sample",base,"resource/image_native/test.png"));
+    fd=mgResourceAt(root,"resource/image_native/test.png");
+    assert(fd>=0); close(fd);
+    assert(!renameat(base,"resource/image_native/test.png",base,"sample"));
+    assert(!unlinkat(base,"resource/image_native",AT_REMOVEDIR));
+    assert(!unlinkat(base,"resource",AT_REMOVEDIR));
     unlinkat(base,"link",0); unlinkat(base,"dir",0); unlinkat(base,"sample",0);
     close(base);
     assert(!rmdir(root));

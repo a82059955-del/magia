@@ -1,0 +1,225 @@
+// V17. Read metadata off the main thread. No imports, deletes or DB writes.
+#import <Foundation/Foundation.h>
+#import "MagiaResources.h"
+#include <sqlite3.h>
+extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
+
+static NSString *basePath(void) {
+    return [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,YES).firstObject
+        stringByAppendingPathComponent:@"madomagi"];
+}
+@interface MagiaIndexLock : NSObject
+@end
+@implementation MagiaIndexLock
+@end
+static NSDictionary *bgIndex;
+static NSString *bgKey(NSString *relative) {
+    if ([relative hasPrefix:@"magica/"]) relative=[relative substringFromIndex:7];
+    if (![relative hasPrefix:@"resource/image_native/bg/"]) return nil;
+    NSArray *parts=relative.pathComponents;
+    if (parts.count<5 || ![@[@"web",@"story",@"quest_top"] containsObject:parts[3]]) return nil;
+    if (![@[@"jpg",@"png",@"jpeg"] containsObject:relative.pathExtension.lowercaseString]) return nil;
+    return [[parts[3] stringByAppendingPathComponent:relative.lastPathComponent] lowercaseString];
+}
+
+int magiaResourceOpen(const char *path) {
+    if (!mgResourceAllowed(path)) return -1;
+    NSString *base=basePath();
+    int fd=mgResourceAt(base.fileSystemRepresentation,path);
+    if (fd>=0) return fd;
+    NSString *relative=[NSString stringWithUTF8String:path];
+    NSString *key=bgKey(relative);
+    if (key) {
+        NSString *candidate;
+        @synchronized ([MagiaIndexLock class]) { candidate=bgIndex[key]; }
+        if ([candidate isKindOfClass:NSString.class] && candidate.length && [bgKey(candidate) isEqual:key]) {
+            fd=mgResourceAt(base.fileSystemRepresentation,candidate.UTF8String);
+            if (fd>=0) return fd;
+        }
+    }
+    NSString *docs=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject
+        stringByAppendingPathComponent:@"madomagi"];
+    return mgResourceAt(docs.fileSystemRepresentation,path);
+}
+
+static NSString *textAt(sqlite3_stmt *s,int i) {
+    const unsigned char *value=sqlite3_column_text(s,i);
+    return value ? ([NSString stringWithUTF8String:(const char *)value] ?: @"") : @"";
+}
+static BOOL identifier(NSString *v) {
+    return v.length && v.length<=64 && [v rangeOfString:@"[^A-Za-z0-9_]" options:NSRegularExpressionSearch].location==NSNotFound;
+}
+static NSDictionary *inspectDatabase(NSString *root) {
+    NSString *file=[root stringByAppendingPathComponent:@"madomagi.db"];
+    struct stat st;
+    if (lstat(file.fileSystemRepresentation,&st) || !S_ISREG(st.st_mode)) return @{@"state":@"absent"};
+    NSString *uri=[[[NSURL fileURLWithPath:file] absoluteString] stringByAppendingString:@"?immutable=1&mode=ro"];
+    sqlite3 *db=NULL;
+    int rc=sqlite3_open_v2(uri.UTF8String,&db,SQLITE_OPEN_READONLY|SQLITE_OPEN_URI,NULL);
+    sqlite3_stmt *tables=NULL;
+    if (!rc) rc=sqlite3_prepare_v2(db,"SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE 'CREATE VIRTUAL%' LIMIT 128",-1,&tables,NULL);
+    NSMutableDictionary *schema=[NSMutableDictionary dictionary];
+    int matched=0,sampled=0;
+    while (!rc && (rc=sqlite3_step(tables))==SQLITE_ROW) {
+        rc=0;
+        NSString *name=textAt(tables,0);
+        if (!identifier(name)) continue;
+        sqlite3_stmt *cols=NULL;
+        NSString *sql=[NSString stringWithFormat:@"PRAGMA table_info(\"%@\")",name];
+        if (sqlite3_prepare_v2(db,sql.UTF8String,-1,&cols,NULL)) continue;
+        NSMutableArray *list=[NSMutableArray array];
+        while (sqlite3_step(cols)==SQLITE_ROW && list.count<128) {
+            NSString *col=textAt(cols,1);
+            if (!identifier(col)) continue;
+            [list addObject:col];
+            if (sampled>=128 || [col rangeOfString:@"path|file|url" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch].location==NSNotFound) continue;
+            // Never export rows. Only compare bounded resource path samples.
+            NSString *query=[NSString stringWithFormat:@"SELECT substr(\"%@\",1,512) FROM \"%@\" LIMIT 16",col,name];
+            sqlite3_stmt *rows=NULL;
+            if (!sqlite3_prepare_v2(db,query.UTF8String,-1,&rows,NULL)) {
+                while (sampled<128 && sqlite3_step(rows)==SQLITE_ROW) {
+                    if (sqlite3_column_type(rows,0)!=SQLITE_TEXT) continue;
+                    NSString *value=textAt(rows,0);
+                    NSRange r=[value rangeOfString:@"resource/"];
+                    if (r.location==NSNotFound) continue;
+                    NSString *path=[[[value substringFromIndex:r.location] componentsSeparatedByString:@"?"] firstObject];
+                    if (!mgResourceAllowed(path.UTF8String)) continue;
+                    sampled++;
+                    int fd=mgResourceAt(root.fileSystemRepresentation,path.UTF8String);
+                    if (fd>=0) { matched++; close(fd); }
+                }
+            }
+            sqlite3_finalize(rows);
+        }
+        sqlite3_finalize(cols);
+        schema[name]=list;
+    }
+    sqlite3_finalize(tables);
+    if (db) sqlite3_close(db);
+    return @{@"state":rc==SQLITE_DONE?@"ok":@"unreadable",@"code":@(rc),@"tables":schema,
+             @"sampled":@(sampled),@"matched":@(matched)};
+}
+
+static void add(NSMutableDictionary *map,NSString *key,unsigned long long bytes) {
+    NSArray *old=map[key];
+    map[key]=@[@([old[0] unsignedLongLongValue]+1),@([old[1] unsignedLongLongValue]+bytes)];
+}
+// Sample only a few headers per type. Signatures are not a decoder test.
+static void sample(NSString *root,NSString *rel,NSString *ext,NSMutableDictionary *formats) {
+    if (![@[@"jpg",@"png",@"acb",@"awb",@"moc3",@"json",@"exportjson"] containsObject:ext]) return;
+    NSArray *old=formats[ext];
+    int n=[old[0] intValue];
+    if (n>=12) return;
+    unsigned char b[64]={0};
+    int fd=mgOpen(root.fileSystemRepresentation,rel.fileSystemRepresentation,0);
+    ssize_t len=fd<0 ? -1 : read(fd,b,sizeof b-1);
+    if (fd>=0) close(fd);
+    BOOL match=NO;
+    if (len>=4) {
+        if ([ext isEqual:@"jpg"]) match=!memcmp(b,"\xff\xd8\xff",3);
+        else if ([ext isEqual:@"png"]) match=!memcmp(b,"\x89PNG",4);
+        else if ([ext isEqual:@"acb"]) match=!memcmp(b,"@UTF",4);
+        else if ([ext isEqual:@"awb"]) match=!memcmp(b,"AFS2",4);
+        else if ([ext isEqual:@"moc3"]) match=!memcmp(b,"MOC3",4);
+        else {
+            size_t prefix=!memcmp(b,"\xef\xbb\xbf",3)?3:0;
+            unsigned char first=b[prefix+strspn((const char *)b+prefix," \t\n\r")];
+            match=first=='{' || first=='[';
+        }
+    }
+    formats[ext]=@[@(n+1),@([old[1] intValue]+(match?1:0))];
+}
+static void report(NSDictionary *data,BOOL cached) {
+    NSDictionary *db=data[@"database"];
+    magiaStage(@"resource",@"inventory_done",[data[@"errors"] intValue]==0,[NSString stringWithFormat:
+        @"cached=%d files=%@ bytes=%@ dirs=%@ hash_like=%@ bg_keys=%@ errors=%@ db=%@ tables=%lu sampled=%@ matched=%@",
+        cached,data[@"files"],data[@"bytes"],data[@"directories"],data[@"hash_like"],data[@"background_keys"],
+        data[@"errors"],db[@"state"],(unsigned long)[db[@"tables"] count],db[@"sampled"] ?: @0,db[@"matched"] ?: @0]);
+    for (NSString *group in @[@"image_native",@"sound_native",@"scenario",@"movie",@"live2d",@"model",@"effect",@"other"]) {
+        NSArray *v=data[@"groups"][group];
+        if (v) magiaStage(@"resource",@"inventory_group",YES,[NSString stringWithFormat:@"group=%@ files=%@ bytes=%@",group,v[0],v[1]]);
+    }
+}
+static void scan(BOOL changed) {
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSString *root=basePath();
+    struct stat st;
+    if (lstat(root.fileSystemRepresentation,&st) || !S_ISDIR(st.st_mode)) {
+        magiaStage(@"resource",@"inventory_done",NO,@"root_missing=1");
+        return;
+    }
+    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-17.plist"];
+    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v17.json"];
+    NSMutableArray *stamp=[NSMutableArray array];
+    for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"madomagi.db"]) {
+        NSDictionary *attrs=[fm attributesOfItemAtPath:[root stringByAppendingPathComponent:part] error:nil];
+        [stamp addObject:@[attrs[NSFileModificationDate] ?: @0,attrs[NSFileSize] ?: @0]];
+    }
+    NSDictionary *old=changed ? nil : [NSDictionary dictionaryWithContentsOfFile:cache];
+    if ([old[@"stamp"] isEqual:stamp] && [old[@"date"] isKindOfClass:NSDate.class] &&
+        [old[@"date"] timeIntervalSinceNow]>-86400 && [fm fileExistsAtPath:out]) {
+        @synchronized ([MagiaIndexLock class]) { bgIndex=old[@"index"]; }
+        report(old[@"summary"],YES);
+        return;
+    }
+    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V17 cache.
+    magiaStage(@"resource",@"inventory_start",YES,@"bounded_header_samples=1");
+    NSMutableDictionary *groups=[NSMutableDictionary dictionary],*exts=[NSMutableDictionary dictionary];
+    NSMutableDictionary *formats=[NSMutableDictionary dictionary];
+    NSMutableDictionary *tree=[NSMutableDictionary dictionary],*index=[NSMutableDictionary dictionary];
+    unsigned long long files=0,bytes=0,dirs=0,hashes=0;
+    __block unsigned errors=0;
+    NSArray *keys=@[NSURLIsDirectoryKey,NSURLIsSymbolicLinkKey,NSURLIsRegularFileKey,NSURLFileSizeKey];
+    NSDirectoryEnumerator *walk=[fm enumeratorAtURL:[NSURL fileURLWithPath:root isDirectory:YES]
+        includingPropertiesForKeys:keys options:0 errorHandler:^BOOL(NSURL *url,NSError *error){errors++;return YES;}];
+    NSCharacterSet *nonHex=[[NSCharacterSet characterSetWithCharactersInString:@"abcdefABCDEF0123456789"] invertedSet];
+    if (!walk) errors++;
+    for (NSURL *url in walk) @autoreleasepool {
+        NSDictionary *a=[url resourceValuesForKeys:keys error:nil];
+        if (!a) {errors++;continue;}
+        if ([a[NSURLIsSymbolicLinkKey] boolValue]) continue;
+        if ([a[NSURLIsDirectoryKey] boolValue]) {dirs++;continue;}
+        if (![a[NSURLIsRegularFileKey] boolValue]) continue;
+        // Use enumerator depth rather than a string prefix (/private/var vs /var).
+        NSArray *parts=url.path.pathComponents;
+        NSUInteger depth=walk.level;
+        if (!depth || depth>parts.count) {errors++;continue;}
+        NSArray *tail=[parts subarrayWithRange:NSMakeRange(parts.count-depth,depth)];
+        NSString *rel=[NSString pathWithComponents:tail];
+        NSString *group=@"other";
+        NSUInteger r=[tail indexOfObject:@"resource"];
+        if (r!=NSNotFound && r+2<depth && identifier(tail[r+1])) group=tail[r+1];
+        NSString *ext=url.pathExtension.lowercaseString;
+        unsigned long long n=[a[NSURLFileSizeKey] unsignedLongLongValue];
+        files++;bytes+=n;
+        sample(root,rel,ext,formats);
+        add(groups,group,n);
+        add(exts,identifier(ext)?ext:@"other",n);
+        NSString *stem=url.lastPathComponent.stringByDeletingPathExtension;
+        if (stem.length>=16 && [stem rangeOfCharacterFromSet:nonHex].location==NSNotFound) hashes++;
+        NSString *folder=rel.stringByDeletingLastPathComponent;
+        if (!folder.length) folder=@".";
+        add(tree,folder,n);
+        NSString *key=bgKey(rel);
+        if (key) {
+            NSString *candidate=[rel hasPrefix:@"magica/"]?[rel substringFromIndex:7]:rel;
+            index[key]=index[key]?@"":candidate; // Never guess ambiguous basenames.
+        }
+        if (!(files%25000)) magiaStage(@"resource",@"inventory_progress",YES,[NSString stringWithFormat:@"files=%llu",files]);
+    }
+    NSDictionary *data=@{@"files":@(files),@"bytes":@(bytes),@"directories":@(dirs),@"hash_like":@(hashes),
+        @"errors":@(errors),@"background_keys":@(index.count),@"database":inspectDatabase(root),
+        @"header_samples":formats,@"groups":groups,@"extensions":exts,@"directory_direct_counts":tree};
+    @synchronized ([MagiaIndexLock class]) { bgIndex=[index copy]; }
+    NSData *json=[NSJSONSerialization dataWithJSONObject:data options:0 error:nil];
+    BOOL saved=[json writeToFile:out atomically:YES];
+    if (!errors && saved) {
+        NSDictionary *snapshot=@{@"index":index,@"summary":data,@"stamp":stamp,@"date":[NSDate date]};
+        [snapshot writeToFile:cache atomically:YES];
+    }
+    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v17.json");
+    report(data,NO);
+}
+void magiaInventoryStart(int changed) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND,0),^{ @autoreleasepool { scan(changed!=0); } });
+}

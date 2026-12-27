@@ -73,6 +73,41 @@
     document.addEventListener('load',onLoad,true);
   }
   function handlers() { return window.webkit && window.webkit.messageHandlers || {}; }
+  // The 24 fixed model bits follow MyPage.needModelIdObj, in order.
+  const models=('user gameUser userStatusList userCharaList userCardList userDoppelList '+
+    'itemList userItemList giftList userGiftList userDailyChallengeList userTotalChallengeList '+
+    'userLimitedChallengeList pieceList userPieceList userPieceSetList userDeckList userLive2dList '+
+    'userQuestAdventureList titleList userTotalForces userTitleList userPatrolList userGachaKindList').split(' ');
+  let seq=0;
+  window.__mgTrace17=function(kind,method,url,status,data,input){
+    try {
+      const parsed=new URL(url,location.href);
+      let path=parsed.pathname;
+      const home=path==='/magica/api/page/MyPage';
+      if (path.startsWith('/magica/api/')) {
+        path=path.split('/').map(part=>/^[a-zA-Z][a-zA-Z_]{0,39}$/.test(part)?part:(part?'_':'')).join('/');
+        if(path.startsWith('/magica/api/friend/user/')) path='/magica/api/friend/user/_';
+      } else path=path==='/search/friend_search/_search'?path:'static';
+      let requested=0,missing=0;
+      if(home){
+        let names=parsed.searchParams.get('value');
+        if(names===null && input) names=(typeof input==='string'?JSON.parse(input):input).value;
+        if(typeof names==='string') names=names.split(',');
+        models.forEach((key,i)=>{
+          if(Array.isArray(names)&&names.includes(key)){
+            requested|=1<<i;
+            if(!data||!Object.prototype.hasOwnProperty.call(data,key))missing|=1<<i;
+          }
+        });
+      }
+      const code=data && (data.errorCode||data.error);
+      const reason=typeof code==='string' && /^[a-z][a-z_]{1,64}$/.test(code)?code:'none';
+      const verb=String(method).toUpperCase();
+      handlers().mgTrace17.postMessage({seq:++seq,kind,path,
+        method:['GET','POST','HEAD','LOCAL'].includes(verb)?verb:'OTHER',
+        status:status|0,reason,requested,missing});
+    } catch (_) {} // Diagnostics never change transport or popup behavior.
+  };
   function command(c) {
     if (typeof c!=='string') return;
     const id=['20','21','23','30','400'].indexOf(c.split(',',1)[0].replace(/^game:/,''));
