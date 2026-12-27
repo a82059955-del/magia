@@ -4,12 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V11}"
+OUT="${3:-MagiaCN-V12}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
 BUILD="boot-diag-11a-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 cd build/cn-offline
-sources=()
+sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c )
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
   MagiaH2Server.m MagiaLog.m MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
@@ -26,7 +26,7 @@ tmp=$(mktemp -d ./v11-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 xcrun -sdk iphoneos clang -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
-  -framework UIKit -framework Foundation -framework JavaScriptCore -framework WebKit -lsqlite3 -lc++ \
+  -framework UIKit -framework Foundation -framework JavaScriptCore -framework WebKit -framework Security -lsqlite3 -lc++ \
   -I nghttp2-1.72.0/lib/includes "-DMAGIA_BUILD_ID=\"$BUILD\"" \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${sources[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"

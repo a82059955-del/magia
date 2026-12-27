@@ -31,6 +31,7 @@ extern void magiaFileLog(NSString *fmt, ...);
 @property(nonatomic,strong) NSMutableString *method, *path, *authority, *body;
 @property(nonatomic,strong) NSData *pending;
 @property(nonatomic) NSUInteger pendingOff;
+@property(nonatomic) void *tlsCtx;   // V12：非空 = TLS 连接（SSLContextRef）
 @end
 
 @implementation MagiaH2Conn
@@ -212,7 +213,7 @@ static ssize_t magiaH2SendAll(int fd, const uint8_t *data, size_t length) {
 
 static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length, int flags, void *ud) {
     MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    return magiaH2SendAll(c.fd, data, length);
+    return h2WriteForConn(c, data, length);
 }
 
 // Classify the first bytes only. Preserve recv boundaries and all input bytes.
@@ -227,6 +228,42 @@ static const char *clientProtocol(const unsigned char *p, size_t n) {
     return n>=24 ? "h2c" : NULL;
 }
 
+extern void magiaServeTls(int fd, unsigned *traceID, void (^onHttp2)(void *, unsigned));
+
+// TLS 版 IO：数据源/发送回调按 conn.tlsCtx 选择 SSL 或裸 fd
+static ssize_t h2ReadForConn(MagiaH2Conn *conn, uint8_t *buf, size_t len) {
+    if (conn.tlsCtx) {
+        size_t got = 0;
+        OSStatus st = SSLRead((SSLContextRef)conn.tlsCtx, buf, len, &got);
+        if (st == noErr) return (ssize_t)got;
+        if (st == errSSLWouldBlock) { errno = EAGAIN; return -1; }
+        return -1;
+    }
+    return recv(conn.fd, buf, len, 0);
+}
+static ssize_t h2WriteForConn(MagiaH2Conn *conn, const uint8_t *data, size_t len) {
+    if (conn.tlsCtx) {
+        size_t written = 0;
+        OSStatus st = SSLWrite((SSLContextRef)conn.tlsCtx, data, len, &written);
+        if (st == noErr) return (ssize_t)written;
+        if (st == errSSLWouldBlock) { errno = EAGAIN; return -1; }
+        return -1;
+    }
+    return send(conn.fd, data, len, 0);
+}
+
+static void serveConnTls(void *ctxPtr, MagiaEngine *engine, int clientPort, unsigned tid) {
+    MagiaH2Conn *conn = [MagiaH2Conn new];
+    conn.traceID = tid;
+    conn.fd = -1;
+    conn.tlsCtx = ctxPtr;
+    conn.engine = engine;
+    magiaStage(@"h2", @"accepted", YES, [NSString stringWithFormat:@"conn=H%u client_port=%d tls=1 host_ready=%d", tid, clientPort, magiaEngineIsReady()]);
+    serveConnBody(conn, clientPort);
+}
+
+static void serveConnBody(MagiaH2Conn *conn, int clientPort);
+
 static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
     MagiaH2Conn *conn = [MagiaH2Conn new];
     static unsigned nextID;
@@ -236,6 +273,11 @@ static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
     int noSignal=1;
     setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&noSignal,sizeof(noSignal));
     conn.engine = engine;
+    serveConnBody(conn, clientPort);
+    close(fd);
+}
+
+static void serveConnBody(MagiaH2Conn *conn, int clientPort) {
     nghttp2_session_callbacks *cbs = NULL;
     nghttp2_session_callbacks_new(&cbs);
     nghttp2_session_callbacks_set_on_begin_headers_callback(cbs, h2_on_begin_headers);
@@ -250,6 +292,7 @@ static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
     nghttp2_session_server_new(&session, cbs, (__bridge void *)conn);
     nghttp2_session_callbacks_del(cbs);
     conn.session = session;
+    int fd = conn.fd;
     // 核查文档 P0：创建会话后提交并发送初始 SETTINGS（检查返回码）
     int rc = nghttp2_submit_settings(session, NGHTTP2_FLAG_NONE, NULL, 0);
     if (rc != 0) {
@@ -259,21 +302,24 @@ static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
         const uint8_t *out = NULL;
         ssize_t outlen = nghttp2_session_mem_send(session, &out);
         if (outlen <= 0) break;
-        magiaH2SendAll(fd, out, (size_t)outlen);
+        h2WriteForConn(conn, out, (size_t)outlen);
     }
     uint8_t buf[65536], prefix[24];
     size_t have=0;
     const char *protocol=NULL;
-    NSLog(@"[MagiaH2Server] 连接进入服务循环");
+    BOOL isTls = conn.tlsCtx != NULL;
+    if (isTls) magiaStage(@"h2", @"h2_session_ready", YES, [NSString stringWithFormat:@"conn=H%u", conn.traceID]);
+    NSLog(@"[MagiaH2Server] 连接进入服务循环 tls=%d", isTls ? 1 : 0);
     for (;;) {
-        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        ssize_t n = h2ReadForConn(conn, buf, sizeof(buf));
         if (n <= 0) {
+            if (isTls && n < 0 && errno == EAGAIN) { usleep(10000); continue; }
             int err=n<0?errno:0;
             magiaStage(@"h2",@"recv_end",n==0,[NSString stringWithFormat:@"conn=H%u errno=%d",conn.traceID,err]);
             break;
         }
         NSLog(@"[MagiaH2Server] 收到 %zd 字节", n);
-        if (!protocol) {
+        if (!protocol && !isTls) {
             size_t take=MIN((size_t)n,sizeof(prefix)-have);
             memcpy(prefix+have,buf,take);
             have+=take;
@@ -294,14 +340,13 @@ static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
             const uint8_t *out = NULL;
             ssize_t outlen = nghttp2_session_mem_send(conn.session, &out);
             if (outlen <= 0) break;
-            magiaH2SendAll(fd, out, (size_t)outlen);
+            h2WriteForConn(conn, out, (size_t)outlen);
         }
     }
-    if (!protocol)
+    if (!protocol && !isTls)
         magiaStage(@"h2",@"client_preface",NO,[NSString stringWithFormat:
             @"conn=H%u observed=incomplete bytes=%zu",conn.traceID,have]);
     nghttp2_session_del(conn.session);
-    close(fd);
 }
 
 @implementation MagiaH2Server {
@@ -342,8 +387,19 @@ static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
             int fd = accept(_listener, (struct sockaddr *)&peer, &plen);
             if (fd < 0) { NSLog(@"[MagiaH2Server] accept 失败 errno=%d", errno); continue; }
             NSLog(@"[MagiaH2Server] 接受连接 fd=%d", fd);
+            int clientPort = ntohs(peer.sin_port);
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                serveConn(fd, engine, ntohs(peer.sin_port));
+                uint8_t first = 0;
+                ssize_t peekN = recv(fd, &first, 1, MSG_PEEK);
+                if (peekN > 0 && first == 0x16) {
+                    // V12：TLS ClientHello → SecureTransport 握手 + ALPN=h2 后进入 HTTP/2
+                    extern void magiaServeTls(int fd, unsigned *traceID, void (^onHttp2)(void *, unsigned));
+                    magiaServeTls(fd, NULL, ^(void *ctxPtr, unsigned tid) {
+                        serveConnTls(ctxPtr, engine, clientPort, tid);
+                    });
+                } else {
+                    serveConn(fd, engine, clientPort);
+                }
             });
         }
     });
