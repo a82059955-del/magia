@@ -108,12 +108,23 @@
         status:status|0,reason,requested,missing});
     } catch (_) {} // Diagnostics never change transport or popup behavior.
   };
+  // The HTML story and the home screen share the same WKWebView.
+  window.__mgStory18=function(phase,id,count) {
+    const panel=!!document.getElementById('magiaStory');
+    if ((phase==='mounted'&&panel)||phase==='failed') command('game:400,true');
+    try {
+      handlers().mgTrace17.postMessage({kind:'story',phase,panel,
+        asset:/^[0-9][A-Za-z0-9_-]{0,39}$/.test(String(id))?String(id):'',
+        count:count|0});
+    } catch (_) {}
+  };
   function command(c) {
     if (typeof c!=='string') return;
     const id=['20','21','23','30','400'].indexOf(c.split(',',1)[0].replace(/^game:/,''));
     if (id>=0) s.commands |= 1 << id;
     if (c!=='game:400,true' && c!=='game:400,false') return;
     const show=c==='game:400,true';
+    if (!show && document.getElementById('magiaStory')) return;
     if (show) s.show++; else s.hide++;
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}

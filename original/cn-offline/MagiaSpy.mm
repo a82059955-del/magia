@@ -119,6 +119,18 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *d=message.body;
+    if ([d[@"kind"] isEqual:@"story"]) {
+        NSString *phase=d[@"phase"], *asset=d[@"asset"];
+        if (![@[@"mounted",@"loaded",@"fallback",@"drawn",@"failed",@"finish",@"saved",@"skip",
+                @"home",@"models",@"requested",@"live",@"portrait"] containsObject:phase ?: @""] ||
+            ![asset isKindOfClass:NSString.class] || asset.length>40 ||
+            [asset rangeOfString:@"[^A-Za-z0-9_-]" options:NSRegularExpressionSearch].location!=NSNotFound ||
+            ![d[@"count"] isKindOfClass:NSNumber.class] || ![d[@"panel"] isKindOfClass:NSNumber.class]) return;
+        magiaStage(@"web",@"web_story",![phase isEqual:@"failed"],[NSString stringWithFormat:
+            @"phase=%@ asset=%@ count=%d panel=%d hidden=%d",phase,asset,[d[@"count"] intValue],
+            [d[@"panel"] boolValue],view.hidden]);
+        return;
+    }
     for (NSString *key in @[@"kind",@"path",@"method",@"reason"]) {
         NSString *v=d[key];
         if (![v isKindOfClass:NSString.class] || !v.length || v.length>160 ||

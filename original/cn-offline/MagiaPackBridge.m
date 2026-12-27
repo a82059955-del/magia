@@ -3,6 +3,8 @@
 #import <WebKit/WebKit.h>
 #import "MagiaPackIO.h"
 #import <math.h>
+#include <dirent.h>
+extern int magiaPictureOpen(long long);
 extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
 
 static NSArray<NSString *> *roots(void) {
@@ -35,6 +37,38 @@ static id packRequest(NSDictionary *body) {
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
     const MGPack *pack=mgPack(key.UTF8String);
     if (!pack || ![key isEqualToString:[NSString stringWithUTF8String:pack->key]]) return nil;
+    if ([key isEqual:@"5"] && [op isEqual:@"models"]) {
+        NSMutableSet *ids=[NSMutableSet set];
+        for (NSString *root in roots()) for (NSString *prefix in @[@"madomagi/",@"madomagi/magica/"]) {
+            NSString *path=[prefix stringByAppendingString:@"resource/image_native/live2d_v4"];
+            int fd=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
+            if (fd<0) continue;
+            DIR *dir=fdopendir(fd);
+            if (!dir) {close(fd);continue;}
+            struct dirent *item;
+            while ((item=readdir(dir)) && ids.count<4096) {
+                if (strlen(item->d_name)!=6 || strspn(item->d_name,"0123456789")!=6) continue;
+                NSString *model=[NSString stringWithUTF8String:item->d_name];
+                NSString *file=[NSString stringWithFormat:@"%@/%@/model.moc3",path,model];
+                int f=mgOpen(root.fileSystemRepresentation,file.UTF8String,0);
+                if (f>=0) {close(f);[ids addObject:model];}
+            }
+            closedir(dir);
+        }
+        return ids.allObjects;
+    }
+    if ([key isEqual:@"11"] && [op isEqual:@"picture"]) {
+        if (!numberInRange(body[@"size"],8388608)) return nil;
+        long long size=[body[@"size"] longLongValue];
+        int fd=magiaPictureOpen(size);
+        if (fd<0) return @"";
+        off_t length=0;
+        BOOL ok=mgCheckFile(fd,NULL,&length) && length==size;
+        NSMutableData *data=ok?[NSMutableData dataWithLength:(NSUInteger)size]:nil;
+        if (ok) ok=pread(fd,data.mutableBytes,(size_t)size,0)==size;
+        close(fd);
+        return ok?[data base64EncodedStringWithOptions:0]:@"";
+    }
     BOOL status=[op isEqualToString:@"status"];
     BOOL loose=[op isEqualToString:@"background"] && [key isEqualToString:@"4"];
     if (!status && !loose && ![op isEqualToString:@"read"]) return nil;
