@@ -6,6 +6,7 @@
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
 #import <WebKit/WebKit.h>
+extern "C" void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
@@ -181,4 +182,66 @@ __attribute__((constructor))
 static void magiaSaveJsonInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ magiaSaveJsonInstall(); });
+}
+
+
+// ---- v2：SDK 生命周期纯日志钩子（不改行为） ----
+static void (*realDidInitSDKSuccess)(id, SEL) = NULL;
+static void spyDidInitSDKSuccess(id self, SEL _cmd) {
+    magiaStage(@"sdk", @"didInitSDKSuccess", YES, nil);
+    magiaFileLog(@"[MagiaSdkLife] didInitSDKSuccess 被调用");
+    if (realDidInitSDKSuccess) realDidInitSDKSuccess(self, _cmd);
+}
+static void (*realDidGetUserInfoSuccess)(id, SEL, id) = NULL;
+static void spyDidGetUserInfoSuccess(id self, SEL _cmd, id auth) {
+    magiaStage(@"sdk", @"userInfo_success", YES, nil);
+    if (realDidGetUserInfoSuccess) realDidGetUserInfoSuccess(self, _cmd, auth);
+}
+static void (*realDidGetUserInfoFailure)(id, SEL, id) = NULL;
+static void spyDidGetUserInfoFailure(id self, SEL _cmd, id err) {
+    magiaStage(@"sdk", @"userInfo_failure", NO, [NSString stringWithFormat:@"%@", err]);
+    if (realDidGetUserInfoFailure) realDidGetUserInfoFailure(self, _cmd, err);
+}
+static void (*realDidLoginSuccess)(id, SEL, id, id) = NULL;
+static void spyDidLoginSuccess(id self, SEL _cmd, id ak, id uid) {
+    magiaStage(@"sdk", @"login_success", YES, nil);
+    if (realDidLoginSuccess) realDidLoginSuccess(self, _cmd, ak, uid);
+}
+static void (*realDidLoginFailure)(id, SEL, id) = NULL;
+static void spyDidLoginFailure(id self, SEL _cmd, id err) {
+    magiaStage(@"sdk", @"login_failure", NO, [NSString stringWithFormat:@"%@", err]);
+    if (realDidLoginFailure) realDidLoginFailure(self, _cmd, err);
+}
+
+static void magiaSdkLifeInstall(void) {
+    Class cls = NSClassFromString(@"CBLGameSdkWrapper");
+    if (!cls) { magiaFileLog(@"[MagiaSdkLife] 类不存在"); return; }
+    Method m;
+    if ((m = class_getInstanceMethod(cls, sel_registerName("didInitSDKSuccess")))) {
+        realDidInitSDKSuccess = (void (*)(id, SEL))method_getImplementation(m);
+        method_setImplementation(m, (IMP)spyDidInitSDKSuccess);
+    }
+    if ((m = class_getInstanceMethod(cls, sel_registerName("didGetUserInfoSuccessWithBLAuth:")))) {
+        realDidGetUserInfoSuccess = (void (*)(id, SEL, id))method_getImplementation(m);
+        method_setImplementation(m, (IMP)spyDidGetUserInfoSuccess);
+    }
+    if ((m = class_getInstanceMethod(cls, sel_registerName("didGetUserInfoFailureWithError:")))) {
+        realDidGetUserInfoFailure = (void (*)(id, SEL, id))method_getImplementation(m);
+        method_setImplementation(m, (IMP)spyDidGetUserInfoFailure);
+    }
+    if ((m = class_getInstanceMethod(cls, sel_registerName("didLoginSuccessWithAccessKey:uid:")))) {
+        realDidLoginSuccess = (void (*)(id, SEL, id, id))method_getImplementation(m);
+        method_setImplementation(m, (IMP)spyDidLoginSuccess);
+    }
+    if ((m = class_getInstanceMethod(cls, sel_registerName("didLoginFailureWithError:")))) {
+        realDidLoginFailure = (void (*)(id, SEL, id))method_getImplementation(m);
+        method_setImplementation(m, (IMP)spyDidLoginFailure);
+    }
+    magiaFileLog(@"[MagiaSdkLife] SDK 生命周期钩子已装（纯日志）");
+}
+
+__attribute__((constructor))
+static void magiaSdkLifeInit(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ magiaSdkLifeInstall(); });
 }
