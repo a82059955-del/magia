@@ -1,12 +1,12 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V14
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V15
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V14}"
+OUT="${3:-MagiaCN-V15}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-14a-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-15a-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 cd build/cn-offline
 sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c )
@@ -16,16 +16,22 @@ for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/{MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/{MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/engine.js offline-web/master.bin offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
 echo "Building $BUILD"
-tmp=$(mktemp -d ./v14-build.XXXXXX)
+tmp=$(mktemp -d ./v15-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-xcrun -sdk iphoneos clang -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
+"$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
+import json, pathlib, sys
+script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+pathlib.Path(sys.argv[2]).write_text(
+    "static const char magiaWebBootSource[] = " + json.dumps(script) + ";\n")
+PYBOOT
+xcrun -sdk iphoneos clang -I "$tmp" -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
   -framework UIKit -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lsqlite3 -lc++ \
   -I nghttp2-1.72.0/lib/includes "-DMAGIA_BUILD_ID=\"$BUILD\"" \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
@@ -43,14 +49,18 @@ with zipfile.ZipFile(ipa) as z:
     prefix = paths[0].rsplit("/",1)[0] + "/offline-web/www/magica/"
     index = z.read(prefix + "index.html").decode("utf-8")
     scripts = re.findall(r"""<script\b[^>]*?\bsrc=["']([^"']+)["']""",index,re.I)
-    for asset in {"engine.js","entry.js","master.bin",*scripts}:
+    second = {"js/system/replacement.js","js/libs/jquery-3.7.1.min.js",
+              "js/libs/require.js","js/_common/baseConfig.js","js/_common/base.js",
+              "js/_common/router.js","js/user/MyPage.js","template/user/MyPage.html",
+              "css/user/MyPage.css"}
+    for asset in {"engine.js","entry.js","master.bin",*scripts} | second:
         name = re.sub(r"^/magica/", "", asset.split("?")[0])
         if z.getinfo(prefix + name).file_size == 0:
             sys.exit("Empty web asset: " + name)
     print("Verified web entry and",len(scripts),"scripts")
-for marker in [build, "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V14 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982"]:
+for marker in [build, "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V15 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15"]:
     if marker.encode() not in data and marker.encode("utf-16le") not in data:
-        sys.exit("Missing V14 marker: " + marker)
+        sys.exit("Missing V15 marker: " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
 mv "$tmp/new.ipa" "$OUT.ipa"

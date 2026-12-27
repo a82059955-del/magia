@@ -136,6 +136,13 @@ int magiaWebServe(int fd,int root,const char *ticket,const char **kind) {
     else if (!strcmp(path,"/magica/master.bin")) *kind="master";
     else if (!strcmp(path,"/magica/engine.js")) *kind="engine";
     else if (!strcmp(path,"/magica/entry.js")) *kind="entry";
+    else if (!strcmp(path,"/magica/js/system/replacement.js")) *kind="replacement";
+    else if (!strcmp(path,"/magica/js/libs/jquery-3.7.1.min.js")) *kind="jquery";
+    else if (!strcmp(path,"/magica/js/libs/require.js")) *kind="require";
+    else if (!strcmp(path,"/magica/js/_common/baseConfig.js")) *kind="base_config";
+    else if (!strcmp(path,"/magica/js/_common/base.js")) *kind="base";
+    else if (!strcmp(path,"/magica/js/user/MyPage.js")) *kind="my_page";
+    else if (!strcmp(path,"/magica/js/_common/router.js")) *kind="router";
     int host=0,entry=0,cookie=0;
     char expected[96];
     snprintf(expected,sizeof expected,"mg14=%s",ticket);

@@ -12,6 +12,8 @@ extern "C" int magiaSdkAttemptSeq;
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
 #import "MagiaWebHTTP.h"
+#include "MagiaBootSource.h"
+#include "MagiaVisibility.h"
 extern "C" NSString *magiaWebTicket(void);
 
 static BOOL localIndex(NSURL *url) {
@@ -23,6 +25,8 @@ static BOOL localIndex(NSURL *url) {
 @interface MagiaWebObserver : NSObject <WKNavigationDelegate>
 @property(nonatomic,weak) id<WKNavigationDelegate> original;
 @property(nonatomic) unsigned int requestID;
+@property(nonatomic) unsigned int serial;
+@property(nonatomic) BOOL tested;
 @end
 @implementation MagiaWebObserver
 - (BOOL)respondsToSelector:(SEL)sel {
@@ -64,6 +68,60 @@ static BOOL localIndex(NSURL *url) {
 @end
 
 static char observerKey;
+// One stateless handler per configuration, even when a controller is shared.
+// Recheck the live page after async JS and do not retain views in the handler.
+@interface MagiaVisibility15 : NSObject <WKScriptMessageHandler>
+@end
+static char installKey;
+static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned requestID) {
+    return view && watch && watch.requestID==requestID && localIndex(view.URL) &&
+        objc_getAssociatedObject(view,&observerKey)==watch;
+}
+
+static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show, BOOL fallback) {
+    if (!view.window || (fallback && (watch.tested || !view.hidden))) return;
+    if (fallback) watch.tested=YES;
+    BOOL was=view.hidden;
+    view.hidden=!show;
+    magiaStage(@"web",@"web_visibility",view.hidden==!show,[NSString stringWithFormat:
+        @"req=W%u source=%@ was_hidden=%d hidden=%d",watch.requestID,
+        fallback ? @"probe" : @"command400",was,view.hidden]);
+}
+
+@implementation MagiaVisibility15
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    WKWebView *view=message.webView;
+    if (!view || !message.frameInfo.mainFrame || !localIndex(message.frameInfo.request.URL) ||
+        ![message.body isKindOfClass:NSString.class]) return;
+    MagiaWebObserver *watch=objc_getAssociatedObject(view,&observerKey);
+    unsigned requestID=watch.requestID;
+    if (!activeIndex(view,watch,requestID)) return;
+    BOOL show=[message.body isEqual:@"show"];
+    if (!show && ![message.body isEqual:@"hide"]) return;
+    watch.serial=watch.serial+1;
+    unsigned serial=watch.serial;
+    NSString *check=@"window.__MAGIA_OFFLINE_DOCUMENT__===true && !!window.iosGame && "
+        @"typeof window.__mg15==='function' ? window.__mg15()[18] : 0";
+    [view evaluateJavaScript:check completionHandler:^(id value,NSError *error){
+        if (!error && [value isKindOfClass:NSNumber.class] && [value intValue]==(show ? 1 : -1) &&
+            activeIndex(view,watch,requestID) && serial==watch.serial)
+            changeVisibility(view,watch,show,NO);
+    }];
+}
+@end
+
+static void installWebProbe(WKWebView *view) {
+    WKUserContentController *controller=view.configuration.userContentController;
+    if (!controller || objc_getAssociatedObject(controller,&installKey)) return;
+    NSString *js=[NSString stringWithUTF8String:magiaWebBootSource];
+    WKUserScript *script=[[WKUserScript alloc] initWithSource:js
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
+    MagiaVisibility15 *handler=[MagiaVisibility15 new];
+    [controller addScriptMessageHandler:handler name:@"mgWebVisibility15"];
+    [controller addUserScript:script];
+    objc_setAssociatedObject(controller,&installKey,handler,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void observeIndex(WKWebView *view, unsigned int requestID, int seconds) {
     __weak WKWebView *weakView=view;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)seconds*NSEC_PER_SEC),
@@ -77,18 +135,41 @@ static void observeIndex(WKWebView *view, unsigned int requestID, int seconds) {
             requestID,seconds,current!=nil,current.loading,(long)(current.estimatedProgress*100),
             local,current.hidden,current && current.navigationDelegate==watch]);
         if (!local) return;
-        NSString *probe=@"[document.readyState==='complete',!!window.iosGame,"
+        NSString *probe=@"(function(){var v=[document.readyState==='complete',!!window.iosGame,"
             @"!!window.__MAGIA_OFFLINE_DOCUMENT__,location.hash==='#/MyPage',"
             @"!!document.getElementById('MyPage'),!!document.body && document.body.innerText.startsWith('启动失败'),"
-            @"!!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.magiaSaves)]";
+            @"!!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.magiaSaves)];"
+            @"return typeof window.__mg15==='function' ? v.concat(window.__mg15()) : v;})()";
+        unsigned serial=watch.serial;
         [current evaluateJavaScript:probe completionHandler:^(id result,NSError *error){
-            BOOL valid=!error && [result isKindOfClass:NSArray.class] && [result count]==7;
+            if (!activeIndex(current,watch,requestID)) return;
+            BOOL valid=!error && [result isKindOfClass:NSArray.class] &&
+                ([result count]==7 || [result count]==28);
             if (valid) for (id n in (NSArray *)result) if (![n isKindOfClass:NSNumber.class]) valid=NO;
             NSArray *a=valid ? result : nil;
             magiaStage(@"web",@"web_js_state",valid,[NSString stringWithFormat:
-                @"req=W%u delay_s=%d complete=%d game=%d offline=%d my_route=%d my_dom=%d boot_error=%d saves_bridge=%d error=%ld",
+                @"req=W%u delay_s=%d complete=%d game=%d offline=%d my_route=%d my_dom=%d boot_error=%d saves_bridge=%d error=%ld probe=%d",
                 requestID,seconds,[a[0] boolValue],[a[1] boolValue],[a[2] boolValue],[a[3] boolValue],
-                [a[4] boolValue],[a[5] boolValue],[a[6] boolValue],(long)error.code]);
+                [a[4] boolValue],[a[5] boolValue],[a[6] boolValue],(long)error.code,a.count==28]);
+            if (a.count!=28) return;
+            int d[21];
+            for (int i=0;i<21;i++) d[i]=[a[i+7] intValue];
+            magiaStage(@"web",@"web_boot_modules",d[1]==31 && !d[2] && !d[6],[NSString stringWithFormat:
+                @"req=W%u delay_s=%d open=%d loaded=%d failed=%d flags=%d defined=%d waiting=%d broken=%d dom_seen=%d alias=%d",
+                requestID,seconds,d[0],d[1],d[2],d[3],d[4],d[5],d[6],d[19],d[20]]);
+            magiaStage(@"web",@"web_boot_errors",!(d[7] || d[8] || d[12]),[NSString stringWithFormat:
+                @"req=W%u errors=%d rejections=%d file=%d line=%d col=%d amd=%d module=%d",
+                requestID,d[7],d[8],d[9],d[10],d[11],d[12],d[13]]);
+            magiaStage(@"web",@"web_bridges",d[14]!=0,[NSString stringWithFormat:
+                @"req=W%u relay=%d commands=%d show=%d hide=%d last=%d saves=%d packs=%d game_handler=%d visibility=%d",
+                requestID,d[14],d[15],d[16],d[17],d[18],!!(d[3]&256),!!(d[3]&512),!!(d[3]&1024),!!(d[3]&2048)]);
+            // One bounded display test. Never override an explicit hide or
+            // a newer command, never reveal a different navigation or scene.
+            BOOL ready=!current.loading && [a[0] boolValue] && [a[1] boolValue] &&
+                [a[2] boolValue] && d[0]>0;
+            if (serial==watch.serial && magiaProbeAllowsReveal(seconds,ready,[a[3] boolValue],
+                [a[5] boolValue],(d[3]&32)!=0,d[18],d[17],watch.tested))
+                changeVisibility(current,watch,YES,YES);
         }];
     });
 }
@@ -126,9 +207,14 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
         view.navigationDelegate=watch;
     }
     watch.requestID=requestID;
+    watch.tested=NO;
+    watch.serial=0;
+    installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);
     magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u local=1",requestID]);
     observeIndex(view,requestID,3);
+    observeIndex(view,requestID,6);
+    observeIndex(view,requestID,9);
     observeIndex(view,requestID,15);
     observeIndex(view,requestID,45);
     return navigation;

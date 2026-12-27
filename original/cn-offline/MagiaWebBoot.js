@@ -1,0 +1,121 @@
+// Main-frame bootstrap for the packaged page only. Do not export error text,
+// URLs, command arguments, save values or rejection payloads to native logs.
+(function () {
+  'use strict';
+  if (location.origin !== 'http://127.0.0.1:8982' ||
+      location.pathname !== '/magica/index.html' || window.__mg15) return;
+  const files = ['replacement.js','jquery-3.7.1.min.js','require.js','baseConfig.js','base.js'];
+  const modules = ['jquery','underscore','backbone','router','backboneCommon','ajaxControl',
+    'command','apiPathMapping','searchPathMapping','backboneCustom','commonEvent',
+    'js/user/MyPage','text!template/user/MyPage.html','text!css/user/MyPage.css'];
+  const s = {open:0,loaded:0,failed:0,errors:0,rejections:0,line:0,col:0,file:0,
+    amd:0,module:0,wrapped:0,commands:0,show:0,hide:0,last:0,dom:0,alias:0};
+  const bit = name => 1 << modules.indexOf(name);
+  function fileId(path) {
+    const name=String(path || '').split(/[?#]/)[0].split('/').pop();
+    return files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js']).indexOf(name)+1;
+  }
+  function noteAMD(e) {
+    if (!e || !e.requireType) return;
+    s.amd++;
+    const name = Array.isArray(e.requireModules) && e.requireModules[0];
+    s.module=modules.indexOf(name)+1;
+  }
+  function onError(e) {
+    const tag=e.target;
+    if (tag && tag.tagName==='SCRIPT') {
+      const id=fileId(tag.src);
+      if (id && id<=5) s.failed |= 1 << (id-1);
+      if (!s.file) s.file=id;
+      return;
+    }
+    if (tag && tag!==window) return;
+    if (++s.errors===1) {
+      s.line=e.lineno|0; s.col=e.colno|0; s.file=fileId(e.filename);
+    }
+    noteAMD(e.error);
+  }
+  function onLoad(e) {
+    if (!e.target || e.target.tagName!=='SCRIPT') return;
+    const id=fileId(e.target.src);
+    if (id && id<=5) s.loaded |= 1 << (id-1);
+    if (id===3 && typeof window.requirejs==='function') {
+      const r=window.requirejs, previous=r.onError;
+      if (typeof previous==='function') r.onError=function(err) {
+        noteAMD(err);
+        return previous.apply(this,arguments);
+      };
+    }
+  }
+  function rejected() { s.rejections++; }
+  function listen() {
+    window.addEventListener('error',onError,true);
+    window.addEventListener('unhandledrejection',rejected);
+    document.addEventListener('load',onLoad,true);
+  }
+  function handlers() { return window.webkit && window.webkit.messageHandlers || {}; }
+  function command(c) {
+    if (typeof c!=='string') return;
+    const id=['20','21','23','30','400'].indexOf(c.split(',',1)[0].replace(/^game:/,''));
+    if (id>=0) s.commands |= 1 << id;
+    if (c!=='game:400,true' && c!=='game:400,false') return;
+    const show=c==='game:400,true';
+    if (show) s.show++; else s.hide++;
+    s.last=show ? 1 : -1;
+    try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
+  }
+  function attach() {
+    const original=window.gameCommand;
+    if (typeof original!=='function' || s.wrapped) return;
+    const relay=function(c) {
+      command(c);
+      return original.apply(this,arguments);
+    };
+    window.gameCommand=relay;
+    s.wrapped=+(window.gameCommand===relay);
+    // Keep the package's JS fallback in sync. Never replace a native handler.
+    const fallback=handlers().gameCommand;
+    if (fallback && fallback.postMessage===original) fallback.postMessage=relay;
+  }
+  window.__mg15=function() {
+    const r=window.requirejs, ctx=r && r.s && r.s.contexts && r.s.contexts._;
+    let defined=0,waiting=0,broken=0;
+    if (ctx) for (const name of modules) {
+      if (Object.prototype.hasOwnProperty.call(ctx.defined,name)) defined |= bit(name);
+      const row=ctx.registry[name];
+      if (row) waiting |= bit(name);
+      if (row && row.error) broken |= bit(name);
+    }
+    const has=id=>!!document.getElementById(id);
+    if (has('MyPage')) s.dom=1;
+    const h=handlers();
+    const flags=[window.fileTimeStamp,window.jQuery,r,ctx && ctx.config.paths.router,
+      window.nativeCallback,has('baseContainer'),has('commandDiv'),document.hidden,
+      h.magiaSaves,h.magiaPacks,h.gameCommand,h.mgWebVisibility15,window.gameCommand];
+    const mask=flags.reduce((v,f,i)=>f ? v|(1<<i) : v,0);
+    return [s.open,s.loaded,s.failed,mask,defined,waiting,broken,s.errors,s.rejections,
+      s.file,s.line,s.col,s.amd,s.module,s.wrapped,s.commands,s.show,s.hide,s.last,s.dom,s.alias];
+  };
+  listen();
+  // The engine replaces the initial HTML via document.open/write/close.
+  // open() clears listeners. Reattach before the second parser runs scripts.
+  const open=document.open;
+  document.open=function() {
+    const result=open.apply(this,arguments);
+    if (arguments.length<3 && window.__MAGIA_OFFLINE_DOCUMENT__===true) {
+      s.open++;
+      listen();
+      try { attach(); } catch (_) {}
+      // base.js reads this legacy Navigator alias even in WebKit.
+      if (!window.clientInformation && window.navigator) {
+        try { Object.defineProperty(window,'clientInformation',{value:window.navigator,configurable:true}); s.alias=1; } catch (_) {}
+      }
+      const observer=new MutationObserver(function() {
+        if (document.getElementById('MyPage')) { s.dom=1; observer.disconnect(); }
+      });
+      observer.observe(document,{childList:true,subtree:true});
+      setTimeout(()=>observer.disconnect(),60000);
+    }
+    return result;
+  };
+})();
