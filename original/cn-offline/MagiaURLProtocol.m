@@ -2,6 +2,15 @@
 // 对 *.biligame.net 等游戏域名直接由 MagiaEngine 应答，请求不发出进程——
 // 从而绕开证书锁定与死域名，与安卓的 shadowhook 进程内应答等价。
 #import <Foundation/Foundation.h>
+#import "MagiaHostRoute.h"
+#import "MagiaMaintenance.h"
+
+static BOOL isCNConfig(NSURLRequest *request) {
+    NSURLComponents *url=[NSURLComponents componentsWithURL:request.URL resolvingAgainstBaseURL:YES];
+    return [url.scheme.lowercaseString isEqualToString:@"https"] &&
+        magiaHostRoute(url.host.UTF8String)==MagiaCNGame &&
+        magiaMaintenanceGET(request.HTTPMethod.UTF8String,url.percentEncodedPath.UTF8String);
+}
 
 extern void magiaFileLog(NSString *fmt, ...);
 
@@ -44,6 +53,7 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
 
 + (BOOL)canInitWithRequest:(NSURLRequest *)request {
     NSString *host = request.URL.host ?: @"";
+    if (isCNConfig(request)) return YES;
     BOOL yes = NO;
     for (NSString *dead in deadHostSuffixes()) {
         if ([host isEqualToString:dead] || [host hasSuffix:dead]) { yes = YES; break; }
@@ -65,6 +75,12 @@ extern BOOL magiaWebRootExists(void);
     magiaStage(@"url",@"received",YES,[NSString stringWithFormat:@"req=U%d method=%@ path=%@ query=%d",
         _traceID,self.request.HTTPMethod,self.request.URL.path,self.request.URL.query != nil]);
     NSString *path = self.request.URL.path ?: @"/";
+    if (isCNConfig(self.request)) {
+        magiaStage(@"url",@"maintenance_response",YES,[NSString stringWithFormat:
+            @"req=U%d source=local http=200 game_status=0 host_ready=%d",_traceID,magiaEngineIsReady()]);
+        [self answerJSON:[NSString stringWithUTF8String:magiaMaintenanceJSON] status:200];
+        return;
+    }
     // 游戏 API → 引擎；游戏网页/静态资源 → 包内 offline-web/www
     if ([path hasPrefix:@"/magica/api/"]) {
         extern NSString *magiaEarlyReply(NSString *path);

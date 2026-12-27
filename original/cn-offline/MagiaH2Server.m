@@ -1,5 +1,6 @@
-// V12.2: one serial Network.framework queue per connection. Only that queue
+// V13: one serial Network.framework queue per connection. Only that queue
 #include <stdio.h>
+#import "MagiaMaintenance.h"
 #include <stdbool.h>
 // touches nghttp2. Engine replies are delivered asynchronously by stream ID.
 #import "MagiaTlsServer.h"
@@ -330,10 +331,19 @@ static int openSession(MagiaH2Conn *c) {
         return;
     }
     BOOL api=[path hasPrefix:@"/magica/api/"];
+    BOOL maintenance=magiaMaintenanceGET(r.method.UTF8String,r.path.UTF8String);
     NSString *early=magiaEarlyReply(path);
     NSString *detail=[NSString stringWithFormat:@"req=%@ method=%@ path=%@ query=%d early=%d host_ready=%d",
-        r.rid,r.method,path,![path isEqualToString:r.path],early!=nil,magiaEngineIsReady()];
+        r.rid,r.method,path,![path isEqualToString:r.path],(maintenance || early!=nil),magiaEngineIsReady()];
     event(self,@"received",YES,detail);
+    if (maintenance) {
+        NSData *payload=[NSData dataWithBytes:magiaMaintenanceJSON length:sizeof(magiaMaintenanceJSON)-1];
+        event(self,@"maintenance_response",YES,[NSString stringWithFormat:
+            @"req=%@ source=local http=200 game_status=0 bytes=%lu host_ready=%d",
+            r.rid,(unsigned long)payload.length,magiaEngineIsReady()]);
+        [self reply:sid status:200 data:payload type:@"application/json; charset=utf-8"];
+        return;
+    }
     if (api) {
         static dispatch_once_t first;
         dispatch_once(&first,^{ event(self,@"first_api",YES,detail); });

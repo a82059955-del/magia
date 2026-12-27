@@ -4,6 +4,7 @@
 #import <mach-o/loader.h>
 #import <dlfcn.h>
 #include <string.h>
+#import "MagiaMaintenance.h"
 #import <mach/mach.h>
 
 extern "C" void magiaStage(NSString *, NSString *, BOOL, NSString *);
@@ -101,7 +102,9 @@ static NSString *endpoint(uintptr_t session) {
     if (!host.length || host.length>253 || [host rangeOfCharacterFromSet:bad].location!=NSNotFound)
         host=@"unknown";
     NSString *path=parts.percentEncodedPath;
-    NSString *route=[path isEqualToString:@"/magica/api/system/native/getDomainPath"] ?
+    NSString *route=([path isEqualToString:@MAGIA_CONFIG_PATH] ||
+                     [path isEqualToString:@"/magica/api/system/native/getDomainPath"] ||
+                     [path isEqualToString:@"/magica/index.html"]) ?
         path : (!path.length || [path isEqualToString:@"/"] ? @"root_or_empty" : @"other");
     return [NSString stringWithFormat:
         @"endpoint_scheme=%@ host=%@ port=%@ route=%@ domain_present=%d service=network",

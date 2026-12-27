@@ -1,7 +1,6 @@
-// MagiaSpy：网页加载与登录调用间谍。
-// 游戏加载任何网页必经 WKWebView 的加载方法——swizzle 它们记录
-// 目标 URL + 调用者（返回地址 - slide = 反汇编 VA，离线定位决策函数）。
-// 同时记录 CBLGameSdkWrapper 的 checkLogin 调用。
+// Observe WKWebView navigation without recording URLs or query data.
+// Keep the original navigation objects and the application's delegate intact.
+#import "MagiaHostRoute.h"
 #import <Foundation/Foundation.h>
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
@@ -12,29 +11,51 @@ extern "C" int magiaSdkAttemptSeq;
 
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
-static void spyLogCaller(NSString *tag) {
-    magiaStage(@"web", @"load_requested", YES, tag);
+static BOOL isGameIndex(NSURL *url) {
+    return magiaHostRoute(url.host.UTF8String)==MagiaCNGame &&
+        [url.path isEqualToString:@"/magica/index.html"];
 }
 
-// ---- WKWebView loadRequest: ----
-static void (*realLoadRequest)(id, SEL, NSURLRequest *) = NULL;
-static void spyLoadRequest(id self, SEL _cmd, NSURLRequest *req) {
-    spyLogCaller(@"WKWebView loadRequest");
-    if (realLoadRequest) realLoadRequest(self, _cmd, req);
+static void observeIndex(WKWebView *view, unsigned int requestID, int seconds) {
+    __weak WKWebView *weakView=view;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)seconds*NSEC_PER_SEC),
+                   dispatch_get_main_queue(),^{
+        WKWebView *current=weakView;
+        NSURL *url=current.URL;
+        magiaStage(@"web",@"index_snapshot",current!=nil,[NSString stringWithFormat:
+            @"req=W%u delay_s=%d alive=%d loading=%d progress_pct=%ld game_index=%d top_page=%d",
+            requestID,seconds,current!=nil,current.loading,(long)(current.estimatedProgress*100),
+            isGameIndex(url),[url.fragment isEqualToString:@"/TopPage"]]);
+    });
 }
 
-// ---- WKWebView loadFileURL:allowingReadAccessToURL: ----
-static void (*realLoadFileURL)(id, SEL, NSURL *, NSURL *) = NULL;
-static void spyLoadFileURL(id self, SEL _cmd, NSURL *url, NSURL *readAccess) {
-    spyLogCaller(@"WKWebView loadFileURL");
-    if (realLoadFileURL) realLoadFileURL(self, _cmd, url, readAccess);
+static WKNavigation *(*realLoadRequest)(id, SEL, NSURLRequest *);
+static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
+    static unsigned int seq;
+    unsigned int requestID=__atomic_add_fetch(&seq,1,__ATOMIC_RELAXED);
+    BOOL index=isGameIndex(req.URL);
+    magiaStage(@"web",@"load_requested",YES,[NSString stringWithFormat:
+        @"req=W%u kind=request game_index=%d top_page=%d query=%d",requestID,index,
+        [req.URL.fragment isEqualToString:@"/TopPage"],req.URL.query!=nil]);
+    WKNavigation *navigation=realLoadRequest(self,sel,req);
+    if (index) {
+        magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u",requestID]);
+        observeIndex(self,requestID,3);
+        observeIndex(self,requestID,15);
+    }
+    return navigation;
 }
 
-// ---- WKWebView loadHTMLString:baseURL: ----
-static void (*realLoadHTML)(id, SEL, NSString *, NSURL *) = NULL;
-static void spyLoadHTML(id self, SEL _cmd, NSString *html, NSURL *base) {
-    spyLogCaller(@"WKWebView loadHTML");
-    if (realLoadHTML) realLoadHTML(self, _cmd, html, base);
+static WKNavigation *(*realLoadFileURL)(id, SEL, NSURL *, NSURL *);
+static WKNavigation *spyLoadFileURL(id self, SEL sel, NSURL *url, NSURL *readAccess) {
+    magiaStage(@"web",@"load_requested",YES,@"kind=file");
+    return realLoadFileURL(self,sel,url,readAccess);
+}
+
+static WKNavigation *(*realLoadHTML)(id, SEL, NSString *, NSURL *);
+static WKNavigation *spyLoadHTML(id self, SEL sel, NSString *html, NSURL *base) {
+    magiaStage(@"web",@"load_requested",YES,@"kind=html");
+    return realLoadHTML(self,sel,html,base);
 }
 
 // ---- CBLGameSdkWrapper checkLogin ----
@@ -51,17 +72,17 @@ static void spyInstall(void) {
         if (!wk) { magiaFileLog(@"[MagiaSpy] WKWebView 类不存在"); return; }
         Method m1 = class_getInstanceMethod(wk, @selector(loadRequest:));
         if (m1) {
-            realLoadRequest = (void (*)(id, SEL, NSURLRequest *))method_getImplementation(m1);
+            realLoadRequest = (__typeof__(realLoadRequest))method_getImplementation(m1);
             method_setImplementation(m1, (IMP)spyLoadRequest);
         }
         Method m2 = class_getInstanceMethod(wk, @selector(loadFileURL:allowingReadAccessToURL:));
         if (m2) {
-            realLoadFileURL = (void (*)(id, SEL, NSURL *, NSURL *))method_getImplementation(m2);
+            realLoadFileURL = (__typeof__(realLoadFileURL))method_getImplementation(m2);
             method_setImplementation(m2, (IMP)spyLoadFileURL);
         }
         Method m3 = class_getInstanceMethod(wk, @selector(loadHTMLString:baseURL:));
         if (m3) {
-            realLoadHTML = (void (*)(id, SEL, NSString *, NSURL *))method_getImplementation(m3);
+            realLoadHTML = (__typeof__(realLoadHTML))method_getImplementation(m3);
             method_setImplementation(m3, (IMP)spyLoadHTML);
         }
         magiaFileLog(@"[MagiaSpy] WKWebView 三个加载方法已接管");
