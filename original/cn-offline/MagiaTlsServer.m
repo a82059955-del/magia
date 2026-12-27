@@ -41,9 +41,13 @@ static SSLContextRef magiaMakeTlsContext(int fd, unsigned *traceID) {
         if (opts) CFRelease(opts);
         CFRelease(p12);
     }
-    // ALPN：只接受 h2（V12 要求）
-    const uint8_t alpn[] = { 2, 'h', '2' };
-    SSLSetALPNProtocols(ctx, alpn, sizeof(alpn));
+    // ALPN：只接受 h2（V12 要求）。iOS API 为两参：CFArray 的 CFData 列表
+    const uint8_t h2bytes[] = {'h', '2'};
+    CFDataRef h2data = CFDataCreate(NULL, h2bytes, 2);
+    CFArrayRef alpnList = CFArrayCreate(NULL, (const void **)&h2data, 1, NULL);
+    SSLSetALPNProtocols(ctx, alpnList);
+    if (h2data) CFRelease(h2data);
+    if (alpnList) CFRelease(alpnList);
     return ctx;
 }
 
@@ -87,11 +91,17 @@ void magiaServeTls(int fd, unsigned *traceID, void (^onHttp2)(SSLContextRef, uns
         close(fd);
         return;
     }
-    // ALPN 结果
-    const uint8_t *negotiated = NULL;
-    size_t negLen = 0;
-    SSLCopyALPNProtocols(ctx, &negotiated, &negLen);
-    NSString *alpn = negotiated ? [[NSString alloc] initWithBytes:negotiated length:negLen encoding:NSASCIIStringEncoding] : @"none";
+    // ALPN 结果：iOS 两参 API（返回 CFArray，元素为 CFData）
+    CFArrayRef negotiated = NULL;
+    SSLCopyALPNProtocols(ctx, &negotiated);
+    NSString *alpn = @"none";
+    if (negotiated && CFArrayGetCount(negotiated) > 0) {
+        CFDataRef first = CFArrayGetValueAtIndex(negotiated, 0);
+        if (first) alpn = [[NSString alloc] initWithBytes:CFDataGetBytePtr(first)
+                                                   length:CFDataGetLength(first)
+                                                 encoding:NSASCIIStringEncoding] ?: @"?";
+    }
+    if (negotiated) CFRelease(negotiated);
     magiaStage(@"tls", @"tls_handshake_ok", YES, [NSString stringWithFormat:@"conn=H%u dur=%llums", tid, (unsigned long long)dur]);
     magiaStage(@"tls", @"alpn_selected", YES, [NSString stringWithFormat:@"conn=H%u alpn=%@", tid, alpn ?: @"none"]);
     onHttp2(ctx, tid);
