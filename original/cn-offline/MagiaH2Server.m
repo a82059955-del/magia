@@ -211,6 +211,10 @@ static ssize_t magiaH2SendAll(int fd, const uint8_t *data, size_t length) {
     return (ssize_t)sent;
 }
 
+static ssize_t h2ReadForConn(MagiaH2Conn *conn, uint8_t *buf, size_t len);
+static ssize_t h2WriteForConn(MagiaH2Conn *conn, const uint8_t *data, size_t len);
+static void serveConnBody(MagiaH2Conn *conn, int clientPort);
+
 static ssize_t h2_send_cb(nghttp2_session *s, const uint8_t *data, size_t length, int flags, void *ud) {
     MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
     return h2WriteForConn(c, data, length);
@@ -261,8 +265,6 @@ static void serveConnTls(void *ctxPtr, MagiaEngine *engine, int clientPort, unsi
     magiaStage(@"h2", @"accepted", YES, [NSString stringWithFormat:@"conn=H%u client_port=%d tls=1 host_ready=%d", tid, clientPort, magiaEngineIsReady()]);
     serveConnBody(conn, clientPort);
 }
-
-static void serveConnBody(MagiaH2Conn *conn, int clientPort);
 
 static void serveConn(int fd, MagiaEngine *engine, int clientPort) {
     MagiaH2Conn *conn = [MagiaH2Conn new];

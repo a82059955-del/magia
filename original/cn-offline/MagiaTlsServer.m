@@ -44,8 +44,6 @@ static SSLContextRef magiaMakeTlsContext(int fd, unsigned *traceID) {
     // ALPN：只接受 h2（V12 要求）
     const uint8_t alpn[] = { 2, 'h', '2' };
     SSLSetALPNProtocols(ctx, alpn, sizeof(alpn));
-    // 尽力而为的安全设置
-    SSLSetSessionOption(ctx, kSSLSessionOptionBreakOnServerAuth, false);
     return ctx;
 }
 
