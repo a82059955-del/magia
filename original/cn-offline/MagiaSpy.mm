@@ -1,5 +1,5 @@
 // Observe WKWebView navigation without recording URLs or query data.
-// Keep the original navigation objects and the application's delegate intact.
+// Route the CN entry page locally and forward navigation callbacks.
 #import "MagiaHostRoute.h"
 #import <Foundation/Foundation.h>
 #import <mach-o/dyld.h>
@@ -11,21 +11,85 @@ extern "C" int magiaSdkAttemptSeq;
 
 extern "C" void magiaFileLog(NSString *fmt, ...);
 
-static BOOL isGameIndex(NSURL *url) {
-    return magiaHostRoute(url.host.UTF8String)==MagiaCNGame &&
-        [url.path isEqualToString:@"/magica/index.html"];
+#import "MagiaWebHTTP.h"
+extern "C" NSString *magiaWebTicket(void);
+
+static BOOL localIndex(NSURL *url) {
+    return [url.scheme isEqualToString:@"http"] && [url.host isEqualToString:@"127.0.0.1"] &&
+        url.port.integerValue==8982 && [url.path isEqualToString:@"/magica/index.html"];
 }
 
+// Forward optional policy, auth and other decisions to the game's delegate.
+@interface MagiaWebObserver : NSObject <WKNavigationDelegate>
+@property(nonatomic,weak) id<WKNavigationDelegate> original;
+@property(nonatomic) unsigned int requestID;
+@end
+@implementation MagiaWebObserver
+- (BOOL)respondsToSelector:(SEL)sel {
+    return [super respondsToSelector:sel] || [self.original respondsToSelector:sel];
+}
+- (id)forwardingTargetForSelector:(SEL)sel {
+    id target=self.original;
+    return [target respondsToSelector:sel] ? target : [super forwardingTargetForSelector:sel];
+}
+- (void)note:(NSString *)phase view:(WKWebView *)view error:(NSError *)error {
+    magiaStage(@"web",@"web_navigation",error==nil,[NSString stringWithFormat:
+        @"req=W%u phase=%@ local_index=%d hidden=%d domain=%@ code=%ld",
+        self.requestID,phase,localIndex(view.URL),view.hidden,error.domain ?: @"none",(long)error.code]);
+}
+- (void)webView:(WKWebView *)view didStartProvisionalNavigation:(WKNavigation *)nav {
+    [self note:@"start" view:view error:nil];
+    if ([self.original respondsToSelector:_cmd]) [self.original webView:view didStartProvisionalNavigation:nav];
+}
+- (void)webView:(WKWebView *)view didReceiveServerRedirectForProvisionalNavigation:(WKNavigation *)nav {
+    [self note:@"redirect" view:view error:nil];
+    if ([self.original respondsToSelector:_cmd]) [self.original webView:view didReceiveServerRedirectForProvisionalNavigation:nav];
+}
+- (void)webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)nav {
+    [self note:@"commit" view:view error:nil];
+    if ([self.original respondsToSelector:_cmd]) [self.original webView:view didCommitNavigation:nav];
+}
+- (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)nav {
+    [self note:@"finish" view:view error:nil];
+    if ([self.original respondsToSelector:_cmd]) [self.original webView:view didFinishNavigation:nav];
+}
+- (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
+    [self note:@"provisional_failed" view:view error:error];
+    if ([self.original respondsToSelector:_cmd]) [self.original webView:view didFailProvisionalNavigation:nav withError:error];
+}
+- (void)webView:(WKWebView *)view didFailNavigation:(WKNavigation *)nav withError:(NSError *)error {
+    [self note:@"failed" view:view error:error];
+    if ([self.original respondsToSelector:_cmd]) [self.original webView:view didFailNavigation:nav withError:error];
+}
+@end
+
+static char observerKey;
 static void observeIndex(WKWebView *view, unsigned int requestID, int seconds) {
     __weak WKWebView *weakView=view;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)seconds*NSEC_PER_SEC),
                    dispatch_get_main_queue(),^{
         WKWebView *current=weakView;
-        NSURL *url=current.URL;
+        MagiaWebObserver *watch=objc_getAssociatedObject(current,&observerKey);
+        if (current && watch.requestID!=requestID) return;
+        BOOL local=localIndex(current.URL);
         magiaStage(@"web",@"index_snapshot",current!=nil,[NSString stringWithFormat:
-            @"req=W%u delay_s=%d alive=%d loading=%d progress_pct=%ld game_index=%d top_page=%d",
+            @"req=W%u delay_s=%d alive=%d loading=%d progress_pct=%ld local_index=%d hidden=%d delegate=%d",
             requestID,seconds,current!=nil,current.loading,(long)(current.estimatedProgress*100),
-            isGameIndex(url),[url.fragment isEqualToString:@"/TopPage"]]);
+            local,current.hidden,current && current.navigationDelegate==watch]);
+        if (!local) return;
+        NSString *probe=@"[document.readyState==='complete',!!window.iosGame,"
+            @"!!window.__MAGIA_OFFLINE_DOCUMENT__,location.hash==='#/MyPage',"
+            @"!!document.getElementById('MyPage'),!!document.body && document.body.innerText.startsWith('启动失败'),"
+            @"!!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.magiaSaves)]";
+        [current evaluateJavaScript:probe completionHandler:^(id result,NSError *error){
+            BOOL valid=!error && [result isKindOfClass:NSArray.class] && [result count]==7;
+            if (valid) for (id n in (NSArray *)result) if (![n isKindOfClass:NSNumber.class]) valid=NO;
+            NSArray *a=valid ? result : nil;
+            magiaStage(@"web",@"web_js_state",valid,[NSString stringWithFormat:
+                @"req=W%u delay_s=%d complete=%d game=%d offline=%d my_route=%d my_dom=%d boot_error=%d saves_bridge=%d error=%ld",
+                requestID,seconds,[a[0] boolValue],[a[1] boolValue],[a[2] boolValue],[a[3] boolValue],
+                [a[4] boolValue],[a[5] boolValue],[a[6] boolValue],(long)error.code]);
+        }];
     });
 }
 
@@ -33,16 +97,40 @@ static WKNavigation *(*realLoadRequest)(id, SEL, NSURLRequest *);
 static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     static unsigned int seq;
     unsigned int requestID=__atomic_add_fetch(&seq,1,__ATOMIC_RELAXED);
-    BOOL index=isGameIndex(req.URL);
+    NSURLComponents *url=[NSURLComponents componentsWithURL:req.URL resolvingAgainstBaseURL:YES];
+    BOOL index=[req.HTTPMethod isEqualToString:@"GET"] &&
+        [url.scheme.lowercaseString isEqualToString:@"https"] && (!url.port || url.port.integerValue==443) &&
+        magiaHostRoute(url.host.UTF8String)==MagiaCNGame &&
+        [url.percentEncodedPath isEqualToString:@"/magica/index.html"];
     magiaStage(@"web",@"load_requested",YES,[NSString stringWithFormat:
         @"req=W%u kind=request game_index=%d top_page=%d query=%d",requestID,index,
         [req.URL.fragment isEqualToString:@"/TopPage"],req.URL.query!=nil]);
-    WKNavigation *navigation=realLoadRequest(self,sel,req);
-    if (index) {
-        magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u",requestID]);
-        observeIndex(self,requestID,3);
-        observeIndex(self,requestID,15);
+    if (!index) return realLoadRequest(self,sel,req);
+    NSString *ticket=magiaWebTicket();
+    if (!ticket) {
+        magiaStage(@"web",@"index_navigation",NO,@"listener_unavailable");
+        return nil;
     }
+    NSURLComponents *dest=[NSURLComponents componentsWithString:@MAGIA_WEB_ORIGIN @"/magica/index.html"];
+    dest.percentEncodedQuery=url.percentEncodedQuery;
+    dest.percentEncodedFragment=url.percentEncodedFragment;
+    NSMutableURLRequest *local=[NSMutableURLRequest requestWithURL:dest.URL
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:60];
+    [local setValue:ticket forHTTPHeaderField:@"X-Magia-Entry"];
+    WKWebView *view=self;
+    MagiaWebObserver *watch=objc_getAssociatedObject(view,&observerKey);
+    if (!watch || view.navigationDelegate!=watch) {
+        watch=[MagiaWebObserver new];
+        watch.original=view.navigationDelegate;
+        objc_setAssociatedObject(view,&observerKey,watch,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        view.navigationDelegate=watch;
+    }
+    watch.requestID=requestID;
+    WKNavigation *navigation=realLoadRequest(self,sel,local);
+    magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u local=1",requestID]);
+    observeIndex(view,requestID,3);
+    observeIndex(view,requestID,15);
+    observeIndex(view,requestID,45);
     return navigation;
 }
 
