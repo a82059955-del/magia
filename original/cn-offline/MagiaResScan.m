@@ -57,8 +57,8 @@ static void magiaResScan(void) {
         for (NSString *db in gDbFiles) {
             magiaFileLog(@"[MagiaResScan] 数据库文件: %@", db);
         }
-        magiaStage(@"res", @"scan_done", YES,
-                   [NSString stringWithFormat:@"files=%llu bytes=%llu dirs1=%lu db=%lu",
+        magiaStage(@"res", @"shallow_scan", YES,
+                   [NSString stringWithFormat:@"depth_limit=2 files=%llu bytes=%llu dirs1=%lu db=%lu",
                     (unsigned long long)gScanFiles, (unsigned long long)gScanBytes,
                     (unsigned long)gScanDirs1.count, (unsigned long)gDbFiles.count]);
     } else {
@@ -132,35 +132,24 @@ static void magiaDbInspect(NSString *dbPath);
 static void magiaResScanFull(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *home = NSHomeDirectory();
-    NSArray *paths = @[
-        @[@"Documents", [home stringByAppendingPathComponent:@"Documents"]],
-        @[@"AppSupport", [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject substringToIndex:0]],
-        @[@"Caches", [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject substringToIndex:0]],
-        @[@"tmp", NSTemporaryDirectory()],
-    ];
     NSMutableString *summary = [NSMutableString string];
-    for (NSArray *pair in paths) {
+    // 直接使用系统返回的真实目录（修复 substringToIndex:0 空串 bug）
+    NSString *asDir = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *caDir = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+    NSArray *realPaths = @[
+        @[@"Documents", [home stringByAppendingPathComponent:@"Documents"]],
+        @[@"AppSupport", asDir ?: @""],
+        @[@"Caches", caDir ?: @""],
+        @[@"tmp", NSTemporaryDirectory() ?: @""],
+    ];
+    for (NSArray *pair in realPaths) {
         NSString *label = pair[0];
-        NSString *dir = pair[1] ?: @"";
-        if (![label isEqualToString:@"AppSupport"] && ![label isEqualToString:@"Caches"]) {
-            dir = [home stringByAppendingPathComponent:label];
-        }
-        if (label.length == 0) continue;
-        if (![fm fileExistsAtPath:dir]) { [summary appendFormat:@" %@=missing", label]; continue; }
+        NSString *dir = pair[1];
+        if (dir.length == 0 || ![fm fileExistsAtPath:dir]) { [summary appendFormat:@" %@=missing", label]; continue; }
         NSMutableString *det = [NSMutableString string];
         uint64_t alloc = 0;
         countDir(dir, det, &alloc);
-        [summary appendFormat:@" %@(%@)=%@", label, dir, det];
-    }
-    // Application Support / Caches 的真实路径
-    NSString *asDir = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *caDir = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
-    for (NSString *d in @[asDir, caDir]) {
-        if (![fm fileExistsAtPath:d]) continue;
-        NSMutableString *det = [NSMutableString string];
-        uint64_t alloc = 0;
-        countDir(d, det, &alloc);
-        [summary appendFormat:@" %@=%@", d.lastPathComponent, det];
+        [summary appendFormat:@" %@=%@", label, det];
     }
     magiaFileLog(@"[MagiaResScan] 数据目录全览:%@", summary);
     magiaStage(@"res", @"data_dirs", YES, summary);
@@ -209,11 +198,34 @@ static void magiaDbInspect(NSString *dbPath) {
         magiaFileLog(@"[MagiaResScan] db 表: %@ 路径: %@", tables, dbPath);
     }
     sqlite3_finalize(st);
-    for (NSString *tbl in @[@"download_asset", @"asset_json"]) {
+    for (NSString *tbl in @[@"download_asset", @"asset_json", @"delete_asset"]) {
         if (sqlite3_prepare_v2(db, [[NSString stringWithFormat:@"SELECT count(*) FROM %@", tbl] UTF8String], -1, &st, NULL) == SQLITE_OK) {
             if (sqlite3_step(st) == SQLITE_ROW) {
                 magiaFileLog(@"[MagiaResScan] db %@ 行数: %d", tbl, sqlite3_column_int(st, 0));
             }
+        }
+        sqlite3_finalize(st); st = NULL;
+    }
+    // 四类资源抽样（可复现：ORDER BY path LIMIT 25）
+    const char *cats[] = {"resource/movie/%", "resource/image_native/%", "resource/scenario/%", "resource/sound_native/%"};
+    const char *catNames[] = {"movie", "image_native", "scenario", "sound_native"};
+    NSString *asRoot = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject
+                        stringByAppendingPathComponent:@"madomagi"];
+    for (int ci = 0; ci < 4; ci++) {
+        NSString *q = [NSString stringWithFormat:@"SELECT path FROM download_asset WHERE path LIKE '%s' ORDER BY path LIMIT 25", cats[ci]];
+        if (sqlite3_prepare_v2(db, q.UTF8String, -1, &st, NULL) == SQLITE_OK) {
+            int n = 0, missing = 0;
+            while (sqlite3_step(st) == SQLITE_ROW) {
+                const char *pth = (const char *)sqlite3_column_text(st, 0);
+                if (!pth) continue;
+                n++;
+                NSString *fp = [asRoot stringByAppendingPathComponent:@(pth)];
+                if (![[NSFileManager defaultManager] fileExistsAtPath:fp]) {
+                    missing++;
+                    if (missing <= 5) magiaFileLog(@"[MagiaResScan] 样本缺失 %s: %s", catNames[ci], pth);
+                }
+            }
+            magiaFileLog(@"[MagiaResScan] 抽样 %s: %d 条, 缺失 %d", catNames[ci], n, missing);
         }
         sqlite3_finalize(st); st = NULL;
     }

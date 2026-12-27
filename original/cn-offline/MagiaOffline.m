@@ -174,7 +174,7 @@ static void importResources(void) {
         magiaStage(@"host", @"import_done", gMergeFail == 0,
                    [NSString stringWithFormat:@"ok=%d fail=%d skip=%d", gMergeOK, gMergeFail, gMergeSkip]);
         NSString *asMadomagi = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"madomagi"];
-        NSArray *keys = @[@"magica/asset_main.json", @"magica/asset_config.json", @"magica/cn_base_done.flag", @"magomagi.db"];
+        NSArray *keys = @[@"magica/asset_main.json", @"magica/asset_config.json", @"magica/cn_base_done.flag", @"madomagi.db"];
         NSMutableString *check = [NSMutableString string];
         for (NSString *k in keys) {
             NSString *fp = [asMadomagi stringByAppendingPathComponent:k];

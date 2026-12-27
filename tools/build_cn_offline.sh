@@ -10,12 +10,21 @@ GAME="${2:?缺已补丁游戏二进制名}"
 OUT="${3:-cn-madoka-offline-test}"
 cd "build/cn-offline"
 
-# 1) 同步源码
-for f in MagiaOffline MagiaEngine MagiaInterceptor MagiaURLProtocol MagiaSdkReplies \
-         MagiaConnectObserve MagiaRedirect MagiaRebind MagiaH2Server MagiaLog \
-         MagiaSpy MagiaSdkLogin MagiaStage MagiaResScan; do
-  cp "../../original/cn-offline/$f.m" . 2>/dev/null || cp "../../original/cn-offline/$f.mm" . 2>/dev/null
-  cp "../../original/cn-offline/$f.c" . 2>/dev/null || true
+# 1) 同步源码（显式列出，缺文件立即报错退出）
+SRC_M="MagiaOffline MagiaEngine MagiaInterceptor MagiaURLProtocol MagiaSdkReplies MagiaConnectObserve MagiaRedirect MagiaH2Server MagiaLog MagiaSdkLogin MagiaStage MagiaResScan"
+SRC_MM="MagiaSpy"
+SRC_C="MagiaRebind"
+for f in $SRC_M; do
+  [ -f "../../original/cn-offline/$f.m" ] || { echo "缺源文件: $f.m"; exit 1; }
+  cp "../../original/cn-offline/$f.m" .
+done
+for f in $SRC_MM; do
+  [ -f "../../original/cn-offline/$f.mm" ] || { echo "缺源文件: $f.mm"; exit 1; }
+  cp "../../original/cn-offline/$f.mm" .
+done
+for f in $SRC_C; do
+  [ -f "../../original/cn-offline/$f.c" ] || { echo "缺源文件: $f.c"; exit 1; }
+  cp "../../original/cn-offline/$f.c" .
 done
 
 # 2) 编译 dylib（iOS arm64，nghttp2 静态库，sqlite3）

@@ -6,7 +6,10 @@
 
 extern void magiaFileLog(NSString *fmt, ...);
 
-static NSString *gBuildId = @"boot-diag-04a";
+#ifndef MAGIA_BUILD_ID
+#define MAGIA_BUILD_ID "boot-diag-dev"
+#endif
+static NSString *gBuildId = @(MAGIA_BUILD_ID);
 static NSString *gRunId = @"R00";
 static uint64_t gStartMs = 0;
 
