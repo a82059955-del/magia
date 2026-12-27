@@ -104,7 +104,7 @@ static NSString *endpoint(uintptr_t session) {
     NSString *route=[path isEqualToString:@"/magica/api/system/native/getDomainPath"] ?
         path : (!path.length || [path isEqualToString:@"/"] ? @"root_or_empty" : @"other");
     return [NSString stringWithFormat:
-        @"endpoint_scheme=%@ host=%@ port=%@ route=%@ domain_present=%d service=h2c",
+        @"endpoint_scheme=%@ host=%@ port=%@ route=%@ domain_present=%d service=network",
         (tls || http) ? scheme : @"unknown",host,
         parts.port.stringValue ?: (tls ? @"443" : (http ? @"80" : @"unknown")),route,domain.length>0];
 }
@@ -184,6 +184,8 @@ static void sampleScenes(BOOL force) {
         api.needsSDK ? (int)*api.needsSDK : -1, magiaEngineIsReady(),
         ready ? (layers.count ? [layers componentsJoinedByString:@","] : @"none") : @"unobserved"];
     if (force || ![previous isEqualToString:state]) magiaStage(@"scene", @"scene_snapshot", ready, state);
+    if (ready && previous && ![previous isEqualToString:state])
+        magiaStage(@"scene",@"scene_transition",YES,state);
     previous = state;
     static NSString *lastNative;
     NSString *snapshot = ready ? nativeState(manager,enter,error) : @"unobserved";

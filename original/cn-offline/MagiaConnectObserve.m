@@ -40,7 +40,7 @@ int magia_interposed_connect(int fd, const struct sockaddr *addr, socklen_t len)
             // Pair the local client with the accepted H2 socket even on
             // nonblocking connects. A missing local port is not a failure.
             int sourcePort=-1;
-            if (loopback==1 && port==8980 && (rc==0 || pending)) {
+            if (loopback==1 && (port==8980 || port==8981) && (rc==0 || pending)) {
                 struct sockaddr_storage local={0};
                 socklen_t size=sizeof(local);
                 if (getsockname(fd,(struct sockaddr *)&local,&size)==0 &&

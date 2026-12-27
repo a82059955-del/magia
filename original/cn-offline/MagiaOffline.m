@@ -62,13 +62,7 @@ static void bootEngine(void) {
     gEngine = [[MagiaEngine alloc] initWithEnginePath:enginePath masterPath:masterPath
                                               storage:storage
                                               onEvent:^(NSString *kind) { magiaLog(@"event: %@", kind); }];
-    // h2c 监听立刻起（不等引擎就绪）：游戏首个请求在启动头几秒，
-    // 引擎队列里 dispatch 会排在 prepare 之后，自动等待就绪再应答
-    if ([MagiaH2Server.shared startOnPort:8980 engine:gEngine]) {
-        magiaLog(@"h2c 服务端已启动（引擎就绪前先监听，请求排队等待）");
-    } else {
-        magiaLog(@"h2c 服务端启动失败");
-    }
+    // Submit prepare before listeners can enqueue engine work.
     magiaStage(@"host", @"engine_boot_submit", YES, nil);
     [gEngine prepare:^(BOOL ok, NSString *detail) {
         magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
@@ -78,9 +72,11 @@ static void bootEngine(void) {
             [MagiaURLProtocol setEngine:gEngine];
             [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
             magiaStage(@"host", @"routes_ready", YES, nil);
-            magiaLog(@"网络接管就绪（协议层+静态网页+h2c）");
+            magiaLog(@"引擎及网页路由已就绪");
         }
     }];
+    BOOL submitted=[MagiaH2Server.shared startOnPort:8980 engine:gEngine];
+    magiaStage(@"service",@"listener_submitted",submitted,@"backend=network");
 }
 
 static void showMarker(void) {

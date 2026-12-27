@@ -1,8 +1,8 @@
 #pragma once
 #import <Foundation/Foundation.h>
-#import <Security/Security.h>
-#import <Security/SecureTransport.h>
+#import <Network/Network.h>
 #include "MagiaTransport.h"
+#include "MagiaH2Wire.h"
 
-// Borrowed context and socket, valid only for the synchronous callback.
-void magiaServeTls(MagiaSocket *io, unsigned tid, void (^onHttp2)(SSLContextRef));
+nw_listener_t magiaListener(uint16_t port,BOOL tls);
+BOOL magiaNegotiatedH2(nw_connection_t connection,unsigned tid);

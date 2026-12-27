@@ -1,414 +1,428 @@
-// MagiaH2Server：进程内 HTTP/2（TLS / h2c）应答服务端。
-// 原生自研 http2 栈指向 API 主机的连接被 getaddrinfo 插桩重定向到
-// 127.0.0.1:<port>，本服务端以 nghttp2 服务端会话应答，请求交给 MagiaEngine。
-// 模型：每连接单请求串行（与游戏原生调用模式一致）。
+// V12.2: one serial Network.framework queue per connection. Only that queue
+#include <stdio.h>
+#include <stdbool.h>
+// touches nghttp2. Engine replies are delivered asynchronously by stream ID.
 #import "MagiaTlsServer.h"
-#import <sys/socket.h>
-#import <netinet/in.h>
-#import <arpa/inet.h>
-#include <nghttp2/nghttp2.h>
-#include <errno.h>
-#include <string.h>
+extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
 extern BOOL magiaEngineIsReady(void);
+extern NSString *magiaFakeSdkReply(NSString *);
+extern NSString *magiaEarlyReply(NSString *);
 
 @interface MagiaEngine : NSObject
-- (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body;
+- (void)enqueueMethod:(NSString *)method path:(NSString *)path body:(NSString *)body
+             canStart:(BOOL (^)(void))canStart complete:(void (^)(NSString *))complete;
+@end
+
+@interface MagiaStream : NSObject
+@property(nonatomic,copy) NSString *method,*path,*rid;
+@property(nonatomic,strong) NSMutableData *input;
+@property(nonatomic,strong) NSData *output;
+@property(nonatomic) NSUInteger offset,headerBytes;
+@property(nonatomic) uint64_t started;
+@property(nonatomic) BOOL dispatched,submitted;
+@property(atomic) BOOL cancelled;
+@end
+@implementation MagiaStream
+@end
+
+@interface MagiaH2Conn : NSObject
+@property(nonatomic,strong) nw_connection_t wire;
+@property(nonatomic,strong) dispatch_queue_t queue;
+@property(nonatomic,strong) MagiaEngine *engine;
+@property(nonatomic,strong) NSMutableDictionary<NSNumber *,MagiaStream *> *streams;
+@property(nonatomic) nghttp2_session *session;
+@property(nonatomic) unsigned tid;
+@property(nonatomic) BOOL tls,closed,sending,started;
+@property(nonatomic) uint64_t active,sendStart;
+@property(nonatomic) size_t prefix;
+- (void)start;
+- (void)flush;
+- (void)receive;
+- (void)route:(int32_t)sid;
+- (void)stop:(NSString *)reason;
+@end
+
+static void event(MagiaH2Conn *c,NSString *name,BOOL ok,NSString *extra) {
+    magiaStage(@"h2",name,ok,[NSString stringWithFormat:@"conn=H%u %@",c.tid,extra ?: @""]);
+}
+static NSString *failure(nw_error_t err) {
+    return err ? [NSString stringWithFormat:@"domain=%d code=%d",
+        (int)nw_error_get_error_domain(err),nw_error_get_error_code(err)] : @"error=none";
+}
+static int beginRequest(nghttp2_session *s,const nghttp2_frame *f,void *ud) {
+    if (f->hd.type!=NGHTTP2_HEADERS || f->headers.cat!=NGHTTP2_HCAT_REQUEST) return 0;
+    MagiaH2Conn *c=(__bridge MagiaH2Conn *)ud;
+    int32_t sid=f->hd.stream_id;
+    MagiaStream *r=[MagiaStream new];
+    r.rid=[NSString stringWithFormat:@"H%u.%d",c.tid,sid];
+    r.input=[NSMutableData data];
+    r.started=magiaIOTime();
+    c.streams[@(sid)]=r;
+    return 0;
+}
+static int header(nghttp2_session *s,const nghttp2_frame *f,const uint8_t *n,size_t nl,
+                  const uint8_t *v,size_t vl,uint8_t flags,void *ud) {
+    if (f->headers.cat!=NGHTTP2_HCAT_REQUEST) return 0;
+    MagiaH2Conn *c=(__bridge MagiaH2Conn *)ud;
+    MagiaStream *r=c.streams[@(f->hd.stream_id)];
+    if (!r || nl+vl>65536-r.headerBytes) return NGHTTP2_ERR_TEMPORAL_CALLBACK_FAILURE;
+    r.headerBytes+=nl+vl;
+    if (nl==7 && !memcmp(n,":method",7))
+        r.method=[[NSString alloc] initWithBytes:v length:vl encoding:NSUTF8StringEncoding];
+    if (nl==5 && !memcmp(n,":path",5))
+        r.path=[[NSString alloc] initWithBytes:v length:vl encoding:NSUTF8StringEncoding];
+    return 0;
+}
+static int chunk(nghttp2_session *s,uint8_t flags,int32_t sid,const uint8_t *data,size_t len,void *ud) {
+    MagiaH2Conn *c=(__bridge MagiaH2Conn *)ud;
+    MagiaStream *r=c.streams[@(sid)];
+    if (!r || r.cancelled) return 0;
+    if (len>16*1024*1024-r.input.length) {
+        r.cancelled=YES;
+        nghttp2_submit_rst_stream(s,NGHTTP2_FLAG_NONE,sid,NGHTTP2_ENHANCE_YOUR_CALM);
+        return 0;
+    }
+    [r.input appendBytes:data length:len];
+    return 0;
+}
+static int frameReceived(nghttp2_session *s,const nghttp2_frame *f,void *ud) {
+    MagiaH2Conn *c=(__bridge MagiaH2Conn *)ud;
+    if (f->hd.type==NGHTTP2_SETTINGS)
+        event(c,@"settings_received",YES,[NSString stringWithFormat:@"ack=%d count=%zu",
+            !!(f->hd.flags&NGHTTP2_FLAG_ACK),f->settings.niv]);
+    if ((f->hd.type==NGHTTP2_DATA || f->hd.type==NGHTTP2_HEADERS) &&
+        (f->hd.flags&NGHTTP2_FLAG_END_STREAM)) {
+        int32_t sid=f->hd.stream_id;
+        // Leave nghttp2_session_mem_recv before submitting a response.
+        dispatch_async(c.queue,^{ [c route:sid]; });
+    }
+    return 0;
+}
+static int streamClosed(nghttp2_session *s,int32_t sid,uint32_t code,void *ud) {
+    MagiaH2Conn *c=(__bridge MagiaH2Conn *)ud;
+    c.streams[@(sid)].cancelled=YES;
+    c.streams[@(sid)].output=nil;
+    [c.streams removeObjectForKey:@(sid)];
+    event(c,@"stream_closed",!code,[NSString stringWithFormat:@"req=H%u.%d code=%u",c.tid,sid,code]);
+    return 0;
+}
+static ssize_t responseBytes(nghttp2_session *s,int32_t sid,uint8_t *buf,size_t size,
+                             uint32_t *flags,nghttp2_data_source *src,void *ud) {
+    MagiaH2Conn *c=(__bridge MagiaH2Conn *)ud;
+    MagiaStream *r=c.streams[@(sid)];
+    if (!r || !r.output) return NGHTTP2_ERR_TEMPORAL_CALLBACK_FAILURE;
+    size_t n=MIN(size,r.output.length-r.offset);
+    if (n) memcpy(buf,(const uint8_t *)r.output.bytes+r.offset,n);
+    r.offset+=n;
+    if (r.offset==r.output.length) *flags|=NGHTTP2_DATA_FLAG_EOF;
+    return (ssize_t)n;
+}
+static int openSession(MagiaH2Conn *c) {
+    nghttp2_session_callbacks *cb=NULL;
+    int rc=nghttp2_session_callbacks_new(&cb);
+    if (rc) return rc;
+    nghttp2_session_callbacks_set_on_begin_headers_callback(cb,beginRequest);
+    nghttp2_session_callbacks_set_on_header_callback(cb,header);
+    nghttp2_session_callbacks_set_on_data_chunk_recv_callback(cb,chunk);
+    nghttp2_session_callbacks_set_on_frame_recv_callback(cb,frameReceived);
+    nghttp2_session_callbacks_set_on_stream_close_callback(cb,streamClosed);
+    nghttp2_session *s=NULL;
+    rc=nghttp2_session_server_new(&s,cb,(__bridge void *)c);
+    nghttp2_session_callbacks_del(cb);
+    if (rc) return rc;
+    c.session=s;
+    return magiaSettings(s);
+}
+
+@implementation MagiaH2Conn
+- (void)stop:(NSString *)reason {
+    if (_closed) return;
+    _closed=YES;
+    event(self,@"connection_end",YES,reason);
+    for (MagiaStream *r in _streams.allValues) { r.cancelled=YES; r.output=nil; }
+    [_streams removeAllObjects];
+    if (_session) { nghttp2_session_del(_session); _session=NULL; }
+    nw_connection_cancel(_wire);
+    _wire=nil;
+}
+
+- (void)flush {
+    if (_closed || _sending || !_session) return;
+    const uint8_t *out=NULL;
+    ssize_t n=nghttp2_session_mem_send(_session,&out);
+    if (n<0) {
+        event(self,@"serialize_failed",NO,[NSString stringWithFormat:@"rc=%zd",n]);
+        [self stop:@"serialize"];
+        return;
+    }
+    if (!n) {
+        if (!nghttp2_session_want_read(_session) && !nghttp2_session_want_write(_session))
+            [self stop:@"session_done"];
+        return;
+    }
+    // DISPATCH_DATA_DESTRUCTOR_DEFAULT copies the transient nghttp2 buffer.
+    dispatch_data_t data=dispatch_data_create(out,(size_t)n,_queue,DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    _sending=YES;
+    _sendStart=magiaIOTime();
+    nw_connection_send(_wire,data,NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT,true,^(nw_error_t err){
+        if (self.closed) return;
+        self.sending=NO;
+        if (err) {
+            event(self,@"write_failed",NO,failure(err));
+            [self stop:@"send_error"];
+            return;
+        }
+        self.active=magiaIOTime();
+        if (!self.started) {
+            self.started=YES;
+            event(self,@"h2_session_ready",YES,@"settings_sent=1");
+        }
+        [self flush];
+    });
+}
+
+- (void)receive {
+    if (_closed) return;
+    nw_connection_receive(_wire,1,65536,^(dispatch_data_t data,nw_content_context_t context,
+                                        bool complete,nw_error_t err){
+        if (self.closed) return;
+        if (data && dispatch_data_get_size(data)) {
+            const void *bytes=NULL;
+            size_t n=0;
+            __attribute__((objc_precise_lifetime)) dispatch_data_t mapped=dispatch_data_create_map(data,&bytes,&n);
+            if (!mapped || !bytes) { [self stop:@"map_error"]; return; }
+            self.active=magiaIOTime();
+            if (self.prefix<24) {
+                int check=magiaPreface(&self->_prefix,bytes,n);
+                if (check) event(self,@"client_preface",check>0,[NSString stringWithFormat:@"tls=%d",self.tls]);
+                if (check<0) { [self stop:@"bad_preface"]; return; }
+            }
+            int rc=magiaFeed(self.session,bytes,n);
+            if (rc) {
+                event(self,@"frame_error",NO,[NSString stringWithFormat:@"rc=%d",rc]);
+                [self stop:@"frame_error"];
+                return;
+            }
+            [self flush];
+        }
+        if (err || complete) {
+            event(self,@"recv_end",!err,failure(err));
+            [self stop:@"peer_end"];
+        } else [self receive];
+    });
+}
+
+- (void)watch {
+    __weak MagiaH2Conn *weak=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),_queue,^{
+        MagiaH2Conn *c=weak;
+        if (!c || c.closed) return;
+        uint64_t now=magiaIOTime();
+        if ((!c.session && now-c.active>=10000) || (c.sending && now-c.sendStart>=15000)
+            || now-c.active>=60000) {
+            event(c,@"timeout",NO,!c.session ? @"phase=ready" : c.sending ? @"phase=send" : @"phase=idle");
+            [c stop:@"timeout"];
+            return;
+        }
+        [c watch];
+    });
+}
+
+- (void)start {
+    _streams=[NSMutableDictionary dictionary];
+    _queue=dispatch_queue_create("magia.h2.connection",DISPATCH_QUEUE_SERIAL);
+    _active=magiaIOTime();
+    nw_endpoint_t peer=nw_connection_copy_endpoint(_wire);
+    event(self,@"accepted",YES,[NSString stringWithFormat:@"tls=%d client_port=%u host_ready=%d",
+        _tls,peer ? (unsigned)nw_endpoint_get_port(peer) : 0,magiaEngineIsReady()]);
+    if (_tls) magiaStage(@"tls",@"tls_start",YES,[NSString stringWithFormat:@"conn=H%u",_tid]);
+    nw_connection_set_queue(_wire,_queue);
+    nw_connection_set_state_changed_handler(_wire,^(nw_connection_state_t state,nw_error_t err){
+        if (self.closed) return;
+        if (state==nw_connection_state_failed || state==nw_connection_state_cancelled) {
+            event(self,self.tls && !self.session ? @"tls_handshake_failed" : @"connection_failed",NO,failure(err));
+            [self stop:@"transport"];
+        } else if (state==nw_connection_state_ready && !self.session) {
+            if (self.tls) {
+                magiaStage(@"tls",@"tls_handshake_ok",YES,[NSString stringWithFormat:
+                    @"conn=H%u dur_ms=%llu",self.tid,(unsigned long long)(magiaIOTime()-self.active)]);
+                if (!magiaNegotiatedH2(self.wire,self.tid)) { [self stop:@"alpn"]; return; }
+            }
+            int rc=openSession(self);
+            if (rc) {
+                event(self,@"session_failed",NO,[NSString stringWithFormat:@"rc=%d",rc]);
+                [self stop:@"open"];
+                return;
+            }
+            [self flush];
+            [self receive];
+        }
+    });
+    [self watch];
+    nw_connection_start(_wire);
+}
+
+- (void)reply:(int32_t)sid status:(NSInteger)status data:(NSData *)payload type:(NSString *)type {
+    MagiaStream *r=_streams[@(sid)];
+    if (_closed || !r || r.submitted || r.cancelled) return;
+    r.submitted=YES;
+    r.output=payload;
+    char digits[4];
+    snprintf(digits,sizeof(digits),"%03d",(int)status);
+    const char *mime=type.UTF8String;
+    nghttp2_nv headers[]={
+        {(uint8_t *)":status",(uint8_t *)digits,7,3,NGHTTP2_NV_FLAG_NONE},
+        {(uint8_t *)"content-type",(uint8_t *)mime,12,strlen(mime),NGHTTP2_NV_FLAG_NONE}
+    };
+    nghttp2_data_provider provider={0};
+    provider.read_callback=responseBytes;
+    int rc=nghttp2_submit_response(_session,sid,headers,2,payload.length ? &provider : NULL);
+    event(self,@"response_submitted",rc==0,[NSString stringWithFormat:
+        @"req=%@ status=%ld bytes=%lu rc=%d dur_ms=%llu",r.rid,(long)status,
+        (unsigned long)payload.length,rc,(unsigned long long)(magiaIOTime()-r.started)]);
+    if (rc && nghttp2_submit_rst_stream(_session,NGHTTP2_FLAG_NONE,sid,NGHTTP2_INTERNAL_ERROR)) {
+        [self stop:@"reset_failed"];
+        return;
+    }
+    [self flush];
+}
+
+- (void)api:(int32_t)sid json:(NSString *)json source:(NSString *)source {
+    MagiaStream *r=_streams[@(sid)];
+    if (_closed || !r || r.submitted || r.cancelled) return;
+    NSData *input=[json dataUsingEncoding:NSUTF8StringEncoding];
+    id obj=input.length ? [NSJSONSerialization JSONObjectWithData:input options:0 error:NULL] : nil;
+    NSInteger status=200;
+    if ([obj isKindOfClass:NSDictionary.class] && [obj[@"status"] isKindOfClass:NSNumber.class]) {
+        status=[obj[@"status"] integerValue];
+        obj=obj[@"body"];
+    }
+    BOOL dict=[obj isKindOfClass:NSDictionary.class];
+    BOOL valid=status>=200 && status<=599 && (dict || [obj isKindOfClass:NSArray.class]);
+    NSData *payload=valid ? [NSJSONSerialization dataWithJSONObject:obj options:0 error:NULL] : nil;
+    BOOL success=dict && [obj[@"resultCode"] isEqual:@"success"];
+    if ([[r.path componentsSeparatedByString:@"?"].firstObject isEqualToString:@"/magica/api/system/native/getDomainPath"]) {
+        // A valid JSON envelope alone cannot prove CN domain configuration is complete.
+        BOOL minimal=dict && [obj count]==1 && obj[@"resultCode"]!=nil;
+        event(self,@"domain_response_shape",dict && !minimal,[NSString stringWithFormat:
+            @"req=%@ result_only=%d schema_verified=0",r.rid,minimal]);
+    }
+    event(self,@"api_response",payload && status<400,[NSString stringWithFormat:
+        @"req=%@ source=%@ status=%ld json_valid=%d fields=%lu result=%@",
+        r.rid,source,(long)status,payload!=nil,dict ? (unsigned long)[obj count] : 0UL,
+        success ? @"success" : (dict && obj[@"resultCode"] ? @"other" : @"absent")]);
+    if (!payload) {
+        status=502;
+        payload=[@"{\"resultCode\":\"error\",\"errorCode\":\"invalid_response\"}" dataUsingEncoding:NSUTF8StringEncoding];
+    }
+    [self reply:sid status:status data:payload type:@"application/json; charset=utf-8"];
+}
+
+- (void)route:(int32_t)sid {
+    MagiaStream *r=_streams[@(sid)];
+    if (_closed || !r || r.dispatched || r.cancelled) return;
+    r.dispatched=YES;
+    NSString *path=[r.path componentsSeparatedByString:@"?"].firstObject;
+    NSString *body=[[NSString alloc] initWithData:r.input encoding:NSUTF8StringEncoding];
+    r.input=nil;
+    if (!r.method.length || ![path hasPrefix:@"/"] || !body) {
+        [self reply:sid status:400 data:nil type:@"text/plain"];
+        return;
+    }
+    BOOL api=[path hasPrefix:@"/magica/api/"];
+    NSString *early=magiaEarlyReply(path);
+    NSString *detail=[NSString stringWithFormat:@"req=%@ method=%@ path=%@ query=%d early=%d host_ready=%d",
+        r.rid,r.method,path,![path isEqualToString:r.path],early!=nil,magiaEngineIsReady()];
+    event(self,@"received",YES,detail);
+    if (api) {
+        static dispatch_once_t first;
+        dispatch_once(&first,^{ event(self,@"first_api",YES,detail); });
+    }
+    if (early) { [self api:sid json:early source:@"early"]; return; }
+    NSString *sdk=magiaFakeSdkReply(r.path);
+    if (sdk) {
+        [self reply:sid status:200 data:[sdk dataUsingEncoding:NSUTF8StringEncoding]
+                 type:@"application/json; charset=utf-8"];
+        return;
+    }
+    if (api) {
+        uint64_t queued=magiaIOTime();
+        __weak MagiaH2Conn *weak=self;
+        dispatch_queue_t q=_queue;
+        event(self,@"engine_wait",YES,detail);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,30LL*NSEC_PER_SEC),q,^{
+            MagiaH2Conn *c=weak;
+            if (!c || c.closed || r.cancelled || r.submitted) return;
+            event(c,@"engine_timeout",NO,r.rid);
+            [c api:sid json:@"{\"status\":504,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_timeout\"}}" source:@"timeout"];
+            r.cancelled=YES;
+        });
+        [_engine enqueueMethod:r.method path:r.path body:body canStart:^BOOL{
+            uint64_t wait=magiaIOTime()-queued;
+            if (r.cancelled || wait>=30000) return NO;
+            magiaStage(@"h2",@"engine_dispatch",magiaEngineIsReady(),[NSString stringWithFormat:
+                @"req=%@ wait_ms=%llu",r.rid,(unsigned long long)wait]);
+            return YES;
+        } complete:^(NSString *json){
+            dispatch_async(q,^{ [weak api:sid json:json source:@"engine"]; });
+        }];
+        return;
+    }
+    NSString *root=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"];
+    NSString *rel=[path substringFromIndex:1];
+    if ([rel isEqualToString:@"magica"] || [rel isEqualToString:@"magica/"])
+        rel=@"magica/index.html";
+    NSString *full=[root stringByAppendingPathComponent:rel].stringByStandardizingPath;
+    if (![full hasPrefix:[root stringByAppendingString:@"/"]]) {
+        [self reply:sid status:404 data:nil type:@"text/plain"];
+        return;
+    }
+    NSData *data=[NSData dataWithContentsOfFile:full];
+    if (!data && [rel hasSuffix:@".html"])
+        data=[NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"magica/index.html"]];
+    NSDictionary *types=@{@"html":@"text/html; charset=utf-8",@"css":@"text/css",
+                          @"js":@"application/javascript",@"json":@"application/json"};
+    [self reply:sid status:data ? 200 : 404 data:data type:types[full.pathExtension] ?: @"application/octet-stream"];
+}
 @end
 
 @interface MagiaH2Server : NSObject
-+ (instancetype)shared;
-- (BOOL)startOnPort:(uint16_t)port engine:(MagiaEngine *)engine;
+@property(nonatomic,strong) nw_listener_t secure,plain;
 @end
-
-extern void magiaFileLog(NSString *fmt, ...);
-
-// ---- 连接上下文（ObjC 持有，含待发送响应体）----
-@interface MagiaH2Conn : NSObject
-@property(nonatomic,assign) MagiaSocket *io;
-@property(nonatomic) unsigned traceID;
-@property(nonatomic,assign) nghttp2_session *session;
-@property(nonatomic,strong) MagiaEngine *engine;
-@property(nonatomic,strong) NSMutableString *method, *path, *authority, *body;
-@property(nonatomic,strong) NSData *pending;
-@property(nonatomic) NSUInteger pendingOff;
-@property(nonatomic,assign) SSLContextRef tlsCtx;
-@end
-
-@implementation MagiaH2Conn
-@end
-
-// ---- nghttp2 回调 ----
-static ssize_t h2_on_data_src(nghttp2_session *s, int32_t stream_id,
-                              uint8_t *buf, size_t length, uint32_t *flags,
-                              nghttp2_data_source *source, void *ud);
-
-static int h2_on_begin_headers(nghttp2_session *s, const nghttp2_frame *f, void *ud) {
-    if (f->hd.type != NGHTTP2_HEADERS || f->headers.cat != NGHTTP2_HCAT_REQUEST) return 0;
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    c.method = [NSMutableString string];
-    c.path = [NSMutableString string];
-    c.authority = [NSMutableString string];
-    c.body = [NSMutableString string];
-    return 0;
-}
-
-static int h2_on_header(nghttp2_session *s, const nghttp2_frame *f,
-                        const uint8_t *name, size_t namelen,
-                        const uint8_t *value, size_t valuelen,
-                        uint8_t flags, void *ud) {
-    if (f->hd.type != NGHTTP2_HEADERS || f->headers.cat != NGHTTP2_HCAT_REQUEST) return 0;
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    NSString *n = [[NSString alloc] initWithBytes:name length:namelen encoding:NSUTF8StringEncoding];
-    NSString *v = [[NSString alloc] initWithBytes:value length:valuelen encoding:NSUTF8StringEncoding];
-    if ([n isEqualToString:@":method"]) c.method = [v mutableCopy];
-    else if ([n isEqualToString:@":path"]) c.path = [v mutableCopy];
-    else if ([n isEqualToString:@":authority"]) c.authority = [v mutableCopy];
-    return 0;
-}
-
-static int h2_on_data_chunk(nghttp2_session *s, uint8_t flags, int32_t stream_id,
-                            const uint8_t *data, size_t len, void *ud) {
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    [c.body appendString:[[NSString alloc] initWithBytes:data length:len encoding:NSUTF8StringEncoding] ?: @""];
-    return 0;
-}
-
-extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
-static int traceStreamClose(nghttp2_session *s, int32_t stream, uint32_t code, void *ud) {
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    magiaStage(@"h2",@"stream_closed",code==0,[NSString stringWithFormat:@"req=H%u.%d code=%u",c.traceID,stream,code]);
-    return 0;
-}
-
-static int h2_on_frame_recv(nghttp2_session *s, const nghttp2_frame *f, void *ud) {
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    if (f->hd.type == NGHTTP2_HEADERS)
-        NSLog(@"[MagiaH2Server] on_frame_recv HEADERS stream=%d flags=%02x cat=%d", f->hd.stream_id, f->hd.flags, f->headers.cat);
-    if (f->hd.type != NGHTTP2_HEADERS && f->hd.type != NGHTTP2_DATA) return 0;
-    BOOL endStream = (f->hd.flags & NGHTTP2_FLAG_END_STREAM) != 0;
-    if (!endStream) { NSLog(@"[MagiaH2Server] HEADERS 无 END_STREAM，忽略"); return 0; }
-    // 完整请求：/magica/api/* → 引擎；其余 → 包内 offline-web/www 静态文件
-    NSData *payload;
-    NSInteger status = 200;
-    NSString *ctype = @"application/json; charset=utf-8";
-    extern NSString *magiaFakeSdkReply(NSString *path);
-    extern NSString *magiaEarlyReply(NSString *path);
-    NSString *pathOnly = [c.path componentsSeparatedByString:@"?"].firstObject;
-    NSString *rid = [NSString stringWithFormat:@"H%u.%d",c.traceID,f->hd.stream_id];
-    NSString *early = magiaEarlyReply(c.path);
-    magiaStage(@"h2",@"received",YES,[NSString stringWithFormat:@"req=%@ method=%@ path=%@ query=%d early=%d host_ready=%d",
-        rid,c.method,pathOnly,![pathOnly isEqualToString:c.path],early != nil,magiaEngineIsReady()]);
-    if (early) {
-        payload = [early dataUsingEncoding:NSUTF8StringEncoding];
-        magiaFileLog(@"[MagiaH2Server] 早答路由 %@", pathOnly);
-    } else {
-    NSString *sdkReply = magiaFakeSdkReply(c.path);
-    if (sdkReply) {
-        payload = [sdkReply dataUsingEncoding:NSUTF8StringEncoding];
-        magiaFileLog(@"[MagiaH2Server] SDK 信封应答 %@", pathOnly);
-    } else if ([c.path hasPrefix:@"/magica/api/"]) {
-        NSString *json = [c.engine dispatch:c.method path:c.path body:c.body];
-        NSDictionary *env = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
-                                                            options:0 error:nil];
-        id bodyObj = env;
-        if ([env isKindOfClass:NSDictionary.class] && [env[@"status"] isKindOfClass:NSNumber.class]) {
-            status = [env[@"status"] integerValue];
-            bodyObj = env[@"body"] ?: @{};
-        }
-        payload = [NSJSONSerialization dataWithJSONObject:bodyObj ?: @{} options:0 error:nil] ?: [NSData data];
-    } else {
-        NSString *webRoot = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"];
-        NSString *rel = c.path;
-        NSRange q = [rel rangeOfString:@"?"];
-        if (q.location != NSNotFound) rel = [rel substringToIndex:q.location];  // 分离查询参数
-        if ([rel isEqualToString:@"/magica"] || [rel isEqualToString:@"/magica/"] || [rel isEqualToString:@""])
-            rel = @"magica/index.html";
-        NSString *full = [webRoot stringByAppendingPathComponent:rel];
-        BOOL isDir = NO;
-        if ([[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir] && !isDir) {
-            payload = [NSData dataWithContentsOfFile:full] ?: [NSData data];
-        } else {
-            // 缺失：仅页面入口（.html）回退首页，脚本/JSON/图片返回 404
-            if ([rel hasSuffix:@".html"]) {
-                full = [webRoot stringByAppendingPathComponent:@"magica/index.html"];
-                payload = [NSData dataWithContentsOfFile:full] ?: [NSData data];
-            } else {
-                payload = [NSData data];
-                status = 404;
-                magiaFileLog(@"[MagiaH2Server] 静态缺失 404 %@", rel);
-            }
-        }
-        if ([full hasSuffix:@".html"]) ctype = @"text/html; charset=utf-8";
-        else if ([full hasSuffix:@".js"]) ctype = @"application/javascript";
-        else if ([full hasSuffix:@".json"]) ctype = @"application/json";
-        else if ([full hasSuffix:@".css"]) ctype = @"text/css";
-        magiaFileLog(@"[MagiaH2Server] 静态服务 %@ -> %lu 字节", pathOnly, (unsigned long)payload.length);
-    }
-    }
-    c.pending = payload;
-    c.pendingOff = 0;
-    NSString *statusStr = [NSString stringWithFormat:@"%ld", (long)status];
-    const char *ct = ctype.UTF8String;
-    nghttp2_nv hdrs[] = {
-        // nghttp2_nv 的 namelen/valuelen 分别为字段名与字段值的字节数（核查文档 P0）
-        { (uint8_t *)":status", (uint8_t *)statusStr.UTF8String, sizeof(":status") - 1, statusStr.length, NGHTTP2_NV_FLAG_NONE },
-        { (uint8_t *)"content-type", (uint8_t *)ct, sizeof("content-type") - 1, strlen(ct), NGHTTP2_NV_FLAG_NONE },
-    };
-    nghttp2_data_provider dp;
-    dp.source.ptr = NULL;
-    dp.read_callback = h2_on_data_src;
-    int rc = nghttp2_submit_response(s, f->hd.stream_id, hdrs, 2, &dp);
-    magiaStage(@"h2",@"response_submitted",rc==0,[NSString stringWithFormat:@"req=%@ status=%ld bytes=%lu rc=%d",
-        rid,(long)status,(unsigned long)payload.length,rc]);
-    if (rc != 0) {
-        magiaFileLog(@"[MagiaH2Server] 响应提交失败 rc=%d stream=%d", rc, f->hd.stream_id);
-    }
-    return 0;
-}
-
-static ssize_t h2_on_data_src(nghttp2_session *s, int32_t stream_id,
-                              uint8_t *buf, size_t length, uint32_t *flags,
-                              nghttp2_data_source *source, void *ud) {
-    MagiaH2Conn *c = (__bridge MagiaH2Conn *)ud;
-    if (!c.pending) return NGHTTP2_ERR_DEFERRED;
-    NSUInteger left = c.pending.length - c.pendingOff;
-    if (left == 0) {
-        *flags |= NGHTTP2_DATA_FLAG_EOF;
-        return 0;
-    }
-    NSUInteger chunk = MIN(left, length);
-    memcpy(buf, c.pending.bytes + c.pendingOff, chunk);
-    c.pendingOff += chunk;
-    if (c.pendingOff == c.pending.length) {
-        *flags |= NGHTTP2_DATA_FLAG_EOF;
-        c.pending = nil;
-    }
-    return (ssize_t)chunk;
-}
-
-static int h2_invalid_frame(nghttp2_session *s, const nghttp2_frame *f, int code, void *ud) {
-    NSLog(@"[MagiaH2Server] 无效帧 type=%d error=%d %s", f->hd.type, code, nghttp2_strerror(code));
-    return 0;
-}
-
-static int h2_frame_not_send(nghttp2_session *s, const nghttp2_frame *f, int code, void *ud) {
-    NSLog(@"[MagiaH2Server] 帧未发送 type=%d error=%d %s", f->hd.type, code, nghttp2_strerror(code));
-    return 0;
-}
-
-// A buffer returned by nghttp2_session_mem_send expires on the next call.
-// Drain it completely, including any outstanding TLS flush, before advancing.
-static BOOL writeBuffer(MagiaH2Conn *conn,const uint8_t *data,size_t length) {
-    MagiaSocket *io=conn.io;
-    io->deadline=magiaIOTime()+15000;
-    io->error=0;
-    size_t sent=0;
-    OSStatus status=noErr;
-    if (!conn.tlsCtx) {
-        sent=length;
-        if (magiaExact(io,NULL,data,&sent)==1) return YES;
-    } else {
-        do {
-            size_t written=0;
-            status=SSLWrite(conn.tlsCtx,sent==length ? NULL : data+sent,length-sent,&written);
-            if (written>length-sent) break;
-            sent+=written;
-            if (status==noErr && sent==length) return YES;
-            if (status!=noErr && status!=errSSLWouldBlock) break;
-            if (status==noErr && !written) break;
-            if (magiaIOTime()>=io->deadline) { io->error=ETIMEDOUT; break; }
-            if (status==errSSLWouldBlock) usleep(1000);
-        } while (1);
-    }
-    magiaStage(@"h2",@"write_failed",NO,[NSString stringWithFormat:
-        @"conn=H%u sent=%zu total=%zu status=%d socket_errno=%d",
-        conn.traceID,sent,length,(int)status,io->error]);
-    return NO;
-}
-
-static BOOL flushH2(MagiaH2Conn *conn) {
-    for (;;) {
-        const uint8_t *out=NULL;
-        ssize_t n=nghttp2_session_mem_send(conn.session,&out);
-        if (!n) return YES;
-        if (n<0) {
-            magiaStage(@"h2",@"serialize_failed",NO,
-                [NSString stringWithFormat:@"conn=H%u rc=%zd",conn.traceID,n]);
-            return NO;
-        }
-        if (!writeBuffer(conn,out,(size_t)n)) return NO;
-    }
-}
-
-static ssize_t readBuffer(MagiaH2Conn *conn,uint8_t *buf,size_t size,OSStatus *status) {
-    MagiaSocket *io=conn.io;
-    io->deadline=magiaIOTime()+60000;
-    io->error=0;
-    *status=noErr;
-    if (!conn.tlsCtx) return magiaTransfer(io,buf,NULL,size,0);
-    for (;;) {
-        size_t got=0;
-        *status=SSLRead(conn.tlsCtx,buf,size,&got);
-        if (got) return (ssize_t)got;
-        if (*status==errSSLClosedGraceful || *status==noErr) return 0;
-        if (*status!=errSSLWouldBlock) return -1;
-        if (magiaIOTime()>=io->deadline) { io->error=ETIMEDOUT; return -1; }
-        usleep(1000);
-    }
-}
-
-static void serveConnBody(MagiaH2Conn *conn,int clientPort) {
-    nghttp2_session_callbacks *cbs=NULL;
-    int rc=nghttp2_session_callbacks_new(&cbs);
-    if (rc) {
-        magiaStage(@"h2",@"callbacks_failed",NO,[NSString stringWithFormat:@"conn=H%u rc=%d",conn.traceID,rc]);
-        return;
-    }
-    nghttp2_session_callbacks_set_on_begin_headers_callback(cbs,h2_on_begin_headers);
-    nghttp2_session_callbacks_set_on_header_callback(cbs,h2_on_header);
-    nghttp2_session_callbacks_set_on_data_chunk_recv_callback(cbs,h2_on_data_chunk);
-    nghttp2_session_callbacks_set_on_frame_recv_callback(cbs,h2_on_frame_recv);
-    nghttp2_session_callbacks_set_on_stream_close_callback(cbs,traceStreamClose);
-    nghttp2_session_callbacks_set_on_invalid_frame_recv_callback(cbs,h2_invalid_frame);
-    nghttp2_session_callbacks_set_on_frame_not_send_callback(cbs,h2_frame_not_send);
-    nghttp2_session *session=NULL;
-    rc=nghttp2_session_server_new(&session,cbs,(__bridge void *)conn);
-    nghttp2_session_callbacks_del(cbs);
-    if (rc) {
-        magiaStage(@"h2",@"session_failed",NO,[NSString stringWithFormat:@"conn=H%u rc=%d",conn.traceID,rc]);
-        return;
-    }
-    conn.session=session;
-    rc=nghttp2_submit_settings(session,NGHTTP2_FLAG_NONE,NULL,0);
-    BOOL ready=!rc && flushH2(conn);
-    magiaStage(@"h2",@"h2_session_ready",ready,[NSString stringWithFormat:
-        @"conn=H%u tls=%d client_port=%d settings_rc=%d",conn.traceID,conn.tlsCtx!=NULL,clientPort,rc]);
-    uint8_t buf[65536];
-    size_t prefix=0;
-    static const char magic[]="PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
-    while (ready && nghttp2_session_want_read(session)) {
-        @autoreleasepool {
-            OSStatus status=noErr;
-            ssize_t n=readBuffer(conn,buf,sizeof(buf),&status);
-            if (n<=0) {
-                magiaStage(@"h2",@"recv_end",n==0,[NSString stringWithFormat:
-                    @"conn=H%u status=%d socket_errno=%d",conn.traceID,(int)status,conn.io->error]);
-                break;
-            }
-            if (prefix<sizeof(magic)-1) {
-                size_t count=MIN((size_t)n,sizeof(magic)-1-prefix);
-                BOOL valid=memcmp(magic+prefix,buf,count)==0;
-                prefix+=count;
-                if (!valid || prefix==sizeof(magic)-1)
-                    magiaStage(@"h2",@"client_preface",valid,[NSString stringWithFormat:
-                        @"conn=H%u tls=%d bytes=%zu",conn.traceID,conn.tlsCtx!=NULL,prefix]);
-                if (!valid) break;
-            }
-            size_t offset=0;
-            while (offset<(size_t)n) {
-                ssize_t used=nghttp2_session_mem_recv(session,buf+offset,(size_t)n-offset);
-                if (used<=0) {
-                    magiaStage(@"h2",@"frame_error",NO,[NSString stringWithFormat:
-                        @"conn=H%u rc=%zd",conn.traceID,used]);
-                    ready=NO;
-                    break;
-                }
-                offset+=(size_t)used;
-            }
-            if (!ready || !flushH2(conn)) break;
-            if (status!=noErr && status!=errSSLWouldBlock) {
-                magiaStage(@"h2",@"recv_end",status==errSSLClosedGraceful,
-                    [NSString stringWithFormat:@"conn=H%u status=%d",conn.traceID,(int)status]);
-                break;
-            }
-        }
-    }
-    nghttp2_session_del(session);
-    conn.session=NULL;
-}
-
-static void serveClient(int fd,MagiaEngine *engine,int port) {
-    static unsigned nextID;
-    unsigned tid=__atomic_add_fetch(&nextID,1,__ATOMIC_RELAXED);
-    MagiaSocket io={fd,magiaIOTime()+10000,0};
-    int yes=1;
-    if (setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&yes,sizeof(yes))<0) {
-        int err=errno;
-        magiaStage(@"h2",@"socket_failed",NO,[NSString stringWithFormat:@"conn=H%u errno=%d",tid,err]);
-        return;
-    }
-    magiaStage(@"h2",@"accepted",YES,[NSString stringWithFormat:
-        @"conn=H%u client_port=%d host_ready=%d",tid,port,magiaEngineIsReady()]);
-    uint8_t first=0;
-    if (magiaTransfer(&io,&first,NULL,1,MSG_PEEK)!=1) {
-        magiaStage(@"h2",@"peek_failed",NO,[NSString stringWithFormat:@"conn=H%u socket_errno=%d",tid,io.error]);
-        return;
-    }
-    MagiaH2Conn *conn=[MagiaH2Conn new];
-    conn.traceID=tid;
-    conn.io=&io;
-    conn.engine=engine;
-    if (first==0x16) {
-        magiaServeTls(&io,tid,^(SSLContextRef ctx){
-            conn.tlsCtx=ctx;
-            serveConnBody(conn,port);
-            conn.tlsCtx=NULL;
-        });
-    } else if (first=='P') {
-        serveConnBody(conn,port);
-    } else {
-        magiaStage(@"h2",@"client_preface",NO,[NSString stringWithFormat:@"conn=H%u observed=unknown",tid]);
-    }
-}
-
-@implementation MagiaH2Server {
-    uint16_t _port;
-    int _listener;
-}
-
+@implementation MagiaH2Server
 + (instancetype)shared {
-    static MagiaH2Server *s;
+    static MagiaH2Server *server;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ s = [MagiaH2Server new]; });
-    return s;
+    dispatch_once(&once,^{ server=[MagiaH2Server new]; });
+    return server;
 }
-
-- (BOOL)startOnPort:(uint16_t)port engine:(MagiaEngine *)engine {
-    _port = port;
-    _listener = socket(AF_INET, SOCK_STREAM, 0);
-    if (_listener < 0) return NO;
-    int one = 1;
-    setsockopt(_listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    struct sockaddr_in sa = {0};
-    sa.sin_family = AF_INET;
-    sa.sin_port = htons(port);
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(_listener, (struct sockaddr *)&sa, sizeof(sa)) != 0 ||
-        listen(_listener, 16) != 0) {
-        close(_listener);
-        return NO;
+- (nw_listener_t)listen:(uint16_t)port tls:(BOOL)tls engine:(MagiaEngine *)engine {
+    nw_listener_t listener=magiaListener(port,tls);
+    if (!listener) {
+        magiaStage(@"service",@"listener",NO,[NSString stringWithFormat:@"port=%u config_failed=1",port]);
+        return nil;
     }
-    NSLog(@"[MagiaH2Server] HTTP/2 服务监听 127.0.0.1:%d", port);
-    extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
-    magiaStage(@"service", @"listener", YES, [NSString stringWithFormat:@"port=%d", port]);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSLog(@"[MagiaH2Server] accept 循环启动");
-        for (;;) {
-            struct sockaddr_in peer = {0};
-            socklen_t plen = sizeof(peer);
-            int fd = accept(_listener, (struct sockaddr *)&peer, &plen);
-            if (fd < 0) { NSLog(@"[MagiaH2Server] accept 失败 errno=%d", errno); continue; }
-            NSLog(@"[MagiaH2Server] 接受连接 fd=%d", fd);
-            int clientPort = ntohs(peer.sin_port);
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                @autoreleasepool {
-                    serveClient(fd,engine,clientPort);
-                    close(fd);
-                }
-            });
-        }
+    nw_listener_set_queue(listener,dispatch_queue_create("magia.listener",DISPATCH_QUEUE_SERIAL));
+    nw_listener_set_state_changed_handler(listener,^(nw_listener_state_t state,nw_error_t err){
+        if (state==nw_listener_state_ready || state==nw_listener_state_failed)
+            magiaStage(@"service",@"listener",state==nw_listener_state_ready,[NSString stringWithFormat:
+                @"port=%u tls=%d backend=network %@",port,tls,failure(err)]);
     });
-    return YES;
+    nw_listener_set_new_connection_handler(listener,^(nw_connection_t wire){
+        static unsigned nextID;
+        MagiaH2Conn *c=[MagiaH2Conn new];
+        c.wire=wire;
+        c.engine=engine;
+        c.tls=tls;
+        c.tid=__atomic_add_fetch(&nextID,1,__ATOMIC_RELAXED);
+        [c start];
+    });
+    nw_listener_start(listener);
+    return listener;
 }
-
+- (BOOL)startOnPort:(uint16_t)port engine:(MagiaEngine *)engine {
+    self.secure=[self listen:port tls:YES engine:engine];
+    self.plain=[self listen:port+1 tls:NO engine:engine];
+    return self.secure!=nil;
+}
 @end

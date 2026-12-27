@@ -40,21 +40,30 @@
     return self;
 }
 
+// Called only from _engineQueue. The synchronous web bridge and native
+// HTTP/2 requests share ordering with the initial prepare block.
+- (NSString *)executeMethod:(NSString *)method path:(NSString *)path body:(NSString *)body {
+    if (!_session) return @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
+    JSValue *res=[_session[@"dispatch"] callWithArguments:@[method ?: @"",path ?: @"",body ?: @""]];
+    NSDictionary *obj=[res toDictionary];
+    if ([obj isKindOfClass:NSDictionary.class] && [NSJSONSerialization isValidJSONObject:obj]) {
+        NSData *data=[NSJSONSerialization dataWithJSONObject:obj options:0 error:NULL];
+        if (data) return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    }
+    return @"{\"status\":500,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"dispatch_failed\"}}";
+}
+
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body {
-    __block NSString *result = @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
-    dispatch_sync(_engineQueue, ^{
-        if (!_session) return;   // 引擎未就绪（读取与调用同队列，无竞争）
-        JSValue *fn = _session[@"dispatch"];
-        JSValue *res = [fn callWithArguments:@[method ?: @"", path ?: @"", body ?: @""]];
-        NSDictionary *obj = [res toDictionary];
-        if (!obj) {
-            result = @"{\"status\":500,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"dispatch_failed\"}}";
-            return;
-        }
-        NSData *data = [NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
-        if (data) result = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    });
+    __block NSString *result;
+    dispatch_sync(_engineQueue, ^{ result=[self executeMethod:method path:path body:body]; });
     return result;
+}
+
+- (void)enqueueMethod:(NSString *)method path:(NSString *)path body:(NSString *)body
+             canStart:(BOOL (^)(void))canStart complete:(void (^)(NSString *))complete {
+    dispatch_async(_engineQueue, ^{
+        if (canStart()) complete([self executeMethod:method path:path body:body]);
+    });
 }
 
 - (void)prepare:(void (^)(BOOL, NSString *))done {

@@ -18,6 +18,11 @@ extern void magiaFileLog(NSString *fmt, ...);
 
 static int (*realGetaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
 
+// Keep the existing host policy. Never retry TLS as plaintext.
+static BOOL explicitHTTP(const char *service) {
+    return service && (!strcasecmp(service,"http") || !strcmp(service,"80"));
+}
+
 static int resolveAddress(enum MagiaRoute route, const char *node, const char *service,
                                  const struct addrinfo *hints, struct addrinfo **res) {
     if (route!=MagiaDirect) {
@@ -28,7 +33,7 @@ static int resolveAddress(enum MagiaRoute route, const char *node, const char *s
         local.ai_socktype=SOCK_STREAM;
         local.ai_protocol=IPPROTO_TCP;
         local.ai_flags=AI_NUMERICHOST | AI_NUMERICSERV;
-        return realGetaddrinfo("127.0.0.1","8980",&local,res);
+        return realGetaddrinfo("127.0.0.1",explicitHTTP(service) ? "8981" : "8980",&local,res);
     }
     if (realGetaddrinfo) return realGetaddrinfo(node, service, hints, res);
     return EAI_SYSTEM;
@@ -51,7 +56,7 @@ int magia_interposed_getaddrinfo(const char *node, const char *service,
             magiaStage(@"request",@"dns_result",rc==0,
                 [NSString stringWithFormat:@"dns=D%u host=%s service=%s rule=%s redirect=%d target=%s rc=%d errno=%d host_ready=%d resolver_msg=%s",
                     seq,magiaDnsToken(node),magiaDnsToken(service),rule,route!=MagiaDirect,
-                    route==MagiaDirect ? "system" : "127.0.0.1:8980",rc,
+                    route==MagiaDirect ? "system" : (explicitHTTP(service) ? "127.0.0.1:8981" : "127.0.0.1:8980"),rc,
                     rc==EAI_SYSTEM?saved:0,ready,rc?gai_strerror(rc):"ok"]);
         }
         logging=0;
