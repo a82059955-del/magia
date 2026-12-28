@@ -1,13 +1,16 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V23
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V24
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V23}"
+OUT="${3:-MagiaCN-V24}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-23a-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-24a-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
+AUDIT="${MG_RESOURCE_AUDIT24:-1}"
+[[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
+export MG_RESOURCE_AUDIT24="$AUDIT"
 cd build/cn-offline
 sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c )
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
@@ -16,13 +19,13 @@ for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/engine.js offline-web/master.bin offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
 echo "Building $BUILD"
-tmp=$(mktemp -d ./v23-build.XXXXXX)
+tmp=$(mktemp -d ./v24-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
@@ -31,15 +34,15 @@ script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 pathlib.Path(sys.argv[2]).write_text(
     "static const char magiaWebBootSource[] = " + json.dumps(script) + ";\n")
 PYBOOT
-xcrun -sdk iphoneos clang -I "$tmp" -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
+xcrun -sdk iphoneos clang -I "$tmp" "-DMG_RESOURCE_AUDIT24=$AUDIT" -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
   -framework UIKit -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lz -lsqlite3 -lc++ \
   -I nghttp2-1.72.0/lib/includes "-DMAGIA_BUILD_ID=\"$BUILD\"" \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${sources[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
-"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$GAME" "$lib" "$tmp/new.ipa" offline-web --web-v23
+"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$GAME" "$lib" "$tmp/new.ipa" offline-web --web-v24
 "$PY" - "$tmp/new.ipa" "$lib" "$BUILD" <<'PY'
-import sys, zipfile, pathlib, re
+import sys, zipfile, pathlib, re, os
 ipa, library, build = sys.argv[1:]
 data = pathlib.Path(library).read_bytes()
 with zipfile.ZipFile(ipa) as z:
@@ -48,6 +51,8 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Packaged dylib differs from the freshly signed library")
     prefix = paths[0].rsplit("/",1)[0] + "/offline-web/www/magica/"
     entry = z.read(prefix+"entry.js")
+    if not z.getinfo(prefix.split("/offline-web/")[0]+"/resource/image_native/bg/web/web_0002.jpg").file_size:
+        sys.exit("Missing native background")
     if (entry.count(b"/* MG16_BACKGROUND */") != 1 or b"   ready('4').then(" in entry or
         b"window.__mg16storage" not in z.read(prefix+"engine.js") or
         not z.getinfo(prefix+"resource/image_native/bg/web/web_0002.jpg").file_size):
@@ -70,17 +75,19 @@ with zipfile.ZipFile(ipa) as z:
         while True:
             chunk=source.read(1048576)
             if packaged.read(1048576)!=chunk:
-                sys.exit("V23 must preserve the original iOS master.bin")
+                sys.exit("V24 must preserve the original iOS master.bin")
             if not chunk:
                 break
     engine=z.read(prefix+"engine.js")
-    if (b"MG23_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG21_GACHA_CLOCK" not in engine or b"ios-probe-menu" in engine or
+    if os.environ["MG_RESOURCE_AUDIT24"]=="1" and not z.read(prefix.split("www/magica/")[0]+"required24.tsv"):
+        sys.exit("Missing V24 reference index")
+    if (b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG21_GACHA_CLOCK" not in engine or b"ios-probe-menu" in engine or
         b"styleHomeTools" in entry or b"MG22_MEDIA" not in entry or
         b"movieNeedPack" in z.read(prefix+"js/quest/scene0/Top.js") or
         b"key22" not in z.read(prefix+"talk/talk.js") or
         b"mg22_draw" not in z.read(prefix+"js/gacha/GachaAnimation.js")):
-        sys.exit("V23 staged web validation failed")
-    print("Verified V23 iOS web and media")
+        sys.exit("V24 staged web validation failed")
+    print("Verified V24 iOS web and media")
     index = z.read(prefix + "index.html").decode("utf-8")
     scripts = re.findall(r"""<script\b[^>]*?\bsrc=["']([^"']+)["']""",index,re.I)
     second = {"js/system/replacement.js","js/libs/jquery-3.7.1.min.js",
@@ -92,9 +99,11 @@ with zipfile.ZipFile(ipa) as z:
         if z.getinfo(prefix + name).file_size == 0:
             sys.exit("Empty web asset: " + name)
     print("Verified web entry and",len(scripts),"scripts")
-for marker in [build, "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V23 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
+if os.environ["MG_RESOURCE_AUDIT24"]=="1" and b"audit24_done" not in data:
+    sys.exit("Missing V24 audit support")
+for marker in [build, "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V24 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
     if marker.encode() not in data and marker.encode("utf-16le") not in data:
-        sys.exit("Missing V23 marker: " + marker)
+        sys.exit("Missing V24 marker: " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
 mv "$tmp/new.ipa" "$OUT.ipa"

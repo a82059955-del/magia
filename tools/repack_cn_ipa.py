@@ -10,6 +10,18 @@ import sys
 import shutil
 import zipfile
 
+def native_backgrounds24(z,root,app):
+    # Only fill absent backgrounds from this package. Never change the extracted source.
+    from pathlib import Path
+    base=Path(app)/"offline-web/www/magica"
+    for group in ("story","web","quest_top"):
+        folder=base/"resource/image_native/bg"/group
+        for image in sorted(folder.glob("*")):
+            if image.suffix.lower() not in (".jpg",".png",".jpeg") or not image.is_file():continue
+            if image.is_symlink() or base.resolve() not in image.resolve().parents:continue
+            dest=(Path(app)/image.relative_to(base)).relative_to(root).as_posix()
+            if dest not in z.NameToInfo:z.write(image,dest)
+
 def main():
     root, patched_bin, dylib, out = sys.argv[1:5]
     extra = sys.argv[5] if len(sys.argv) > 5 else None
@@ -45,7 +57,10 @@ def main():
         if os.path.exists(extra_dst):
             shutil.rmtree(extra_dst)
         shutil.copytree(extra, extra_dst)
-        if "--web-v23" in sys.argv[6:]:
+        if "--web-v24" in sys.argv[6:]:
+            from cn_web_v24 import stage
+            stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","1")=="1")
+        elif "--web-v23" in sys.argv[6:]:
             from cn_web_v23 import stage
             stage(extra_dst)
         elif "--web-v22" in sys.argv[6:]:
@@ -91,6 +106,8 @@ def main():
                 zi.external_attr = (st.st_mode & 0xFFFF) << 16
                 with open(full, 'rb') as fh:
                     z.writestr(zi, fh.read())
+        if extra and "--web-v24" in sys.argv[6:]:
+            native_backgrounds24(z,root,app)
     print(f'输出: {out} ({os.path.getsize(out)} 字节)')
 
 if __name__ == '__main__':
