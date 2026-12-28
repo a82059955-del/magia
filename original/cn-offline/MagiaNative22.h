@@ -88,6 +88,14 @@ static inline int mg22prepare(int parent,const char *id6,int bundle) {
     int src=openat(parent,id6?"anime_v2":"gacha_v2",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
     int dst=src<0?openat(parent,legacy,O_RDONLY|O_DIRECTORY|O_NOFOLLOW):mg22dir(parent,legacy);
     if(dst<0){if(src>=0)close(src);return 0;}
+    if(id6&&src>=0&&(mg221has(bundle,json)||mg22file(dst,json))){
+        char png[64],plist[64];
+        snprintf(png,sizeof png,"%sr0.png",prefix);
+        snprintf(plist,sizeof plist,"%sr0.plist",prefix);
+        if((mg221has(bundle,png)||mg22file(dst,png))&&(mg221has(bundle,plist)||mg22file(dst,plist))){
+            close(src);close(dst);return 1;
+        }
+    }
     if(src>=0)mg22links(src,dst,bundle,prefix,!id6);
     int ok=(id6&&mg221has(bundle,json))||mg22json(dst,json);
     if(id6){
