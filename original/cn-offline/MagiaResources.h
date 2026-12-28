@@ -1,6 +1,6 @@
 #ifndef MAGIA_RESOURCES_H
 #define MAGIA_RESOURCES_H
-#include "MagiaPackIO.h"
+#include "MagiaPaths221.h"
 #include <strings.h>
 #include <stdio.h>
 
@@ -20,6 +20,8 @@ static inline int mgResourceAllowed(const char *path) {
         if (!strncmp(path+9,groups[i],strlen(groups[i]))) found=1;
     if (!found) return 0;
     const char *dot=strrchr(path,'.');
+    char mapped[512];
+    if(mg221map(path,mapped)>=0&&!mg221suffix(path,".gz"))return 1;
     static const char *const ext[]={".png",".jpg",".jpeg",".webp",".json",".moc",".moc3",
         ".mp3",".mp4",".m4a",".ogg",".wav",".acb",".awb",".hca",".ExportJson",".plist",".atlas"};
     for (size_t i=0;dot && i<sizeof ext/sizeof *ext;i++)
@@ -40,6 +42,27 @@ static inline int mgResourceAt(const char *base,const char *path) {
         if (!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 &&
             (!image || mgCheckFile(fd,NULL,&size))) return fd;
         close(fd);
+    }
+    return -1;
+}
+// Called only after the original path missed across the normal roots.
+static inline int mg221fallback(const char *base,const char *path){
+    char mapped[512];
+    int family=mg221map(path,mapped);
+    if(family<0||!mgResourceAllowed(path))return -1;
+    for(int pass=0;pass<3;pass++){
+        char file[512];
+        snprintf(file,sizeof file,"%s",pass==2?path:mapped);
+        if(pass){
+            char *scale=strstr(file,"/model.2048/texture_");
+            if(family!=3||!scale||!mg221suffix(file,".png"))continue;
+            memcpy(scale+7,"1024",4);
+        }
+        int fd=mgResourceAt(base,file);
+        if(fd>=0){
+            if(mg221valid(fd,file))return fd;
+            close(fd);
+        }
     }
     return -1;
 }

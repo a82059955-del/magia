@@ -2,7 +2,10 @@
 #include <assert.h>
 static void fixture(int d,const char *name) {
     int fd=openat(d,name,O_CREAT|O_WRONLY|O_EXCL,0600);
-    assert(fd>=0&&write(fd,"{}",2)==2);close(fd);
+    assert(fd>=0);
+    if(strstr(name,".png"))assert(write(fd,"\211PNG\r\n\032\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1",24)==24);
+    else assert(write(fd,"bplist00",8)==8);
+    close(fd);
 }
 int main(void){
     unsigned char h[24]={'H','C','A',0,0,0,0,0,'f','m','t',0,1,0,125,0,0,0,0,125};
@@ -18,12 +21,12 @@ int main(void){
     const char *archive="mini_100100_r.ExportJson.gz";
     gzFile gz=gzdopen(openat(src,archive,O_CREAT|O_WRONLY,0600),"wb");
     assert(gz&&gzwrite(gz,"{}",2)==2&&gzclose(gz)==Z_OK);
-    assert(!mg22prepare(dir,"../bad"));assert(mg22prepare(dir,"100100"));
+    assert(!mg22prepare(dir,"../bad",-1));assert(mg22prepare(dir,"100100",-1));
     int dst=mg22dir(dir,"anime");
     assert(mg22file(dst,"mini_100100_r.ExportJson"));
     assert(!mg22file(dst,"mini_100200_r0.png"));
     assert(faccessat(dst,"mini_100100_bad.png",F_OK,0)<0);
-    assert(mg22prepare(dir,"100100"));assert(!mg22prepare(dir,NULL));
+    assert(mg22prepare(dir,"100100",-1));assert(!mg22prepare(dir,NULL,-1));
     close(src);close(dst);close(dir);
     printf("Native compatibility and voice timing passed (%s)\n",path);
 }

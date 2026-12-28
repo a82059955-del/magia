@@ -1,4 +1,4 @@
-// V21. Read metadata off the main thread. No imports, deletes or DB writes.
+// V22.1. Prepare non-overwriting aliases after import, outside the UI thread.
 #import <Foundation/Foundation.h>
 #import "MagiaResources.h"
 #include <sqlite3.h>
@@ -70,10 +70,23 @@ int magiaResourceOpen(const char *path) {
     fd=mgResourceAt(docs.fileSystemRepresentation,path);
     if (fd>=0) return fd;
     // Original CN art such as card/frame lives outside offline-web/www.
-    if (![@[@"png",@"jpg",@"jpeg"] containsObject:relative.pathExtension.lowercaseString]) return -1;
+    BOOL image=[@[@"png",@"jpg",@"jpeg"] containsObject:relative.pathExtension.lowercaseString];
     NSString *bundle=NSBundle.mainBundle.resourcePath;
-    fd=mgResourceAt(bundle.fileSystemRepresentation,path);
+    char mapped[512];
+    int family=mg221map(path,mapped);
+    if (image||family>=0) fd=mgResourceAt(bundle.fileSystemRepresentation,path);
     if (fd>=0) return fd;
+    if (family>=0) {
+        fd=mg221fallback(base.fileSystemRepresentation,path);
+        if(fd<0)fd=mg221fallback(docs.fileSystemRepresentation,path);
+        if(fd<0)fd=mg221fallback(bundle.fileSystemRepresentation,path);
+        static unsigned counts[MG221_COUNT][2];
+        BOOL log;
+        @synchronized ([MagiaIndexLock class]) {log=counts[family][fd>=0]++<12;}
+        if(log)magiaStage(@"resource",@"path221_lookup",fd>=0,
+            [NSString stringWithFormat:@"family=%s hit=%d file=%@",mg221Families[family].legacy,fd>=0,relative.lastPathComponent]);
+        return fd;
+    }
     if ([relative hasPrefix:@"resource/image_web/"]) {
         NSString *gallery=[bundle stringByAppendingPathComponent:@"resource/standalone_collection"];
         return mgResourceAt(gallery.fileSystemRepresentation,path);
@@ -200,8 +213,8 @@ static void scan(BOOL changed) {
         magiaStage(@"resource",@"inventory_done",NO,@"root_missing=1");
         return;
     }
-    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-21.plist"];
-    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v21.json"];
+    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-221.plist"];
+    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v221.json"];
     NSMutableArray *stamp=[NSMutableArray array];
     for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"resource/scenario/img",@"resource/sound_native/fullvoice",@"madomagi.db"]) {
         NSDictionary *attrs=[fm attributesOfItemAtPath:[root stringByAppendingPathComponent:part] error:nil];
@@ -214,11 +227,12 @@ static void scan(BOOL changed) {
         report(old[@"summary"],YES);
         return;
     }
-    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V21 cache.
+    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V22.1 cache.
     magiaStage(@"resource",@"inventory_start",YES,@"bounded_header_samples=1");
     NSMutableDictionary *groups=[NSMutableDictionary dictionary],*exts=[NSMutableDictionary dictionary];
     NSMutableDictionary *formats=[NSMutableDictionary dictionary];
     NSMutableDictionary *tree=[NSMutableDictionary dictionary],*index=[NSMutableDictionary dictionary];
+    NSMutableSet *linkedFiles=[NSMutableSet set];
     unsigned long long files=0,bytes=0,dirs=0,hashes=0;
     __block unsigned errors=0;
     NSArray *keys=@[NSURLIsDirectoryKey,NSURLIsSymbolicLinkKey,NSURLIsRegularFileKey,NSURLFileSizeKey];
@@ -243,6 +257,15 @@ static void scan(BOOL changed) {
         if (r!=NSNotFound && r+2<depth && identifier(tail[r+1])) group=tail[r+1];
         NSString *ext=url.pathExtension.lowercaseString;
         unsigned long long n=[a[NSURLFileSizeKey] unsignedLongLongValue];
+        // Keep path counts, but count the bytes of native hard links only once.
+        if ([rel hasPrefix:@"resource/image_native/"] || [rel hasPrefix:@"magica/resource/image_native/"]) {
+            struct stat info;
+            if(!lstat(url.fileSystemRepresentation,&info)&&info.st_nlink>1){
+                NSNumber *inode=@(info.st_ino);
+                if([linkedFiles containsObject:inode])n=0;
+                else [linkedFiles addObject:inode];
+            }
+        }
         files++;bytes+=n;
         sample(root,rel,ext,formats);
         add(groups,group,n);
@@ -275,9 +298,27 @@ static void scan(BOOL changed) {
         NSDictionary *snapshot=@{@"index":index,@"summary":data,@"stamp":stamp,@"date":[NSDate date]};
         [snapshot writeToFile:cache atomically:YES];
     }
-    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v21.json");
+    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v221.json");
     report(data,NO);
 }
 void magiaInventoryStart(int changed) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND,0),^{ @autoreleasepool { scan(changed!=0); } });
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{queue=dispatch_queue_create("magia.resource.compat",DISPATCH_QUEUE_SERIAL);});
+    dispatch_async(queue,^{ @autoreleasepool {
+        NSString *base=basePath();
+        NSString *bundle=NSBundle.mainBundle.resourcePath;
+        // v1.8.8 reference counts are diagnostic only. Local editions can differ.
+        const unsigned reference[MG221_COUNT]={64,252,9078,23645};
+        for(int i=0;i<(int)MG221_COUNT;i++){
+            MG221Stats stats={0};
+            int roots=mg221install(base.fileSystemRepresentation,"",bundle.fileSystemRepresentation,i,&stats);
+            roots+=mg221install(base.fileSystemRepresentation,"magica/",bundle.fileSystemRepresentation,i,&stats);
+            unsigned gap=stats.seen<reference[i]?reference[i]-stats.seen:0;
+            magiaStage(@"resource",@"path221_install",roots>0&&stats.seen>0&&!stats.failed&&!stats.rejected,
+                [NSString stringWithFormat:@"family=%s roots=%d seen=%u count_gap=%u linked=%u kept=%u bundle=%u invalid=%u failed=%u texture=%u",
+                 mg221Families[i].legacy,roots,stats.seen,gap,stats.linked,stats.existing,stats.bundled,stats.rejected,stats.failed,stats.texture]);
+        }
+        scan(changed!=0);
+    }});
 }

@@ -1,6 +1,6 @@
 #ifndef MAGIA_NATIVE22_H
 #define MAGIA_NATIVE22_H
-#include "MagiaPackIO.h"
+#include "MagiaPaths221.h"
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,7 +49,7 @@ static inline int mg22json(int dir,const char *name) {
     unlinkat(dir,temp,0);
     return mg22file(dir,name);
 }
-static inline void mg22links(int from,int to,const char *prefix,int nested) {
+static inline void mg22links(int from,int to,int bundle,const char *prefix,int nested) {
     DIR *list=fdopendir(from);
     if(!list){close(from);return;}
     struct dirent *e;
@@ -59,20 +59,25 @@ static inline void mg22links(int from,int to,const char *prefix,int nested) {
             int src=openat(from,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
             if(src>=0){
                 int dst=mg22dir(to,name);
-                if(dst>=0){mg22links(src,dst,prefix,0);close(dst);}else close(src);
+                int orig=mg221child(bundle,name);
+                if(dst>=0){mg22links(src,dst,orig,prefix,0);close(dst);}else close(src);
+                if(orig>=0)close(orig);
             }
             continue;
         }
         if(name[0]=='.'||strncmp(name,prefix,strlen(prefix))||strlen(name)>128||
            strspn(name,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")!=strlen(name))continue;
-        const char *ext=strrchr(name,'.');
-        if(!ext||(strcmp(ext,".png")&&strcmp(ext,".plist")&&strcmp(ext,".ExportJson")&&
-           strcmp(ext,".gz")&&strcmp(ext,".json")&&strcmp(ext,".vfxj")&&strcmp(ext,".vfxb")&&strcmp(ext,".vfxt")))continue;
-        if(mg22file(from,name))linkat(from,name,to,name,0);
+        if(!mg221type(*prefix?2:0,name)||!mg22file(from,name))continue;
+        MG221Stats stats={0};
+        mg221link(from,to,bundle,name,&stats,0);
+        if(*prefix&&mg221suffix(name,".ExportJson.gz")){
+            char raw[132];size_t len=strlen(name)-3;memcpy(raw,name,len);raw[len]=0;
+            if(!mg221has(bundle,raw))mg22json(to,raw);
+        }
     }
     closedir(list);
 }
-static inline int mg22prepare(int parent,const char *id6) {
+static inline int mg22prepare(int parent,const char *id6,int bundle) {
     char prefix[32]="",json[64]="Gacha.ExportJson";
     if(id6){
         if(strlen(id6)!=6||strspn(id6,"0123456789")!=6)return 0;
@@ -83,12 +88,12 @@ static inline int mg22prepare(int parent,const char *id6) {
     int src=openat(parent,id6?"anime_v2":"gacha_v2",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
     int dst=src<0?openat(parent,legacy,O_RDONLY|O_DIRECTORY|O_NOFOLLOW):mg22dir(parent,legacy);
     if(dst<0){if(src>=0)close(src);return 0;}
-    if(src>=0)mg22links(src,dst,prefix,!id6);
-    int ok=mg22json(dst,json);
+    if(src>=0)mg22links(src,dst,bundle,prefix,!id6);
+    int ok=(id6&&mg221has(bundle,json))||mg22json(dst,json);
     if(id6){
         char name[64];
-        snprintf(name,sizeof name,"%sr0.png",prefix);ok&=mg22file(dst,name);
-        snprintf(name,sizeof name,"%sr0.plist",prefix);ok&=mg22file(dst,name);
+        snprintf(name,sizeof name,"%sr0.png",prefix);ok&=(mg22file(dst,name)||mg221has(bundle,name));
+        snprintf(name,sizeof name,"%sr0.plist",prefix);ok&=(mg22file(dst,name)||mg221has(bundle,name));
     }else{
         unsigned char head[24];
         int file=openat(dst,"Txt_Back.png",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -97,8 +102,8 @@ static inline int mg22prepare(int parent,const char *id6) {
         if(file>=0)close(file);
         for(int i=0;i<6;i++){
             char name[32];
-            snprintf(name,sizeof name,"Gacha%d.plist",i);ok&=mg22file(dst,name);
-            snprintf(name,sizeof name,"Gacha%d.png",i);ok&=mg22file(dst,name);
+            snprintf(name,sizeof name,"Gacha%d.plist",i);ok&=(mg22file(dst,name)||mg221has(bundle,name));
+            snprintf(name,sizeof name,"Gacha%d.png",i);ok&=(mg22file(dst,name)||mg221has(bundle,name));
         }
         ok&=mg22file(dst,"gacha_skip_b01.png")&&mg22file(dst,"gacha_skip_b02.png");
     }

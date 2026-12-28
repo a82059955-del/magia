@@ -86,7 +86,10 @@ static id packRequest(NSDictionary *body) {
         for (NSString *prefix in @[@"madomagi/resource/image_native/",@"madomagi/magica/resource/image_native/"]) {
             int dir=mgOpen(roots().firstObject.fileSystemRepresentation,[prefix stringByAppendingString:parent].UTF8String,1);
             if (dir<0) continue;
-            ready=mg22prepare(dir,mini?ident.UTF8String:NULL) && (mini || mg22backImage(dir));
+            int bundle=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
+                mini?"resource/image_native/mini/anime":"resource/image_native/scene/gacha",1);
+            ready=mg22prepare(dir,mini?ident.UTF8String:NULL,bundle) && (mini || mg22backImage(dir));
+            if(bundle>=0)close(bundle);
             close(dir);
             if (ready) break;
         }
@@ -125,20 +128,22 @@ static id packRequest(NSDictionary *body) {
     if ([key isEqual:@"5"] && [op isEqual:@"models"]) {
         NSMutableSet *ids=[NSMutableSet set];
         for (NSString *root in roots()) for (NSString *prefix in @[@"madomagi/",@"madomagi/magica/"]) {
-            NSString *path=[prefix stringByAppendingString:@"resource/image_native/live2d_v4"];
-            int fd=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
-            if (fd<0) continue;
-            DIR *dir=fdopendir(fd);
-            if (!dir) {close(fd);continue;}
-            struct dirent *item;
-            while ((item=readdir(dir)) && ids.count<4096) {
-                if (strlen(item->d_name)!=6 || strspn(item->d_name,"0123456789")!=6) continue;
-                NSString *model=[NSString stringWithUTF8String:item->d_name];
-                NSString *file=[NSString stringWithFormat:@"%@/%@/model.moc3",path,model];
-                int f=mgOpen(root.fileSystemRepresentation,file.UTF8String,0);
-                if (f>=0) {close(f);[ids addObject:model];}
+            for (NSString *folder in @[@"live2d_v4",@"live2d"]) {
+                NSString *path=[prefix stringByAppendingFormat:@"resource/image_native/%@",folder];
+                int fd=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
+                if (fd<0) continue;
+                DIR *dir=fdopendir(fd);
+                if (!dir) {close(fd);continue;}
+                struct dirent *item;
+                while ((item=readdir(dir)) && ids.count<4096) {
+                    if (strlen(item->d_name)!=6 || strspn(item->d_name,"0123456789")!=6) continue;
+                    NSString *model=[NSString stringWithUTF8String:item->d_name];
+                    NSString *file=[NSString stringWithFormat:@"%@/%@/model.moc3",path,model];
+                    int f=mgOpen(root.fileSystemRepresentation,file.UTF8String,0);
+                    if (f>=0) {if(mg221valid(f,"model.moc3"))[ids addObject:model];close(f);}
+                }
+                closedir(dir);
             }
-            closedir(dir);
         }
         return ids.allObjects;
     }
