@@ -25,7 +25,7 @@
 bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V31
 ~~~
 
-检查构建标记 boot-diag-31c 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
+检查构建标记 boot-diag-31d 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
 
 ~~~sh
 node --check "$WEB/entry.js"
@@ -60,3 +60,7 @@ python3 tools/audit_cn_v31.py magia_audit_v24.tsv.gz cn_scenario_update.zip
 
 - V31.2 真机日志中 902101-010 的 story_probe31 七次成功。旧接口把 BOOL 装箱，网页只接受数字 1。改成返回整数，网页兼容 true 和 1，其他结果拒绝入场。测试时确认第一段和后续段落均能播放，模拟缺失时不发入场请求、不扣票、可从 Scene0Top 返回主页。
 - 主页与商店均有 311 及 voiceShow 回调。所提供 Android 1.8.5 的 StoryCharaUnit::onTextHome 调用 LbUtility::initLabelCenterWidthOutline，未在该路径确认独立底框。保留客户端显示参数，不增加网页底框。国服原版是否另有框需同场景原版截图或资源证据核实。
+
+## V31.4 角色育成返回
+
+在 CharaListTop 下切换魔力强化、Magia 强化、觉醒、魔力解放和属性强化时，仅在历史记录中替换直接相邻的同级页。精神强化沿用客户端自己的返回栈。此处按 iOS 目标交互调整，Android 1.8.5 网页通用路由会逐次记录切换。真机确认从觉醒切至 Magia 强化后，左上角一次回角色育成主菜单，再一次回主页。另测切换角色后是否保留选择。

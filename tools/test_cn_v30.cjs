@@ -19,3 +19,36 @@ assert.equal(go('CharaQuest','MainQuest',{tutorialId:'TU100'}),undefined)
 
 assert.equal(go('Scene0Top','QuestStoryOnly'),'#/MyPage')
 assert.equal(go('Scene0StorySelect','Scene0Top'),'#/Scene0Top')
+
+// Use the packaged router to build the same history as a sequence of tab taps.
+const router=read('js/_common/router.js')
+const start=router.indexOf('if("MyPage"===b)a.historyArr')
+const stop=router.indexOf('"DeckFormation"!==a.location',start)
+assert(start>=0&&stop>start)
+function visit(routes){
+ const a={historyArr:['MyPage']}
+ const context={a,location:{},f:{each:(xs,fn)=>xs.forEach(fn)}}
+ const push=vm.runInNewContext('(function(b){var c=true;'+router.slice(start,stop)+'})',context)
+ for(const route of routes){
+  context.location.hash='#/'+route
+  push(route)
+ }
+ return a.historyArr
+}
+const top='CharaListTop'
+const tabs=['CharaListCompose','CharaListComposeMagia','CharaListCustomize','CharaListEquip','CharaListComposeAttribute/3021']
+function backFrom(routes,flags={}){
+ return go(routes.at(-1),null,{historyArr:visit(routes),...flags})
+}
+assert.equal(backFrom([top,tabs[3],tabs[2],tabs[1]]),'#/CharaListTop')
+for(const first of tabs)for(const second of tabs){
+ assert.equal(backFrom([top,first,second]),'#/CharaListTop')
+}
+assert.equal(backFrom([top+'/card42',tabs[2],tabs[1]]),'#/CharaListTop/card42')
+assert.equal(backFrom([top,tabs[2],tabs[1],tabs[2]]),'#/CharaListTop')
+assert.equal(backFrom([top,tabs[2],'ItemList',tabs[1]]),'#/ItemList')
+assert.equal(backFrom(['ShopTop',tabs[1]]),'#/ShopTop')
+assert.equal(backFrom([top,tabs[2],tabs[1]],{eventBackHandler:true}),undefined)
+assert.equal(backFrom([top,tabs[2],tabs[1]],{tutorialId:'TU100'}),undefined)
+assert.equal(backFrom([top]),'#/MyPage')
+console.log('Character training tabs, parent ID and unrelated routes passed')
