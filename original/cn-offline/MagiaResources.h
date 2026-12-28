@@ -28,6 +28,23 @@ static inline int mgResourceAllowed(const char *path) {
         if (!strcasecmp(dot,ext[i])) return 1;
     return 0;
 }
+static const char *const mgWebPrefixes27[]={"madomagi/magica/","madomagi/","magica/"};
+static inline int mgWebImage27(const char *path){
+    if(!mgResourceAllowed(path))return 0;
+    if(!strncmp(path,"resource/image_web/",19))return 1;
+    const char *ext=strrchr(path,'.');
+    return !strncmp(path,"resource/image_native/bg/",25)&&ext&&
+        (!strcasecmp(ext,".jpg")||!strcasecmp(ext,".jpeg")||!strcasecmp(ext,".png"));
+}
+static inline int mgWebOpen27(const char *root,unsigned slot,const char *path){
+    if(slot>=3||!mgWebImage27(path))return -1;
+    char rel[512];
+    snprintf(rel,sizeof rel,"%s%s",mgWebPrefixes27[slot],path);
+    int fd=mgOpen(root,rel,0);
+    off_t size=0;
+    if(fd>=0&&!mgCheckFile(fd,NULL,&size)){close(fd);return -1;}
+    return fd;
+}
 static inline int mgResourceAt(const char *base,const char *path) {
     if (!mgResourceAllowed(path)) return -1;
     for (int i=0;i<2;i++) {

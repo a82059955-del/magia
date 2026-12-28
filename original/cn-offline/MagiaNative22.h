@@ -56,6 +56,29 @@ static inline int mg22json(int dir,const char *name) {
     unlinkat(dir,temp,0);
     return mg22file(dir,name);
 }
+// Supply absent neighbours of an extracted skeleton without overwriting imports.
+// Only publish a complete file. Do not link writable files to the signed bundle.
+static inline int mg27sibling(int dst,int bundle,const char *file){
+    if(dst<0||bundle<0||!mg221safe(file)||strchr(file,'/')||strncmp(file,"mini_",5))return 0;
+    if(mg221has(dst,file))return 1;
+    int in=openat(bundle,file,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(in<0)return 0;
+    struct stat st;
+    if(!mg221valid(in,file)||fstat(in,&st)||st.st_size>16777216){close(in);return 0;}
+    char temp[64];snprintf(temp,sizeof temp,".mg27-%08x",arc4random());
+    int out=openat(dst,temp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(out<0){close(in);return 0;}
+    char buf[16384];off_t total=0;
+    while(total<st.st_size){
+        ssize_t n=read(in,buf,sizeof buf);
+        if(n<=0||write(out,buf,n)!=n)break;
+        total+=n;
+    }
+    close(in);
+    int ok=close(out)==0&&total==st.st_size&&linkat(dst,temp,dst,file,0)==0;
+    unlinkat(dst,temp,0);
+    return ok||mg221has(dst,file);
+}
 static inline void mg22links(int from,int to,int bundle,const char *prefix,int nested) {
     DIR *list=fdopendir(from);
     if(!list){close(from);return;}

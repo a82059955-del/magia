@@ -27,6 +27,7 @@ static BOOL validAtlas24(int dir,NSString *part){
     NSDictionary *meta=[p[@"metadata"] isKindOfClass:NSDictionary.class]?p[@"metadata"]:nil;
     NSString *png=p[@"textureFileName"]?:meta[@"realTextureFileName"]?:meta[@"textureFileName"]?:
         [part.stringByDeletingPathExtension stringByAppendingString:@".png"];
+    if([png isKindOfClass:NSString.class]&&[png hasPrefix:@"./"])png=[png substringFromIndex:2];
     if(![png isKindOfClass:NSString.class]||!mg221safe(png.UTF8String)||[png containsString:@"/"])return NO;
     return validPart24(dir,png);
 }

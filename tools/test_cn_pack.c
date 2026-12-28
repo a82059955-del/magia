@@ -49,6 +49,32 @@ int main(void) {
     assert(!unlinkat(base,"resource/image_native",AT_REMOVEDIR));
     assert(!unlinkat(base,"resource",AT_REMOVEDIR));
     unlinkat(base,"link",0); unlinkat(base,"dir",0); unlinkat(base,"sample",0);
+    assert(mgWebImage27("resource/image_native/bg/story/bg_adv_21251.jpg"));
+    assert(!mgWebImage27("resource/image_native/mini/anime/file.png"));
+    assert(!mgWebImage27("resource/image_web/../../test.png"));
+    assert(!mgWebImage27("resource/image_web/user.js"));
+    assert(!mkdirat(base,"madomagi",0700));
+    for(unsigned i=0;i<3;i++){
+        char path[128];snprintf(path,sizeof path,"%sresource",mgWebPrefixes27[i]);
+        if(i!=1)assert(!mkdirat(base,i==0?"madomagi/magica":"magica",0700));
+        assert(!mkdirat(base,path,0700));
+        int dir=openat(base,path,O_DIRECTORY|O_RDONLY);assert(dir>=0);
+        assert(!mkdirat(dir,"image_web",0700));
+        const char *key="resource/image_web/test.png";
+        fd=openat(dir,"image_web/test.png",O_CREAT|O_WRONLY,0600);assert(fd>=0);
+        assert(write(fd,"bad file",8)==8);
+        assert(mgWebOpen27(root,i,key)<0);
+        assert(pwrite(fd,"\211PNG\r\n\032\n",8,0)==8);close(fd);
+        fd=mgWebOpen27(root,i,key);assert(fd>=0);close(fd);
+        assert(!unlinkat(dir,"image_web/test.png",0));
+        assert(!symlinkat(".",dir,"image_web/link"));
+        assert(mgWebOpen27(root,i,"resource/image_web/link/test.png")<0);
+        assert(!unlinkat(dir,"image_web/link",0));
+        assert(!unlinkat(dir,"image_web",AT_REMOVEDIR));close(dir);
+        assert(!unlinkat(base,path,AT_REMOVEDIR));
+        if(i!=1)assert(!unlinkat(base,i==0?"madomagi/magica":"magica",AT_REMOVEDIR));
+    }
+    assert(!unlinkat(base,"madomagi",AT_REMOVEDIR));
     close(base);
     assert(!rmdir(root));
     puts("Pack identity, range, file type and path guards passed");

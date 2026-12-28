@@ -81,19 +81,15 @@ NSString *magiaSceneVoice(NSString *cue) {
 }
 
 extern int magiaWebIndexOpen(const char *rel);
-extern BOOL magiaWebIndexReady(void);
+extern void magiaWebIndexBuild(void);
 
 int magiaResourceOpen(const char *path) {
     if (!mgResourceAllowed(path)) return -1;
     NSString *base=basePath();
-    int fd=mgResourceAt(base.fileSystemRepresentation,path);
-    if (fd>=0) return fd;
-    // 网页树图索引：合并布局（madomagi/magica）与安卓平级布局（magica/）
-    // 的预建映射优先——命中直开，未命中再走下面的逐目录回退
-    if (magiaWebIndexReady()) {
-        fd = magiaWebIndexOpen(path);
-        if (fd >= 0) return fd;
-    }
+    int fd=magiaWebIndexOpen(path);
+    if(fd>=0)return fd;
+    fd=mgResourceAt(base.fileSystemRepresentation,path);
+    if(fd>=0)return fd;
     NSString *relative=[NSString stringWithUTF8String:path];
     NSString *key=bgKey(relative);
     if (key) {
@@ -391,6 +387,7 @@ void magiaInventoryStart(int changed) {
                 [NSString stringWithFormat:@"family=%s roots=%d seen=%u count_gap=%u linked=%u kept=%u bundle=%u invalid=%u failed=%u texture=%u",
                  mg221Families[i].legacy,roots,stats.seen,gap,stats.linked,stats.existing,stats.bundled,stats.rejected,stats.failed,stats.texture]);
         }
+        magiaWebIndexBuild();
         scan(changed!=0);
     }});
 }

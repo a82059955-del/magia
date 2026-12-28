@@ -73,14 +73,30 @@ static BOOL backgroundReady23(int dir,NSString *file) {
     ssize_t n=pread(fd,data.mutableBytes,data.length,0);
     close(fd);
     if(n!=st.st_size)return NO;
+    const uint8_t *bytes=data.bytes;
+    while(n>0&&!bytes[n-1])n--;
+    if(n<=0)return NO;
+    data.length=(NSUInteger)n;
     NSDictionary *json=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
     if(![json isKindOfClass:NSDictionary.class])return NO;
     id files=json[@"config_file_path"];
     NSArray *list=[files isKindOfClass:NSString.class]?@[files]:files;
+    // Some Cocos exports omit the atlas list. Require the matching numbered pairs.
+    if(!files||([list isKindOfClass:NSArray.class]&&!list.count)){
+        NSMutableArray *numbered=[NSMutableArray array];
+        for(int i=0;i<64;i++){
+            NSString *part=[NSString stringWithFormat:@"%@%d.plist",file.stringByDeletingPathExtension,i];
+            if(!mg221has(dir,part.UTF8String))break;
+            [numbered addObject:part];
+        }
+        list=numbered;
+    }
     if(![list isKindOfClass:NSArray.class]||!list.count||list.count>64)return NO;
     for(NSString *relative in list){
         if(![relative isKindOfClass:NSString.class]||relative.length>440)return NO;
         NSString *part=[relative hasPrefix:@"./"]?[relative substringFromIndex:2]:relative;
+        if([part hasPrefix:@"resource/image_native/bg/"]&&
+           [part.lastPathComponent hasPrefix:file.stringByDeletingPathExtension])part=part.lastPathComponent;
         if(part.length>180||
            [part rangeOfString:@"^[a-zA-Z0-9_-]+[.]plist$" options:NSRegularExpressionSearch].location==NSNotFound)return NO;
         if(!validAtlas24(dir,part)){
@@ -92,9 +108,48 @@ static BOOL backgroundReady23(int dir,NSString *file) {
 }
 
 extern NSString *magiaSceneVoice(NSString *cue);
+// Read only explicit one-shot sound cues. Never infer a voice from character ID.
+static NSString *sectionVoice27(NSString *key){
+    if(![key isKindOfClass:NSString.class]||key.length<1||key.length>12||
+       [key rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @"";
+    NSString *path=[NSString stringWithFormat:@"resource/scenario/json/oneShot/%@.json",key];
+    NSData *data=read24(open24(path),2097152);
+    id json=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
+    id story=[json isKindOfClass:NSDictionary.class]?json[@"story"]:nil;
+    id rows=[story isKindOfClass:NSDictionary.class]?story[@"group_1"]:nil;
+    NSMutableSet *cues=[NSMutableSet set];
+    if([rows isKindOfClass:NSArray.class])for(id row in rows){
+        if(![row isKindOfClass:NSDictionary.class])continue;
+        NSArray *actors=[row[@"chara"] isKindOfClass:NSArray.class]?row[@"chara"]:@[];
+        for(id obj in [@[row] arrayByAddingObjectsFromArray:actors]){
+            if(![obj isKindOfClass:NSDictionary.class])continue;
+            for(NSString *field in @[@"voice",@"voiceFull"]){
+                id cue=obj[field];
+                if([cue isKindOfClass:NSString.class]&&[cue length])[cues addObject:cue];
+            }
+        }
+    }
+    NSString *cue=cues.count==1?cues.anyObject:nil;
+    BOOL ready=NO;
+    if(cue&&cue.length<=130&&[cue rangeOfString:@"^vo_[A-Za-z0-9_-]+$" options:NSRegularExpressionSearch].location!=NSNotFound){
+        for(NSString *suffix in @[@"_hca.hca",@".hca"]){
+            NSString *file=[NSString stringWithFormat:@"resource/sound_native/voice/%@%@",cue,suffix];
+            int fd=open24(file);
+            if(fd<0)continue;
+            unsigned char h[3];
+            ready=pread(fd,h,3,0)==3&&(h[0]&127)=='H'&&(h[1]&127)=='C'&&(h[2]&127)=='A';
+            close(fd);
+            if(ready)break;
+        }
+    }
+    magiaStage(@"resource",@"section_voice27",story!=nil,[NSString stringWithFormat:
+        @"id=%@ data=%d cues=%lu ready=%d",key,data!=nil,(unsigned long)cues.count,ready]);
+    return ready?cue:@"";
+}
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
+    if ([key isEqual:@"27"] && [op isEqual:@"sectionVoice"])return sectionVoice27(body[@"id"]);
     if ([key isEqual:@"24"] && [op isEqual:@"scenario"])return scenario24(body[@"id"]);
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
         NSString *name=body[@"name"];
@@ -104,12 +159,14 @@ static id packRequest(NSDictionary *body) {
         NSString *file=name.lastPathComponent;
         NSString *bundle=NSBundle.mainBundle.resourcePath;
         BOOL ready=NO;
-        for (NSString *root in @[roots().firstObject,bundle]) {
+        for (NSString *root in [roots() arrayByAddingObject:bundle]) {
             for (NSString *prefix in ([root isEqual:bundle]?@[@""]:@[@"madomagi/",@"madomagi/magica/"])) {
                 int dir=mgOpen(root.fileSystemRepresentation,[prefix stringByAppendingString:folder].UTF8String,1);
                 if(dir<0)continue;
                 if (![root isEqual:bundle]) mg22json(dir,file.UTF8String);
+                BOOL present=mg221has(dir,file.UTF8String);
                 ready=backgroundReady23(dir,file);
+                if(!ready&&present)magiaStage(@"resource",@"bg_export27",NO,file);
                 close(dir);
                 if(ready)break;
             }

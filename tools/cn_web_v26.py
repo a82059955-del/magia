@@ -1,4 +1,4 @@
-"""V26.1 native CN scenes and display lifetimes."""
+"""V27 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -26,31 +26,9 @@ def bundled_models(root):
             continue
     return models
 
-def bundled_minis(root):
-    # Keep the native synchronous command order for stock, self-contained sets.
-    folder=Path(root).parent/'resource/image_native/mini/anime'
-    result=[]
-    for spec in sorted(folder.glob('mini_*_r.vfxj')):
-        match=re.fullmatch(r'mini_([0-9]{6})_r',spec.stem)
-        if not match:continue
-        try:
-            files=[folder/(spec.stem+suffix) for suffix in ('.ExportJson','0.plist','0.png')]
-            if not all(f.is_file() and f.stat().st_size>24 for f in files):continue
-            groups=json.loads(spec.read_bytes())['spark_gear_data']
-            effects={item['name'] for group in groups for item in group.get('ef_list',[])}
-            if not effects:continue
-            for name in effects:
-                if not re.fullmatch(r'[A-Za-z0-9_-]+\.vfxb',name):break
-                with (folder/name).open('rb') as f:
-                    if f.read(12)!=b'diuG\x04\0\0\0XFPS':break
-            else:result.append(match[1])
-        except (KeyError,ValueError,OSError,TypeError,AttributeError):
-            continue
-    return result
-
-DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */
- const stock26=new Set(MODELS26),minis26=new Set(MINIS26)
- let miniSerial22=0,backgroundTask=null,owner26=null
+DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
+ const stock26=new Set(MODELS26)
+ let memory27=0,miniSerial22=0,backgroundTask=null,owner26=null
  function stopMini(){
   ++miniSerial22
   if(layers.delete(431)){send('game:431');sync()}
@@ -70,7 +48,7 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */
    layers.add(431);sync()
    window.__mgStory18?.('miniSent',id)
   }
-  if(minis26.has(id))return present()
+  // Bundle and imported sets share the same native probe and delayed presentation.
   Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'mini',id}))
    .then(ready=>{
     if(ready!==1||!valid())return
@@ -81,28 +59,74 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */
 
  // StorySceneLayer calls this directly. These are notifications, never
  // completion replies for a reward, gacha, compose, or a story transition.
- let voice261=null
+ let captionSerial27=0,voice261=null,homeKey27='',section27=0,sectionPlayed27=false,sectionSpoke27=false
+ function homeCmd27(c,data){
+  let key=data?.voice||data?.key
+  if(typeof key==='string'&&!window.mgLines?.[key])key=key.replace(/_([0-9])$/,'_0$1')
+  if(homeKey27)window.mgTalk?.caption27?.('')
+  homeKey27=''
+  if(typeof key!=='string'||!/^vo_char_[0-9_]+$/.test(key)||!window.mgTalk?.caption27||
+      !window.mgLines?.[key]?.[0]||window.mgTalk.pref?.sub===false||data.txtVisible==='false')return c
+  homeKey27=key
+  const turn=++captionSerial27
+  // A client that suppresses notifications with txtVisible=false still gets the line.
+  setTimeout(()=>{
+   if(turn===captionSerial27&&homeKey27===key&&owner26===location.hash&&route()==='MyPage')
+    window.mgTalk?.caption27?.(key)
+  },250)
+  return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
+ }
+ function sectionVoice27(id){
+  const turn=++section27
+  sectionSpoke27=false
+  const active=()=>turn===section27&&owner26===location.hash&&layers.has(312)&&!sectionSpoke27
+  Promise.resolve().then(()=>active()&&window.webkit?.messageHandlers?.magiaPacks?.postMessage({key:'27',op:'sectionVoice',id}))
+   .then(cue=>{
+    if(!active()||typeof cue!=='string'||!/^vo_[A-Za-z0-9_-]{1,128}$/.test(cue))return
+    setTimeout(()=>{
+     if(active())sectionPlayed27=window.__mgSound19?.('game:120,'+cue)===true
+    },450)
+   }).catch(()=>{})
+ }
+
  if(typeof window.voiceCallback!=='function'){
   window.voiceCallback=function voiceCallback261(value){
    if(!owner26||owner26!==location.hash||!layers.has(312)||typeof value!=='string'||value.length>256)return
    const show=value.startsWith('show_')
    if(!show&&!value.startsWith('hide_'))return
    const cue=value.slice(5)
-   if(!show&&(!voice261||(cue&&voice261!==cue)))return
+   if(!show&&(voice261===null||(cue&&voice261!==cue)))return
    voice261=show?cue:null
+   if(route()==='QuestBattleSelect'&&show)sectionSpoke27=true
+   if(route()==='MyPage'){
+    if(show)++captionSerial27
+    if(show&&homeKey27)window.mgTalk?.caption27?.(homeKey27)
+    if(!show)window.mgTalk?.caption27?.('')
+   }
    window.__mgStory18?.(show?'voiceShow261':'voiceHide261','')
    window.jQuery?.('#commandDiv').trigger('voiceCallback',[value])
   }
  }
  function popActor(){
   voice261=null
+  ++captionSerial27
+  if(homeKey27)window.mgTalk?.caption27?.('')
+  homeKey27=''
+  ++section27
+  if(sectionPlayed27)window.__mgSound19?.('game:121')
+  sectionPlayed27=false
   owner26=null
   if(layers.delete(312)){send('game:312');sync()}
  }
  function generalStory(c,op){
   if(op===312){popActor();return true}
   if(op!==311){
-   if(owner26===location.hash&&layers.has(312))send(c)
+   if(owner26===location.hash&&layers.has(312)){
+    if(route()==='MyPage'&&op===481){
+     try{c=homeCmd27(c,JSON.parse(c.slice(9)))}catch{return true}
+    }
+    send(c)
+   }
    return true
   }
   let data
@@ -111,7 +135,9 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */
   if(!section&&!/^\d{6}$/.test(String(data?.id)))return true
   popActor()
   owner26=location.hash;layers.add(312)
+  if(route()==='MyPage')c=homeCmd27(c,data)
   if(!send(c)){owner26=null;layers.delete(312)}
+  else if(section)sectionVoice27(String(data.key))
   sync()
   return true
  }
@@ -147,7 +173,6 @@ def stage(root,audit=False):
     p=d/'entry.js'
     s=p.read_text()
     s=between(s,' let shopTicket=',' function dispatch(c,prepared=false){',DISPLAY)
-    s=once(s,'new Set(MINIS26)','new Set('+json.dumps(bundled_minis(root))+')')
     s=once(s,'new Set(MODELS26)','new Set('+json.dumps(bundled_models(root))+')')
     s=once(s,'function dispatch(c,prepared=false)','function dispatch(c)')
     s=once(s,'430:431,432:433','432:433')
@@ -155,6 +180,24 @@ def stage(root,audit=False):
     s=once(s,'if(op===430&&!prepared)','if(op===430)')
     s=once(s,'  if(op===431)++miniSerial22',"""  if(op===431){stopMini();return true}
   if(op===251)return compose25(c)
+  if(op===490){
+   if(!['MemoriaTop','GachaTop'].includes(route()))return false
+   let ids
+   try{ids=JSON.parse(c.slice(9))}catch{return true}
+   if(!Array.isArray(ids)||!ids.length||ids.length>100||!ids.every(i=>/^[1-9][0-9]{0,8}$/.test(String(i))))return true
+   const ticket=++memory27,page=location.hash
+   const show=()=>{
+    if(ticket!==memory27||page!==location.hash)return
+    if(backgroundTask){backgroundTask.then(show,()=>{});return}
+    if(layers.delete(491))send('game:491')
+    if(send(c))layers.add(491)
+    sync()
+   }
+   if(backgroundTask)backgroundTask.then(show,()=>{})
+   else show()
+   return true
+  }
+  if(op===491){++memory27;if(layers.delete(491))send(c);sync();return true}
   if(op===341&&route()==='SubQuest'){
    if(layers.delete(342))send('game:342')
    if(send(c))layers.add(342)
@@ -181,7 +224,7 @@ def stage(root,audit=False):
     s=once(s,"  if(route()!=='ShopTop')leaveShop()","  if(owner26&&owner26!==location.hash)popActor()")
     s=once(s,"'CharaCollection','BackgroundSet','ShopTop'","'CharaCollection','BackgroundSet'")
     s=once(s,"['#/BackgroundSet','#/ShopTop'].includes(location.hash.split('?')[0])","location.hash.split('?')[0]==='#/BackgroundSet'")
-    s=once(s,"   const generation=++backgroundSerial","   backgroundTask=null;const generation=++backgroundSerial")
+    s=once(s,"   const generation=++backgroundSerial","   backgroundTask=null;const page27=location.hash,generation=++backgroundSerial")
     s=once(s,"   Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'23',op:'background',name}))","   const task=Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'23',op:'background',name}))")
     s=once(s,'     .then(ready=>ready===1?commit():fallback(),fallback)',"""     .then(ready=>ready===1?commit():fallback(),fallback)
      .finally(()=>{if(backgroundTask===task)backgroundTask=null})
@@ -233,7 +276,34 @@ def stage(root,audit=False):
     s=once(s,"   engine.start();resize();engine.renderer.render(engine.stage)","""   engine.start();resize();engine.renderer.render(engine.stage)
    if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)
      homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)""")
+    if s.count('if(generation!==backgroundSerial)return')!=2:raise ValueError('background generation checks changed')
+    s=s.replace('if(generation!==backgroundSerial)return','if(generation!==backgroundSerial||page27!==location.hash)return')
+    s=once(s,'(?:GachaTop|ShopTop|','(?:MemoriaTop|GachaTop|ShopTop|')
+    s=once(s,'432:433,470:471,490:491','432:433,470:471')
+    s=once(s,'[432,470,490]','[432,470]')
+    s=once(s,"  if(route()!=='GachaTop')for(const op of [433,471,491])","  dispatch('game:491')\n  if(route()!=='GachaTop')for(const op of [433,471])")
+    s=once(s,"stopMini();composeCancel?.();popActor();clear()", "stopMini();dispatch('game:491');composeCancel?.();popActor();clear()")
+    s=once(s,"   if(!filename.endsWith('.ExportJson')){", """   if(!filename.endsWith('.ExportJson')&&['QuestBattleSelect','SubQuest','MainQuest','CharaQuest','GachaTop'].includes(route())){
+    if(bg===c)return true
+    if(send(c)){bg=c;sync();window.__mg16bg=6;return true}
+   }
+   if(!filename.endsWith('.ExportJson')){""")
     p.write_text(s)
+    p=d/'talk/talk.js'
+    t=once(p.read_text(),'function show(line,key22){','function show(line,key22,host27){')
+    t=once(t,'el.textContent=line;ctx.host().append(el)','el.textContent=line;(host27||ctx.host()).append(el)')
+    t=once(t,'window.mgTalk={get currentCue()',"""let nativeCaption27
+function caption27(key){
+ nativeCaption27?.remove()
+ nativeCaption27=null
+ const host=document.getElementById('MyPage')
+ if(!host||!key||!pref.sub||!window.mgLines?.[key]?.[0])return
+ show(text(key),key,host)
+ nativeCaption27=host.querySelector('#mgCaption')
+}
+window.mgTalk={caption27,get currentCue()""")
+    t=once(t,'timer=setTimeout(()=>el.remove(),home?', 'if(host27){setTimeout(()=>el.remove(),Math.max(duration,30000));return}\n timer=setTimeout(()=>el.remove(),home?')
+    p.write_text(t)
     p=d/'js/gacha/GachaAnimation.js'
     p.write_text(once(p.read_text(),'finish(true)},6000)','finish(true)},30000)'))
     p=d/'js/view/chara/CharaImgView.js'

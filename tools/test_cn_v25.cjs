@@ -1,7 +1,7 @@
 // node tools/test_cn_v25.cjs <staged www/magica>
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const js=fs.readFileSync(process.argv[2]+'/entry.js','utf8')
- .replace(/stock26=new Set\(\[.*?\]\),minis26=new Set\(\[.*?\]\)/,'stock26=new Set(["101450"]),minis26=new Set(["403100"])')
+ .replace(/stock26=new Set\(\[.*?\]\)/,'stock26=new Set(["101450"])')
 const sent=[],events={},actors=[],timers=new Map(),frames=[],styles=new Set()
 let reply,callback,tick=0,completed=0
 const div={one(k,f){callback=f},off(){callback=null},trigger(){completed++}}
@@ -64,15 +64,52 @@ const flush=()=>new Promise(r=>setImmediate(r))
  assert.deepEqual(sent.slice(-5),[home,'game:312',shop,'game:312',home])
  loc.hash='#/GachaTop';events.hashchange()
  const bundled=mini.replace('302100','403100')
- c.cmd(bundled);assert.equal(sent.at(-1),bundled)
+ c.cmd(bundled);await flush();assert(!sent.includes(bundled))
+ reply(1);await flush();frames.shift()(0);assert.equal(sent.at(-1),bundled)
  c.cmd('game:431')
  const background='game:410,{"filedir":"resource/image_native/bg/web/","filename":"web_0011.ExportJson"}'
- c.cmd(background);c.cmd(bundled);await flush()
+ c.cmd(background);await flush();const bgReply=reply
+ c.cmd(bundled);await flush();reply(1);await flush();frames.shift()(0)
  assert.equal(sent.at(-1),'game:431')
- reply(1);await flush();assert.deepEqual(sent.slice(-2),[background,bundled])
+ bgReply(1);await flush();assert.deepEqual(sent.slice(-2),[background,bundled])
  c.cmd('game:431')
- loc.hash='#/GachaAnimation'
+ loc.hash='#/MemoriaTop';events.hashchange()
+ const memory='game:490,[1001,1002,1001,1111,1234]'
+ c.cmd(background);await flush();c.cmd(memory)
+ assert(!sent.includes(memory));reply(1);await flush()
+ assert.deepEqual(sent.slice(-2),[background,memory])
+ loc.hash='#/QuestBattleSelect/310024';events.hashchange()
+ assert.equal(sent.at(-1),'game:491')
+ const jpg='game:410,{"filedir":"resource/image_native/bg/story/","filename":"bg_adv_21251.jpg"}'
+ c.cmd(jpg);c.cmd(section);await flush()
+ assert.deepEqual(sent.slice(-2),[jpg,section])
+ c.voiceCallback('show_native');reply('vo_char_1002_00_01');await flush()
+ assert(![...timers.values()].some(x=>x[1]===450))
+ c.cmd(section);await flush();reply('vo_char_1002_00_01');await flush()
+ ;[...timers.values()].find(x=>x[1]===450)[0]()
+ assert.equal(sent.at(-1),'game:120,vo_char_1002_00_01')
+ c.cmd('game:312');assert.deepEqual(sent.slice(-2),['game:121','game:312'])
+ loc.hash='#/MyPage';events.hashchange()
+ const caps=[]
+ c.mgLines={vo_char_1014_50_01:['test']};c.mgTalk={caption27:x=>caps.push(x)}
+ c.cmd(home.replace('idle','vo_char_1014_50_01'))
+ assert.equal(JSON.parse(sent.at(-1).slice(9)).txtVisible,'false')
+ c.voiceCallback('show_abc');c.voiceCallback('hide_abc')
+ assert.deepEqual(caps,['vo_char_1014_50_01',''])
+ loc.hash='#/MemoriaTop';events.hashchange()
+ const shown=sent.filter(x=>x===memory).length
+ c.cmd(background);await flush();c.cmd(memory)
+ loc.hash='#/MyPage';events.hashchange()
+ const before=sent.length
+ reply(1);await flush()
+ assert.equal(sent.length,before);assert.equal(sent.filter(x=>x===memory).length,shown)
+ loc.hash='#/QuestBattleSelect/310024';events.hashchange();c.cmd(section);await flush()
+ loc.hash='#/GachaAnimation';events.hashchange()
+ const after=sent.length
+ reply('vo_char_1002_00_01');await flush()
+ for(const [fn,ms] of timers.values())if(ms===450)fn()
+ assert.equal(sent.length,after)
  const draw='game:231,{"tips":{"type":2}}'
  assert(c.mgMedia21(draw));assert.equal(sent.at(-1),draw)
- console.log('V26 stock home/shop, background order, branch, compose, stale replies and native mini/draw passed')
+ console.log('V27 stock home/shop, background order, branch, compose, stale replies and native mini/draw passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

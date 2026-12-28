@@ -33,6 +33,14 @@ int main(void){
     assert(!mg22file(dst,"mini_100200_r0.png"));
     assert(faccessat(dst,"mini_100100_bad.png",F_OK,0)<0);
     assert(mg22prepare(dir,"100100",-1));assert(!mg22prepare(dir,NULL,-1));
+    fixture(src,"mini_100600_r0.png");
+    assert(mg27sibling(dst,src,"mini_100600_r0.png"));
+    assert(mg27sibling(dst,src,"mini_100600_r0.png"));
+    struct stat a,b;
+    assert(!fstatat(src,"mini_100600_r0.png",&a,0)&&!fstatat(dst,"mini_100600_r0.png",&b,0));
+    assert(a.st_size==b.st_size&&a.st_ino!=b.st_ino);
+    assert(!mg27sibling(dst,src,"mini_100100_bad.png"));
+    assert(!mg27sibling(dst,src,"../mini_100600_r0.png"));
     MG261Change change;
     const char *name="mini_100100_r_ef00.vfxb";
     fixture(src,name);

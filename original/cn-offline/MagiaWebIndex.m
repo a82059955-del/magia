@@ -1,86 +1,80 @@
-// MagiaWebIndex：网页树图索引（image_web / bg 类资源的预建路径→位置映射）。
-// 支持两种目录布局（用户要求）：
-//   ① 我们的合并布局：<根>/madomagi/magica/resource/image_web/… 与 <根>/madomagi/resource/…
-//   ② 安卓原始布局：<根>/magica/resource/image_web/…（magica 与 madomagi 平级）
-// 启动后台扫描一次建索引；查找时索引命中直开文件，未命中回退逐目录探测。
+// V27: index image folders only. Publish immutable snapshots after scanning.
 #import <Foundation/Foundation.h>
-#import <sys/types.h>
-#import <sys/stat.h>
-#import <fcntl.h>
-#import <unistd.h>
+#import "MagiaResources.h"
 
-extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
+extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
+@interface MGWebIndex27 : NSObject
+@end
+@implementation MGWebIndex27
+@end
+static NSDictionary<NSString *,NSNumber *> *snapshot27;
 
-static NSMutableDictionary<NSString *, NSString *> *gWebIndex;
-static dispatch_once_t gWebIndexOnce;
-static BOOL gWebIndexReady;
-
-// 候选扫描点：两类布局 × 两类资源
-static NSArray<NSString *> *webIndexDirs(NSString *root) {
-    return @[
-        [root stringByAppendingPathComponent:@"madomagi/magica/resource"],
-        [root stringByAppendingPathComponent:@"madomagi/resource"],
-        [root stringByAppendingPathComponent:@"magica/resource"],   // 安卓平级布局
-    ];
-}
-
-static void indexTree(NSString *dir, NSString *base, NSMutableDictionary *map) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSMutableArray<NSString *> *stack = [NSMutableArray arrayWithObject:dir];
-    while (stack.count) {
-        NSString *d = stack.lastObject;
-        [stack removeLastObject];
-        for (NSString *sub in [fm contentsOfDirectoryAtPath:d error:nil] ?: @[]) {
-            NSString *fp = [d stringByAppendingPathComponent:sub];
-            BOOL isDir = NO;
-            if (![fm fileExistsAtPath:fp isDirectory:&isDir]) continue;
-            if (isDir) {
-                [stack addObject:fp];
-                continue;
-            }
-            NSString *rel = [fp substringFromIndex:base.length + 1];
-            if (!map[rel]) map[rel] = fp;   // 首个命中优先（合并布局在前）
+static NSArray<NSString *> *roots27(void) {
+    static NSArray *paths;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        NSMutableArray *roots=[NSMutableArray array];
+        for(NSNumber *n in @[@(NSApplicationSupportDirectory),@(NSDocumentDirectory)]){
+            NSString *root=NSSearchPathForDirectoriesInDomains(n.unsignedIntegerValue,NSUserDomainMask,YES).firstObject;
+            if(root.length)[roots addObject:root];
         }
-    }
-}
-
-static void buildWebIndex(void) {
-    @autoreleasepool {
-        NSMutableDictionary *map = [NSMutableDictionary dictionary];
-        NSArray *roots = @[
-            NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject ?: @"",
-            NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject ?: @"",
-        ];
-        unsigned found = 0;
-        for (NSString *r in roots) {
-            if (!r.length) continue;
-            for (NSString *d in webIndexDirs(r)) {
-                NSFileManager *fm = NSFileManager.defaultManager;
-                BOOL isDir = NO;
-                if (![fm fileExistsAtPath:d isDirectory:&isDir] || !isDir) continue;
-                unsigned before = (unsigned)map.count;
-                indexTree(d, d, map);
-                found += (unsigned)map.count - before;
-            }
-        }
-        gWebIndex = map;
-        gWebIndexReady = YES;
-        magiaStage(@"web", @"index_built", YES,
-                   [NSString stringWithFormat:@"entries=%lu", (unsigned long)gWebIndex.count]);
-    }
-}
-
-// 索引查找：rel 形如 resource/image_web/xxx.png 或 resource/image_native/bg/xxx.jpg
-int magiaWebIndexOpen(const char *relC) {
-    dispatch_once(&gWebIndexOnce, ^{
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ buildWebIndex(); });
+        paths=[roots copy];
     });
-    if (!gWebIndexReady || !relC) return -1;
-    NSString *rel = [NSString stringWithUTF8String:relC];
-    NSString *hit = gWebIndex[rel];
-    if (!hit) return -1;
-    int fd = open(hit.fileSystemRepresentation, O_RDONLY | O_NONBLOCK);
-    return fd >= 0 ? fd : -1;
+    return paths;
 }
 
-BOOL magiaWebIndexReady(void) { return gWebIndexReady; }
+static void scan27(int fd,NSString *key,NSMutableDictionary *map,NSNumber *slot,int depth) {
+    if(fd<0)return;
+    DIR *dir=fdopendir(fd);
+    if(!dir){close(fd);return;}
+    struct dirent *entry;
+    while((entry=readdir(dir)))@autoreleasepool {
+        if(entry->d_name[0]=='.')continue;
+        NSString *name=[NSString stringWithUTF8String:entry->d_name];
+        if(!name)continue;
+        NSString *path=[key stringByAppendingPathComponent:name];
+        if(path.length>440)continue;
+        struct stat st;
+        if(fstatat(fd,entry->d_name,&st,AT_SYMLINK_NOFOLLOW))continue;
+        if(S_ISDIR(st.st_mode)&&depth<24){
+            scan27(openat(fd,entry->d_name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW),path,map,slot,depth+1);
+        }else if(S_ISREG(st.st_mode)&&st.st_size>0&&!map[path]&&mgWebImage27(path.UTF8String)){
+            map[path]=slot;
+        }
+    }
+    closedir(dir);
+}
+
+// Called on the serial inventory queue on startup and after imports.
+void magiaWebIndexBuild(void) {
+    NSMutableDictionary *next=[NSMutableDictionary dictionary];
+    NSArray *roots=roots27();
+    for(NSUInteger i=0;i<roots.count*3;i++){
+        NSString *root=roots[i%roots.count];
+        for(NSString *key in @[@"resource/image_web",@"resource/image_native/bg"]){
+            NSString *path=[NSString stringWithFormat:@"%s%@",mgWebPrefixes27[i/roots.count],key];
+            scan27(mgOpen(root.fileSystemRepresentation,path.UTF8String,1),key,next,@(i),0);
+        }
+    }
+    NSDictionary *ready=[next copy];
+    @synchronized([MGWebIndex27 class]){snapshot27=ready;}
+    magiaStage(@"web",@"index_built",YES,[NSString stringWithFormat:@"entries=%lu",(unsigned long)ready.count]);
+}
+
+int magiaWebIndexOpen(const char *path) {
+    if(!mgWebImage27(path))return -1;
+    NSString *key=[NSString stringWithUTF8String:path];
+    if(!key)return -1;
+    NSNumber *slot;
+    @synchronized([MGWebIndex27 class]){slot=snapshot27[key];}
+    NSArray<NSString *> *roots=roots27();
+    NSUInteger n=roots.count;
+    // Cold start, invalid file or stale entry: walk the same safe locations.
+    for(NSUInteger j=0;j<3*n+(slot?1:0);j++){
+        NSUInteger i=slot?(j?j-1:slot.unsignedIntegerValue):j;
+        if(slot&&j&&i==slot.unsignedIntegerValue)continue;
+        int fd=mgWebOpen27(roots[i%n].fileSystemRepresentation,i/n,path);
+        if(fd>=0)return fd;
+    }
+    return -1;
+}

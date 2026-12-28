@@ -79,6 +79,15 @@ static NSArray *prepare251(int parent,int bundle,NSString *ident){
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]);
     if(!packaged&&(parent<0||!mg22prepare(parent,ident.UTF8String,bundle)||(!mini&&!mg22backImage(parent))))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
+    if(packaged&&dir>=0){
+        NSString *stem=[NSString stringWithFormat:@"mini_%@_r",ident];
+        BOOL complete=YES;
+        for(NSString *suffix in @[@".ExportJson",@"0.plist",@"0.png",@".vfxj"]){
+            NSString *file=[stem stringByAppendingString:suffix];
+            if(!mg27sibling(dir,bundle,file.UTF8String))complete=NO;
+        }
+        magiaStage(@"resource",@"mini_bundle27",complete,ident);
+    }
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
     NSMutableOrderedSet *effects=[NSMutableOrderedSet orderedSet];
     NSMutableArray *paths=[NSMutableArray array];
