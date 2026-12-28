@@ -79,9 +79,9 @@ ctx.webkit.messageHandlers.magiaPacks={postMessage:async m=>m.op==='mini'?1:0}
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
  const mini='game:430,{"id":"101400"}'
  assert(ctx.cmd(mini));ctx.cmd('game:431');await flush();assert(!sent.includes(mini))
- assert(ctx.cmd(mini));await flush();assert(sent.includes(mini))
+ assert(ctx.cmd(mini));await flush();assert(!sent.includes(mini))
  ctx.location.hash='#/MyPage';listeners.hashchange()
- assert(sent.includes('game:431')&&sent.includes('game:471'))
+ assert(!sent.includes('game:431')&&sent.includes('game:471'))
  const timers=new Map()
  ctx.setTimeout=(f,ms)=>{timers.set(ms,f);return ms}
  ctx.clearTimeout=ms=>timers.delete(ms)
@@ -94,7 +94,7 @@ ctx.webkit.messageHandlers.magiaPacks={postMessage:async m=>m.op==='mini'?1:0}
 assert(ctx.__mgDisplay20('game:351,resource/movie/other/op_movie3.usm'))
 assert(!ctx.__mgDisplay20('game:351,resource/movie/../bad.usm'))
 assert(!ctx.__mgDisplay20('game:231,not_json'))
-assert(ctx.__mgDisplay20('game:231,{"tips":{"type":2}}'))
+assert(!ctx.__mgDisplay20('game:231,{"tips":{"type":2}}'))
 const arena=read('js/view/arena/ArenaFreeRankView.js')
 const fix=arena.slice(arena.indexOf('setTimeout(function(){\n var wrap='),arena.indexOf('},850)')+6)
 const seen=[]
