@@ -1,63 +1,78 @@
 #!/usr/bin/env python3
-# 国服 iOS 资源对账脚本：asset_main.json 的 74,995 条 × 实际文件树 → 逐条报告。
-# 用法: python3 audit_ios_assets.py <asset_main.json路径> <madomagi根目录> [报告输出]
-#   python3 audit_ios_assets.py build/madomagi-full/madomagi/asset_main.json build/madomagi-full/madomagi
-# 真机: 把 asset_main.json 和 madomagi 树拷到电脑后同法运行。
+# 国服 iOS 资源全量对账（六清单版）：asset_main + asset_fullvoice + asset_voice
+# + asset_movieall_high + asset_char_list × 实际文件树，逐条报告。
+# 用法: python3 audit_ios_assets.py <madomagi根目录> [报告输出]
+#   python3 audit_ios_assets.py build/madomagi-full/madomagi
+#   真机: 把 madomagi 目录（含全部 asset_*.json）拷到电脑后同法运行。
 import json, os, sys, collections
 
 def main():
-    manifest_path = sys.argv[1] if len(sys.argv) > 1 else 'asset_main.json'
-    tree_root = sys.argv[2] if len(sys.argv) > 2 else '.'
-    out_path = sys.argv[3] if len(sys.argv) > 3 else '/tmp/asset-audit-report.txt'
-    entries = json.load(open(manifest_path, encoding='utf-8'))
-    # 清单路径的两种实际落点：<root>/<path> 与 <root>/resource/<path>
-    roots = [tree_root, os.path.join(tree_root, 'resource')]
-    missing, size_mismatch, md5_mismatch, found = [], [], [], 0
-    for e in entries:
-        path = e['path']
-        hit = None
+    tree_root = sys.argv[1] if len(sys.argv) > 1 else '.'
+    out_path = sys.argv[2] if len(sys.argv) > 2 else '/tmp/asset-audit-report.txt'
+    roots = [os.path.join(tree_root, 'resource'),
+             os.path.join(tree_root, 'resource', 'image_native'),
+             os.path.join(tree_root, 'resource', 'sound_native'),
+             os.path.join(tree_root, 'resource', 'movie'),
+             os.path.join(tree_root, 'resource', 'scenario')]
+    # 清单路径形态：清单里是 image_native/… 之类相对 resource/ 的路径
+    def exists(path):
         for r in roots:
             p = os.path.join(r, path)
             if os.path.exists(p):
-                hit = p
-                break
-        if hit is None:
-            missing.append(path)
-            continue
-        found += 1
-        fl = (e.get('file_list') or [{}])[0]
-        if fl.get('size') is not None and os.path.getsize(hit) != fl['size']:
-            size_mismatch.append(path)
-        # md5 校验可选：大文件慢，设 AUDIT_MD5=1 开启
-        if os.environ.get('AUDIT_MD5') == '1' and e.get('md5'):
-            import hashlib
-            h = hashlib.md5()
-            with open(hit, 'rb') as f:
-                for chunk in iter(lambda: f.read(1 << 20), b''):
-                    h.update(chunk)
-            if h.hexdigest() != e['md5']:
-                md5_mismatch.append(path)
+                return p
+        # 直接相对 madomagi 根
+        p = os.path.join(tree_root, path)
+        return p if os.path.exists(p) else None
+
+    manifests = sorted(f for f in os.listdir(tree_root)
+                       if f.startswith('asset_') and f.endswith('.json')
+                       and f != 'asset_config.json')
     lines = []
-    lines.append(f'清单条目: {len(entries)}  命中: {found}  缺失: {len(missing)}  '
-                 f'大小不符: {len(size_mismatch)}  md5不符: {len(md5_mismatch)}')
-    def cat_stats(paths):
-        c1 = collections.Counter(p.split('/')[0] for p in paths)
-        c2 = collections.Counter('/'.join(p.split('/')[:2]) for p in paths)
-        return '\n'.join('   %-32s %d' % (k, v) for k, v in
-                         sorted(c2.items(), key=lambda x: -x[1])[:30])
-    lines.append('\n== 缺失文件的二级目录分布 ==')
-    lines.append(cat_stats(missing))
-    if size_mismatch:
-        lines.append('\n== 大小不符（前 30） ==')
-        lines += ['   ' + p for p in size_mismatch[:30]]
-    if md5_mismatch:
-        lines.append('\n== md5 不符（前 30） ==')
-        lines += ['   ' + p for p in md5_mismatch[:30]]
-    lines.append('\n== 缺失文件全量清单 ==')
-    lines += missing
+    grand = {'entries': 0, 'found': 0, 'missing': 0, 'size_bad': 0}
+    all_missing = []
+    for m in manifests:
+        try:
+            data = json.load(open(os.path.join(tree_root, m), encoding='utf-8'))
+        except Exception as e:
+            lines.append(f'{m}: 解析失败 {e}')
+            continue
+        if not isinstance(data, list):
+            lines.append(f'{m}: 非清单格式（{type(data).__name__}）跳过')
+            continue
+        missing, size_bad, found = [], [], 0
+        for e in data:
+            path = e.get('path') or (e.get('file_list') or [{}])[0].get('url')
+            if not path:
+                continue
+            p = exists(path)
+            if p is None:
+                missing.append(path)
+                continue
+            found += 1
+            fl = (e.get('file_list') or [{}])[0]
+            if fl.get('size') is not None:
+                try:
+                    if os.path.getsize(p) != fl['size']:
+                        size_bad.append(path)
+                except OSError:
+                    pass
+        lines.append(f'\n=== {m}: {len(data)} 条 | 命中 {found} | 缺失 {len(missing)} | 大小不符 {len(size_bad)} ===')
+        c = collections.Counter('/'.join(p.split('/')[:2]) for p in missing)
+        for k, v in sorted(c.items(), key=lambda x: -x[1])[:15]:
+            lines.append(f'   {k:40s} {v}')
+        grand['entries'] += len(data)
+        grand['found'] += found
+        grand['missing'] += len(missing)
+        grand['size_bad'] += len(size_bad)
+        all_missing += missing
+
+    lines.insert(0, f'六清单合计: {grand["entries"]} 条 | 命中 {grand["found"]} | '
+                    f'缺失 {grand["missing"]} | 大小不符 {grand["size_bad"]}')
+    lines.append('\n=== 全部缺失清单（去重） ===')
+    lines += sorted(set(all_missing))
     open(out_path, 'w', encoding='utf-8').write('\n'.join(lines))
-    print('\n'.join(lines[:8]))
-    print(f'\n完整报告已写: {out_path}')
+    print('\n'.join(lines[:24]))
+    print(f'\n完整报告: {out_path}')
 
 if __name__ == '__main__':
     main()
