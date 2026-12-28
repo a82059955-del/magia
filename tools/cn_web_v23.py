@@ -34,7 +34,6 @@ def stage(root):
     s=once(s,"     if(valid())window.__mg16bg=5",r"""     const map=/^quest_top\/bg_map_(\d+)\.ExportJson$/.exec(key)
      if(map&&valid()&&await paint('/magica/talk/'+map[1]+'.jpg',4))return
      if(valid())window.__mg16bg=5""")
-    s=once(s,"if(!/^\\/magica\\/resource\\/image_web", "if(!/^(?:\\/magica\\/)?resource\\/image_web")
     p.write_text(s)
     p=base/'js/user/BackgroundSet.js'
     s=once(p.read_text(),'b.responseSetStorage(a);new b.PopupClass','b.responseSetStorage(a);b.settingThemeInit();new b.PopupClass')
