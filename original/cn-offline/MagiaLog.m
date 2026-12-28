@@ -15,7 +15,7 @@ static void magiaLogInit(void) {
         magiaLogFd = open(file.fileSystemRepresentation, O_WRONLY|O_CREAT|O_APPEND, 0600);
         if (magiaLogFd >= 0) {
             dup2(magiaLogFd, STDERR_FILENO);
-            const char start[] = "\n=== V26 session ===\n";
+            const char start[] = "\n=== V26.1 session ===\n";
             write(magiaLogFd,start,sizeof(start)-1);
         }
     });

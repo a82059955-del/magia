@@ -41,6 +41,7 @@ static inline int mg26container(MG251Span file){
     }
     return packs>0;
 }
+#include "MagiaSplit261.h"
 // Return 1 for a self-contained file, 2 for an owned copy, 0 for unknown input.
 // Only replace an absent/empty texture table. Keep native texture labels.
 static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
@@ -50,6 +51,7 @@ static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size
        mg251u(file.p+4)!=4||memcmp(file.p+8,"XFPS",4))return 0;
     while(s.n){
         int found=mg251tag(s,"kcaP");
+        if(mg251tag(s,"SPMC")&&side.n&&side.n<=67108864)return mg261split(file,side,out,length);
         if(!mg251next(&s,&v))return 0;
         if(found){if(pack.p)return 0;pack=v;}
     }

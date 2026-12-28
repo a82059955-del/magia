@@ -152,8 +152,7 @@ static id packRequest(NSDictionary *body) {
         if(!paths&&mini&&bundle>=0)paths=prepare251(-1,bundle,ident);
         if(bundle>=0)close(bundle);
         magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
-        if(paths)return paths;
-        return @0;
+        return @(paths!=nil);
     }
     if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
         const char *file="resource/movie/other/op_movie3.usm";
@@ -314,10 +313,7 @@ API_AVAILABLE(ios(14.0))
         @autoreleasepool {
             id result=packRequest(body);
             dispatch_async(dispatch_get_main_queue(),^{
-                if([body[@"key"] isEqual:@"22"]&&[result isKindOfClass:NSArray.class]&&
-                   ([body[@"op"] isEqual:@"mini"]||[body[@"op"] isEqual:@"gacha"])){
-                    reply(@(magiaProbe251(result)?1:0),nil);
-                }else reply(result,result ? nil : @"unsupported_or_unavailable");
+                reply(result,result ? nil : @"unsupported_or_unavailable");
             });
         }
     });

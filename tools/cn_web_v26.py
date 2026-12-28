@@ -1,4 +1,4 @@
-"""V26 native CN scenes and display lifetimes."""
+"""V26.1 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -79,7 +79,23 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */
    }).catch(e=>console.warn('mini26',id,e))
  }
 
+ // StorySceneLayer calls this directly. These are notifications, never
+ // completion replies for a reward, gacha, compose, or a story transition.
+ let voice261=null
+ if(typeof window.voiceCallback!=='function'){
+  window.voiceCallback=function voiceCallback261(value){
+   if(!owner26||owner26!==location.hash||!layers.has(312)||typeof value!=='string'||value.length>256)return
+   const show=value.startsWith('show_')
+   if(!show&&!value.startsWith('hide_'))return
+   const cue=value.slice(5)
+   if(!show&&(!voice261||(cue&&voice261!==cue)))return
+   voice261=show?cue:null
+   window.__mgStory18?.(show?'voiceShow261':'voiceHide261','')
+   window.jQuery?.('#commandDiv').trigger('voiceCallback',[value])
+  }
+ }
  function popActor(){
+  voice261=null
   owner26=null
   if(layers.delete(312)){send('game:312');sync()}
  }
@@ -94,7 +110,9 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */
   const section=route()==='QuestBattleSelect'&&String(data?.id)==='0'&&/^\d{1,12}$/.test(String(data?.key))
   if(!section&&!/^\d{6}$/.test(String(data?.id)))return true
   popActor()
-  if(send(c)){owner26=location.hash;layers.add(312);sync()}
+  owner26=location.hash;layers.add(312)
+  if(!send(c)){owner26=null;layers.delete(312)}
+  sync()
   return true
  }
  let composeCancel

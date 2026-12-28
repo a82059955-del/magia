@@ -50,9 +50,17 @@ const flush=()=>new Promise(r=>setImmediate(r))
  assert.equal(sent.filter(s=>s===mini).length,1)
  const home='game:311,{"id":"101450","key":"idle"}'
  const shop='game:311,{"id":"101799"}'
+ const voiced=[]
+ c.jQuery=selector=>({trigger:(k,args)=>voiced.push([selector,k,args[0]])})
  c.cmd(home)
- loc.hash='#/ShopTop';events.hashchange();c.cmd(shop)
+ c.voiceCallback('show_a');c.voiceCallback('show_b');c.voiceCallback('hide_a')
+ assert.equal(voiced.length,2)
+ c.voiceCallback('hide_b');c.voiceCallback('hide_b')
+ assert.deepEqual(voiced.at(-1),['#commandDiv','voiceCallback','hide_b'])
+ loc.hash='#/ShopTop';events.hashchange();c.voiceCallback('show_old');assert.equal(voiced.length,3)
+ c.cmd(shop);c.voiceCallback('show_shop');assert.equal(voiced.length,4)
  loc.hash='#/MyPage';events.hashchange();c.cmd(home)
+ c.voiceCallback('hide_shop');assert.equal(voiced.length,4)
  assert.deepEqual(sent.slice(-5),[home,'game:312',shop,'game:312',home])
  loc.hash='#/GachaTop';events.hashchange()
  const bundled=mini.replace('302100','403100')
