@@ -9,6 +9,10 @@
 static inline int mgResourceAllowed(const char *path) {
     if (!path || strncmp(path,"resource/",9) || strlen(path)>440 ||
         strstr(path,"/.") || strstr(path,"//") || strchr(path,'%') || strchr(path,'\\')) return 0;
+    if (!strncmp(path+9,"image_web/",10)) {
+        const char *ext=strrchr(path,'.');
+        return ext && (!strcasecmp(ext,".jpg") || !strcasecmp(ext,".jpeg") || !strcasecmp(ext,".png"));
+    }
     static const char *const groups[]={"image_native/","sound_native/","scenario/","movie/",
         "live2d/","image/","model/","effect/","chara/","sound/"};
     int found=0;

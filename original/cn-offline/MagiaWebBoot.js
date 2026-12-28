@@ -22,6 +22,19 @@
     return sent;
   };
   if(location.pathname==='/magica/collection.html')return;
+  let displayCount=0;
+  window.__mgDisplay20=function(c) {
+    if(typeof c!=='string'||c.length>2097152)return false;
+    const m=/^game:(5|6|7|8|31[12]|41[01]|42[012]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
+    if(!m)return false;
+    const op=Number(m[1]);
+    let sent=false;
+    try {if(cnPost){cnPost(c);sent=true}}catch(_){}
+    if(op>8&&++displayCount<=120)try{
+      handlers().mgTrace17.postMessage({kind:'display',op,sent})
+    }catch(_){}
+    return sent;
+  };
   const files = ['replacement.js','jquery-3.7.1.min.js','require.js','baseConfig.js','base.js'];
   const modules = ['jquery','underscore','backbone','router','backboneCommon','ajaxControl',
     'command','apiPathMapping','searchPathMapping','backboneCustom','commonEvent',
@@ -59,6 +72,7 @@
   }
   function onError(e) {
     const tag=e.target;
+    if(tag?.tagName==='IMG'&&tag.dataset?.mgReward)window.mgReward20?.(tag);
     if (tag && tag.tagName==='SCRIPT') {
       const id=fileId(tag.src);
       if (id && id<=5) s.failed |= 1 << (id-1);

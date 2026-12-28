@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
+#import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 extern "C" void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 extern "C" uint64_t magiaClockMs(void);
@@ -119,6 +120,12 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *d=message.body;
+    if ([d[@"kind"] isEqual:@"display"]) {
+        if (![d[@"op"] isKindOfClass:NSNumber.class] || ![d[@"sent"] isKindOfClass:NSNumber.class]) return;
+        magiaStage(@"web",@"cn_display",[d[@"sent"] boolValue],[NSString stringWithFormat:
+            @"op=%d sent=%d",[d[@"op"] intValue],[d[@"sent"] boolValue]]);
+        return;
+    }
     if ([d[@"kind"] isEqual:@"sound"]) {
         for (NSString *key in @[@"op",@"sent",@"section",@"available"])
             if (![d[key] isKindOfClass:NSNumber.class]) return;
@@ -261,6 +268,9 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     watch.requestID=requestID;
     watch.tested=NO;
     watch.serial=0;
+    view.opaque=NO;
+    view.backgroundColor=UIColor.clearColor;
+    view.scrollView.backgroundColor=UIColor.clearColor;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);
     magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u local=1",requestID]);

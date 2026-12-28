@@ -107,6 +107,9 @@ int magiaWebServe(int fd,int root,const char *ticket,const char **kind) {
 }
 
 int magiaWebServeWithAssets(int fd,int root,const char *ticket,const char **kind,MGAssetOpen resolve) {
+    return magiaWebServeTracked(fd,root,ticket,kind,resolve,NULL);
+}
+int magiaWebServeTracked(int fd,int root,const char *ticket,const char **kind,MGAssetOpen resolve,MGImageMiss miss) {
     *kind="other";
     struct timeval timeout={8,0};
     setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);
@@ -176,7 +179,18 @@ int magiaWebServeWithAssets(int fd,int root,const char *ticket,const char **kind
     } else if (!strncmp(path,"/magica/api/",12)) *kind="api_unrouted";
     else if (!strncmp(path,"/magica/template/",17)) *kind="template";
     else if (!strncmp(path,"/magica/json/",13)) *kind="json";
+    // openAsset tokenizes its argument in place. Preserve the query-free relative path.
+    char art[301]={0};
+    if (file<0 && miss && (!strcmp(*kind,"resource") || !strcmp(*kind,"background"))) {
+        const char *rel=path+8,*dot=strrchr(rel,'.');
+        if (dot && (!strcasecmp(dot,".png") || !strcasecmp(dot,".jpg") || !strcasecmp(dot,".jpeg")) &&
+            (!strncmp(rel,"resource/image_web/",19) || !strncmp(rel,"resource/image_native/",22) ||
+             !strncmp(rel,"resource/scenario/img/",22)) && strlen(rel)<sizeof art && !strstr(rel,"..") &&
+            strspn(rel,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-")==strlen(rel))
+            strcpy(art,rel);
+    }
     if (file<0) file=openAsset(root,path+1);
+    if (file<0 && *art) miss(art);
     if (file<0) return reject(fd,404);
     struct stat st;
     if (fstat(file,&st) || !S_ISREG(st.st_mode)) {

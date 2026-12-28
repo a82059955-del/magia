@@ -19,6 +19,10 @@ with tempfile.TemporaryDirectory() as tmp:
     web.magiaWebServe.argtypes = [c.c_int,c.c_int,c.c_char_p,c.POINTER(c.c_char_p)]
     opener=c.CFUNCTYPE(c.c_int,c.c_char_p)
     web.magiaWebServeWithAssets.argtypes=web.magiaWebServe.argtypes+[opener]
+    reporter=c.CFUNCTYPE(None,c.c_char_p)
+    web.magiaWebServeTracked.argtypes=web.magiaWebServe.argtypes+[opener,reporter]
+    missing=[]
+    report=reporter(missing.append)
     seen=[]
     @opener
     def resolve(name):
@@ -47,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
             conn,_=listener.accept()
             with conn:
                 kind=c.c_char_p()
-                result.append(web.magiaWebServeWithAssets(conn.fileno(),directory,b'test',c.byref(kind),resolve))
+                result.append(web.magiaWebServeTracked(conn.fileno(),directory,b'test',c.byref(kind),resolve,report))
         worker=threading.Thread(target=once)
         worker.start()
         client=http.client.HTTPConnection('127.0.0.1',8982,timeout=10)
@@ -81,6 +85,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not seen
         assert get('/magica/resource/image_native/import.png?t=1')[1]==b'loose'
         assert get('/magica/resource/image_native/default.jpg')[1]==b'fallback'
+    get('/magica/resource/image_web/missing_test.png?secret=test',404)
+    get('/magica/resource/image_native/absent_test.jpg',404)
+    get('/magica/resource/image_web/not-an-image.json',404)
+    assert missing==[b'resource/image_web/missing_test.png',b'resource/image_native/absent_test.jpg'],missing
     listener.close()
     os.close(directory)
     print('Loopback HTTP passed: index,',len(scripts),'scripts, master, HEAD, access and path checks')

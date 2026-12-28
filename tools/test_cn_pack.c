@@ -36,6 +36,10 @@ int main(void) {
     assert(!mgResourceAllowed("resource/image_native/%2e%2e/test.png"));
     assert(!mgResourceAllowed("resource/scenario/madomagi.db"));
     assert(mgResourceAllowed("resource/sound_native/voice.acb"));
+    assert(mgResourceAllowed("resource/image_web/item/set/pack.png"));
+    assert(!mgResourceAllowed("resource/image_web/test.js"));
+    assert(!mgResourceAllowed("resource/image_web/test.json"));
+    assert(!mgResourceAllowed("resource/image_web/../test.png"));
     assert(!mkdirat(base,"resource",0700));
     assert(!mkdirat(base,"resource/image_native",0700));
     assert(!renameat(base,"sample",base,"resource/image_native/test.png"));

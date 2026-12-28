@@ -1,12 +1,12 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V19
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V20
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V19}"
+OUT="${3:-MagiaCN-V20}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-19a-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-20a-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 cd build/cn-offline
 sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c )
@@ -22,7 +22,7 @@ for path in ../../original/cn-offline/{MagiaResources,MagiaPackIO,MagiaVisibilit
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
 echo "Building $BUILD"
-tmp=$(mktemp -d ./v19-build.XXXXXX)
+tmp=$(mktemp -d ./v20-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
@@ -37,7 +37,7 @@ xcrun -sdk iphoneos clang -I "$tmp" -dynamiclib -arch arm64 -fobjc-arc -mios-ver
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${sources[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
-"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$GAME" "$lib" "$tmp/new.ipa" offline-web --web-v19
+"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$GAME" "$lib" "$tmp/new.ipa" offline-web --web-v20
 "$PY" - "$tmp/new.ipa" "$lib" "$BUILD" <<'PY'
 import sys, zipfile, pathlib, re
 ipa, library, build = sys.argv[1:]
@@ -63,7 +63,10 @@ with zipfile.ZipFile(ipa) as z:
         b"__mgSound19" not in z.read(prefix+"talk/voice.js") or
         b"__mgSound19" not in z.read(prefix+"music/player.js") or b"marker window shown" in data):
         sys.exit("V19 native audio / UI check failed")
-    print("Verified V19 native audio routing and story UI")
+    if (b"MG20_DISPLAY" not in entry or b"caption();paint(items)" in entry or
+        b"data-mg-reward" not in z.read(prefix+"template/item/ItemImgParts.html")):
+        sys.exit("V20 scene / resource check failed")
+    print("Verified V20 scene and resource handling")
     index = z.read(prefix + "index.html").decode("utf-8")
     scripts = re.findall(r"""<script\b[^>]*?\bsrc=["']([^"']+)["']""",index,re.I)
     second = {"js/system/replacement.js","js/libs/jquery-3.7.1.min.js",
@@ -75,9 +78,9 @@ with zipfile.ZipFile(ipa) as z:
         if z.getinfo(prefix + name).file_size == 0:
             sys.exit("Empty web asset: " + name)
     print("Verified web entry and",len(scripts),"scripts")
-for marker in [build, "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V19 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19"]:
+for marker in [build, "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V20 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
     if marker.encode() not in data and marker.encode("utf-16le") not in data:
-        sys.exit("Missing V19 marker: " + marker)
+        sys.exit("Missing V20 marker: " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
 mv "$tmp/new.ipa" "$OUT.ipa"

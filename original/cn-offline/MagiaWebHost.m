@@ -10,6 +10,18 @@
 extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
 extern BOOL magiaEngineIsReady(void);
 
+static void recordImageMiss(const char *relative) {
+    static NSMutableSet *seen;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{seen=[NSMutableSet set];});
+    NSString *path=[NSString stringWithUTF8String:relative];
+    @synchronized (seen) {
+        if (seen.count>=300 || [seen containsObject:path]) return;
+        [seen addObject:path];
+    }
+    magiaStage(@"web",@"image_missing",NO,[@"path=" stringByAppendingString:path]);
+}
+
 // Binding and listen complete before WebKit receives the first local URL.
 // The page has its own engine.js and master.bin, independent of native JSC.
 NSString *magiaWebTicket(void) {
@@ -48,7 +60,7 @@ NSString *magiaWebTicket(void) {
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
                 @autoreleasepool {
                     const char *kind=NULL;
-                    int code=magiaWebServeWithAssets(client,root,ticket.UTF8String,&kind,magiaResourceOpen);
+                    int code=magiaWebServeTracked(client,root,ticket.UTF8String,&kind,magiaResourceOpen,recordImageMiss);
                     close(client);
                     dispatch_semaphore_signal(slots);
                     static unsigned failures,hits;

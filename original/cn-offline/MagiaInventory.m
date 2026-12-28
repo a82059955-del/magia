@@ -1,4 +1,4 @@
-// V18. Read metadata off the main thread. No imports, deletes or DB writes.
+// V20. Read metadata off the main thread. No imports, deletes or DB writes.
 #import <Foundation/Foundation.h>
 #import "MagiaResources.h"
 #include <sqlite3.h>
@@ -48,7 +48,18 @@ int magiaResourceOpen(const char *path) {
     }
     NSString *docs=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject
         stringByAppendingPathComponent:@"madomagi"];
-    return mgResourceAt(docs.fileSystemRepresentation,path);
+    fd=mgResourceAt(docs.fileSystemRepresentation,path);
+    if (fd>=0) return fd;
+    // Original CN art such as card/frame lives outside offline-web/www.
+    if (![@[@"png",@"jpg",@"jpeg"] containsObject:relative.pathExtension.lowercaseString]) return -1;
+    NSString *bundle=NSBundle.mainBundle.resourcePath;
+    fd=mgResourceAt(bundle.fileSystemRepresentation,path);
+    if (fd>=0) return fd;
+    if ([relative hasPrefix:@"resource/image_web/"]) {
+        NSString *gallery=[bundle stringByAppendingPathComponent:@"resource/standalone_collection"];
+        return mgResourceAt(gallery.fileSystemRepresentation,path);
+    }
+    return -1;
 }
 
 static NSString *textAt(sqlite3_stmt *s,int i) {
@@ -100,7 +111,7 @@ static NSDictionary *inspectDatabase(NSString *root) {
                     NSString *path=nil;
                     if (r.location!=NSNotFound) path=[full substringFromIndex:r.location+1];
                     else {
-                        r=[full rangeOfString:@"/(image_native|scenario|sound_native|movie|live2d|image|model|effect|chara|sound)/"
+                        r=[full rangeOfString:@"/(image_native|image_web|scenario|sound_native|movie|live2d|image|model|effect|chara|sound)/"
                                      options:NSRegularExpressionSearch];
                         if (r.location!=NSNotFound) path=[@"resource/" stringByAppendingString:[full substringFromIndex:r.location+1]];
                     }
@@ -170,8 +181,8 @@ static void scan(BOOL changed) {
         magiaStage(@"resource",@"inventory_done",NO,@"root_missing=1");
         return;
     }
-    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-18.plist"];
-    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v18.json"];
+    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-20.plist"];
+    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v20.json"];
     NSMutableArray *stamp=[NSMutableArray array];
     for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"resource/scenario/img",@"madomagi.db"]) {
         NSDictionary *attrs=[fm attributesOfItemAtPath:[root stringByAppendingPathComponent:part] error:nil];
@@ -184,7 +195,7 @@ static void scan(BOOL changed) {
         report(old[@"summary"],YES);
         return;
     }
-    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V18 cache.
+    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V20 cache.
     magiaStage(@"resource",@"inventory_start",YES,@"bounded_header_samples=1");
     NSMutableDictionary *groups=[NSMutableDictionary dictionary],*exts=[NSMutableDictionary dictionary];
     NSMutableDictionary *formats=[NSMutableDictionary dictionary];
@@ -242,7 +253,7 @@ static void scan(BOOL changed) {
         NSDictionary *snapshot=@{@"index":index,@"summary":data,@"stamp":stamp,@"date":[NSDate date]};
         [snapshot writeToFile:cache atomically:YES];
     }
-    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v18.json");
+    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v20.json");
     report(data,NO);
 }
 void magiaInventoryStart(int changed) {

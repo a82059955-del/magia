@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const root=process.argv[2],id='103401-1_iTr7I'
 const read=name=>fs.readFileSync(root+'/'+name,'utf8')
 const entry=read('entry.js'), top=read('js/quest/puellaHistoria/Top.js')
-const start=entry.indexOf('let advIndex,advAliases'),end=entry.indexOf(';(function(){',start)
+const start=entry.indexOf('function makeAdvStage('),end=entry.indexOf(';(function(){',start)
 assert(start>0&&end>start)
 const callback=top.split('storyId:"'+id+'",callback:function(){')[1].split('}})};')[0]
 const common=read('js/_common/backboneCommon.js')
@@ -15,7 +15,7 @@ async function run(mode){
   body:{append(p){panel=p}},createElement(){
    const nodes={}
    return {style:{},dataset:{},classList:{contains:()=>false},querySelectorAll:()=>[],
-    querySelector(s){return nodes[s]??={style:{},closest(){return this}}},
+    querySelector(s){return nodes[s]??={style:{},querySelectorAll:()=>[],insertBefore(){},closest(){return this}}},
     addEventListener(k,f){this[k]=f},remove(){panel=null}}
   }}
  const ctx={document,addEventListener(){},navigator:{},clearTimeout,setTimeout(){},
@@ -23,7 +23,7 @@ async function run(mode){
   MutationObserver:class{observe(){}},webkit:{messageHandlers:{
    mgTrace17:{postMessage:e=>events.push(e)},mgWebVisibility15:{postMessage:s=>visibility.push(s)}}},
   mg99:{prefs:()=>({voice:false})},mgReading:{replay:()=>false},
-  makeAdvStage:()=>({back(){},draw(){},destroy(){}}),
+  matchMedia:()=>({matches:true}),removeEventListener(){},Image:class{style={}},
   advLoad:async path=>({ok:!broken,json:()=>JSON.parse(read(path.slice(8)))}),
   gameCommand(){},localStorage:{setItem(k,v){assert.equal(k,'watchPuellaHistoriaPrologue');seen=v==='true'}},
   nativeCallback(result){calls.push(result);ctx.listener({},result)}}
