@@ -4,6 +4,7 @@ import json, re
 from cn_web_v17 import once
 from cn_web_v21 import between
 from cn_web_v24 import stage as previous
+from cn_story31 import finish_story
 
 def bundled_models(root):
     # Only use native home playback for complete CN models. A v4 .moc3
@@ -285,8 +286,6 @@ def stage(root,audit=False):
     previous(root,audit=audit)
     d=Path(root)/'www/magica'
     # Work only on the staging copy. Keep the CN raw scenario tree and player.
-    page=d/'index.html'
-    page.write_text(page.read_text().replace('<script src="intro.js"></script>', ''))
     collection=d/'js/collection/CharaCollection.js'
     collection.write_text(collection.read_text().replace('window.mg97.character(this.model.charaId),',''))
     archive=d/'js/collection/StoryCollection.js'
@@ -403,3 +402,4 @@ if(prior&&m.displayCardId&&prior.dataset.nativeimgkey==='card_'+m.displayCardId+
 this.$el.html(this.template({model:m}));
 var img=this.el.querySelector('img[data-nativeimgkey]');
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))
+    finish_story(d)

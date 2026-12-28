@@ -25,7 +25,7 @@
 bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V31
 ~~~
 
-检查构建标记 boot-diag-31a 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
+检查构建标记 boot-diag-31b 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
 
 ~~~sh
 node --check "$WEB/entry.js"
