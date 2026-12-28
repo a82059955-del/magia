@@ -45,7 +45,10 @@ def main():
         if os.path.exists(extra_dst):
             shutil.rmtree(extra_dst)
         shutil.copytree(extra, extra_dst)
-        if "--web-v21" in sys.argv[6:]:
+        if "--web-v22" in sys.argv[6:]:
+            from cn_web_v22 import stage
+            stage(extra_dst)
+        elif "--web-v21" in sys.argv[6:]:
             from cn_web_v21 import stage
             stage(extra_dst)
         elif "--web-v20" in sys.argv[6:]:
