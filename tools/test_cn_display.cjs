@@ -32,9 +32,4 @@ assert.equal(sent.at(-1),'game:1001');assert.equal(styles.size,0)
 const frame={dataset:{nativebgkey:'att_dark',src:'resource/image_native/card/frame/att_dark.png'},style:{}}
 ctx.mgImage20(frame,{})
 assert.equal(frame.style.backgroundImage,'url("/magica/resource/image_native/card/frame/att_dark.png")')
-const img={getAttribute:()=>img.src,classList:{contains:()=>true},dataset:{mgReward:'GIFT_301_3'},src:'/magica/resource/image_web/item/set/set_gift_301.png'}
-ctx.mgReward20(img);assert.equal(img.src,'/magica/resource/image_native/gift/item_gift_301.png')
-img.src='/magica/resource/image_web/item/set/gachaticket10_pack.png'
-img.dataset.mgReward='ITEM_GACHA10_TICKET_1,ITEM_CURE_AP_5'
-ctx.mgReward20(img);assert.equal(img.src,'/magica/resource/image_web/item/main/gacha10_ticket.png')
-console.log('Native scene dispatch, cleanup, frame and shop reward tests passed')
+assert(!js.includes('mgReward20'));console.log('Native scene dispatch, cleanup and original artwork checks passed')

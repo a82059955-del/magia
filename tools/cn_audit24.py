@@ -1,5 +1,4 @@
 """Collect literal references from the final iOS web root, not a list of installed files."""
-import json
 from pathlib import Path
 import re
 from struct import unpack_from
@@ -36,14 +35,14 @@ def build(root):
     base=root/'www/magica'
     refs=set()
     path=re.compile(rb'resource/(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_-]+\.(?:png|jpe?g|ExportJson|plist|vfx[bj]|moc3?|json|usm|hca|acb|awb|mp4|atlas|webp)(?:\.gz)?(?![\w.])')
-    bg=re.compile(rb'(?<![\w/])((?:web_|bg_map_|bg_adv_)[\w-]+\.(?:ExportJson|jpg|png))')
+    bg=re.compile(rb'(?<![\w/])((?:web_|bg_map_|bg_adv_|bg_quest_)[\w-]+\.(?:ExportJson|jpg|png))')
     def add(source,name):
         if len(name)<441 and '..' not in name:refs.add((source,name))
     def scan(source,b):
         for m in path.finditer(b):add(source,m[0].decode())
         for m in bg.finditer(b):
             name=m[1].decode()
-            group='quest_top' if name.startswith('bg_map_') else 'story' if name.startswith('bg_adv_') else 'web'
+            group='quest' if name.startswith('bg_quest_') else 'quest_top' if name.startswith('bg_map_') else 'story' if name.startswith('bg_adv_') else 'web'
             add(source,'resource/image_native/bg/'+group+'/'+name)
     mini=set()
     for b in catalog_strings((base/'master.bin').read_bytes(),mini):
@@ -58,20 +57,6 @@ def build(root):
         if p.suffix in ('.css','.js','.html','.json') and p.is_file():
             b=p.read_bytes()
             scan('web',b)
-            if p.parent==base/'adv' and p.stem.isdigit():
-                for row in json.loads(b).values():
-                    if not isinstance(row,dict):continue
-                    for group in row.values():
-                        if not isinstance(group,list):continue
-                        for line in group:
-                            if not isinstance(line,list) or len(line)<6:continue
-                            for cue in line[5] if isinstance(line[5],list) else [line[5]]:
-                                if isinstance(cue,str) and re.fullmatch(r'(?:fullvoice/section_(?:event_)?\d+/)?vo_[\w-]+',cue):
-                                    add('scenario','resource/sound_native/'+('' if '/' in cue else 'voice/')+cue+'_hca.hca')
-                            if len(line)>6 and isinstance(line[6],list) and line[6]:
-                                for actor in line[6][0] or []:
-                                    if isinstance(actor,list) and len(actor)>1 and re.fullmatch('[0-9]{6}',str(actor[1])):
-                                        add('model','resource/image_native/live2d/'+str(actor[1])+'/model.moc')
     with (root/'required24.tsv').open('w',encoding='utf8') as f:
         for source,name in sorted(refs):f.write(source+'\t'+name+'\n')
     print('V24 audit references',len(refs))

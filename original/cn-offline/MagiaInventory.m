@@ -27,7 +27,7 @@ static NSString *bgKey(NSString *relative) {
     if ([relative hasPrefix:@"magica/"]) relative=[relative substringFromIndex:7];
     if (![relative hasPrefix:@"resource/image_native/bg/"]) return nil;
     NSArray *parts=relative.pathComponents;
-    if (parts.count<5 || ![@[@"web",@"story",@"quest_top"] containsObject:parts[3]]) return nil;
+    if (parts.count<5 || ![@[@"web",@"story",@"quest_top",@"quest"] containsObject:parts[3]]) return nil;
     if (![@[@"jpg",@"png",@"jpeg"] containsObject:relative.pathExtension.lowercaseString]) return nil;
     return [[parts[3] stringByAppendingPathComponent:relative.lastPathComponent] lowercaseString];
 }

@@ -20,21 +20,6 @@ try{
 }catch(_){finish(true)}'''
 DRAW22=DRAW22.replace('mg21_draw','mg22_draw').replace('if(fallback)b.', 'if(fallback&&sent)b.').replace('cleanup();b.end','cleanup();if(sent)b.end')
 
-MINI=r""" let miniSerial22=0
- function mini22(c){
-  const serial=++miniSerial22
-  if(route()!=='GachaTop')return
-  let id
-  try{id=String(JSON.parse(c.slice(9)).id)}catch{return}
-  if(!/^\d{6}$/.test(id))return
-  const page=location.href
-  Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'mini',id}))
-   .then(ready=>{
-    if(ready===1&&serial===miniSerial22&&page===location.href&&route()==='GachaTop')dispatch(c,true)
-   }).catch(()=>{})
- }
-"""
-
 MOVIE=r""" // CN registers pushSceneMovie (351) but no 353.
  const opening=c==='game:353,resource/movie/other/op_movie3.usm'||c==='game:351,resource/movie/other/op_movie3.usm'
  if(opening)c='game:351,resource/movie/other/op_movie3.usm'
@@ -64,16 +49,6 @@ def stage(root):
     patch('js/gacha/GachaAnimation.js',DRAW,DRAW22)
     p=base/'entry.js'
     s=once(p.read_text(encoding='utf8'),'MG21_MEDIA','MG22_MEDIA')
-    s=once(s,' function dispatch(c){\n  const op=Number(c.split',MINI+' function dispatch(c,prepared=false){\n  const op=Number(c.split')
-    s=once(s,'  if(op===410){\n   bg=c',"""  if(op===430&&!prepared){mini22(c);return true}
-  if(op===431)++miniSerial22
-  if(op===410){
-   bg=c""")
-    s=once(s,"  if(route()!=='GachaTop')for","  ++miniSerial22\n  if(route()!=='GachaTop')for")
-    # V20 started passing a sentinel to the CN renderer. Consume it locally,
-    # without changing the home character, genuine Live2D IDs or error handler.
-    s=between(s,'   // QuestBattleSelect passes','\n  }\n  if(!layers.size&&bg)',r"""   if(route()==='QuestBattleSelect'&&String(data?.id)==='0')return true
-   if(!data||!/^\d{6}$/.test(String(data.id)))return false""")
     s=once(s,' let done=false,timer\n function release(){\n   clearTimeout(timer);done=true',
            ' let done=false,timer,probe\n function release(){\n   clearTimeout(probe);clearTimeout(timer);done=true')
     s=between(s,' const sent=window.__mgDisplay20?.(c)===true',' return true\n}',MOVIE)

@@ -14,7 +14,7 @@ def native_backgrounds24(z,root,app):
     # Only fill absent backgrounds from this package. Never change the extracted source.
     from pathlib import Path
     base=Path(app)/"offline-web/www/magica"
-    for group in ("story","web","quest_top"):
+    for group in ("story","web","quest_top","quest"):
         folder=base/"resource/image_native/bg"/group
         for image in sorted(folder.glob("*")):
             if image.suffix.lower() not in (".jpg",".png",".jpeg") or not image.is_file():continue
@@ -57,36 +57,11 @@ def main():
         if os.path.exists(extra_dst):
             shutil.rmtree(extra_dst)
         shutil.copytree(extra, extra_dst)
-        if {"--web-v30","--web-v29","--web-v28","--web-v27","--web-v26","--web-v25","--web-v251"}.intersection(sys.argv[6:]):
+        if "--web-v31" in sys.argv[6:]:
             from cn_web_v26 import stage
             stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1")
-        elif "--web-v24" in sys.argv[6:]:
-            from cn_web_v24 import stage
-            stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","1")=="1")
-        elif "--web-v23" in sys.argv[6:]:
-            from cn_web_v23 import stage
-            stage(extra_dst)
-        elif "--web-v22" in sys.argv[6:]:
-            from cn_web_v22 import stage
-            stage(extra_dst)
-        elif "--web-v21" in sys.argv[6:]:
-            from cn_web_v21 import stage
-            stage(extra_dst)
-        elif "--web-v20" in sys.argv[6:]:
-            from cn_web_v20 import stage
-            stage(extra_dst)
-        elif "--web-v19" in sys.argv[6:]:
-            from cn_web_v19 import stage
-            stage(extra_dst)
-        elif "--web-v18" in sys.argv[6:]:
-            from cn_web_v18 import stage
-            stage(extra_dst)
-        elif "--web-v17" in sys.argv[6:]:
-            from cn_web_v17 import stage
-            stage(extra_dst)
-        elif "--web-v16" in sys.argv[6:]:
-            from cn_web_v16 import stage
-            stage(extra_dst)
+        elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
+            raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')
     # 打 zip（保留符号链接与压缩）
     if os.path.exists(out):
@@ -99,6 +74,12 @@ def main():
             for f in sorted(filenames):
                 full = os.path.join(dirpath, f)
                 arc = os.path.relpath(full, root)
+                if extra and "--web-v31" in sys.argv[6:]:
+                    rel = os.path.relpath(full, os.path.join(extra_dst,"www","magica"))
+                    if rel in ("intro.js","adv/index.json") or (
+                        os.path.dirname(rel)=="adv" and f.endswith(".json") and f[:-5].isdigit()
+                    ):
+                        continue
                 if os.path.islink(full):
                     z.writestr(arc, os.readlink(full))
                     continue
@@ -109,7 +90,7 @@ def main():
                 zi.external_attr = (st.st_mode & 0xFFFF) << 16
                 with open(full, 'rb') as fh:
                     z.writestr(zi, fh.read())
-        if extra and {"--web-v30","--web-v29","--web-v28","--web-v27","--web-v26","--web-v24","--web-v25","--web-v251"}.intersection(sys.argv[6:]):
+        if extra and "--web-v31" in sys.argv[6:]:
             native_backgrounds24(z,root,app)
     print(f'输出: {out} ({os.path.getsize(out)} 字节)')
 

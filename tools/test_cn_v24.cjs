@@ -9,7 +9,6 @@ const c={location:{hash:'#/ShopTop'},document:{head:{append(s){s.isConnected=tru
 c.window=c
 vm.createContext(c)
 vm.runInContext(js.slice(js.indexOf('const mgDisplay20='),js.indexOf('function mgImage20'))+';window.cmd=mgDisplay20',c)
-vm.runInContext(js.slice(js.indexOf('async function restoreVoice24'),js.indexOf('async function scenario(')),c)
 const tick=()=>new Promise(r=>setImmediate(r))
 ;(async()=>{
  const shop='game:311,{"id":"101799","x":150}'
@@ -18,12 +17,6 @@ const tick=()=>new Promise(r=>setImmediate(r))
  c.cmd(shop);assert.deepEqual(local,[]);assert.equal(sent.at(-1),shop)
  c.location.hash='#/MyPage';events.hashchange()
  assert.deepEqual(sent,[shop,'game:312']);assert(!local.length)
- const rows=['abc','unique','dup','dup','mismatch'].map(t=>['speaker',t,null,null,null,[]])
- rows[0][5]=['original']
- const p=c.restoreVoice24('510061-1',{group_1:rows})
- pending.shift()[1]({group_1:[['abc',['changed']],['uni@que',['vo_game_0002_01']],['dup',['a']],['other',['b']]]})
- await p
- assert.deepEqual(rows.map(x=>x[5]),[['original'],['vo_game_0002_01'],[],[],[]])
- assert.equal(log.at(-1)[2],1)
- console.log('V26 native shop teardown and unique voice matching passed')
+ assert(!js.includes('restoreVoice24('))
+ console.log('Native shop teardown passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

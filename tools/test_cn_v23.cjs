@@ -29,16 +29,8 @@ const bg=name=>'game:410,'+JSON.stringify({filedir:'resource/image_native/bg/web
  ctx.cmd(mini);await tick();pending.pop().resolve(1);await tick()
  assert(sent.includes(mini))
  ctx.location.hash='#/MyPage';events.hashchange();assert(sent.includes('game:431'))
- const source=js.slice(js.indexOf('    const turn=++voiceTurn23'),js.indexOf('  }else window.mgVoice?.stop()',js.indexOf('    const turn=++voiceTurn23')))
- const calls=[]
- Object.assign(ctx,{voiceTurn23:0,closed:false,mode:'line',panel:{isConnected:true},current:()=>ctx.line,
-   mgVoice:{stop(){},play:c=>calls.push(...c)},mg99:{prefs:()=>({voice:true})}})
- for(const section of ['000001','101101']){
-   ctx.line=section;ctx.voice='fullvoice/section_'+section+'/vo_full_'+section+'-1-1'
-   vm.runInNewContext('(()=>{'+source+'})()',ctx)
- }
- assert.equal(pending[0].m.op,'voice')
- pending.pop().resolve('vo_mg23_b');pending.pop().resolve('vo_mg23_a');await tick()
- assert.deepEqual(calls,['vo_mg23_b'])
- console.log('V23 background races, shop, training mini and delayed story voice passed')
+ const quest=bg("bg_quest_11024.png").replace("/web/","/quest/")
+ ctx.cmd(quest);assert.equal(sent.at(-1),quest)
+ assert(!js.includes("voiceTurn23"))
+ console.log("Background races, native shop, mini and quest paths passed")
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -4,7 +4,6 @@ from pathlib import Path
 MARKER = '/* MG16_BACKGROUND */'
 PATCH = r"""   /* MG16_BACKGROUND */
    const group=filedir.split('/')[3], key=group+'/'+filename
-   const fallback='/magica/resource/image_native/bg/web/web_0002.jpg'
    const choices=filename.endsWith('.ExportJson')?['.jpg','.png'].map(ext=>key.slice(0,-11)+ext):[key]
    window.__mg16bg=1
    async function paint(url,source){
@@ -17,8 +16,6 @@ PATCH = r"""   /* MG16_BACKGROUND */
      return true
    }
    async function resolve(){
-     // Keep the UI usable while native I/O or image decoding is pending.
-     document.body.style.background='center/cover no-repeat url("'+fallback+'")'
      for(const name of choices){
        if(!valid())return
        try{

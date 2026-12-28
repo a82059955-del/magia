@@ -108,98 +108,14 @@ static BOOL backgroundReady23(int dir,NSString *file) {
 }
 
 extern NSString *magiaSceneVoice(NSString *cue);
-// A section is a one-shot, not a request to play the first ADV line.
-static void collect28(id node,NSMutableSet *cues,NSMutableSet *lines,unsigned depth){
-    if(depth>8)return;
-    if([node isKindOfClass:NSArray.class]){
-        for(id child in node)collect28(child,cues,lines,depth+1);
-        return;
-    }
-    if(![node isKindOfClass:NSDictionary.class])return;
-    for(NSString *field in node){
-        id value=node[field];
-        if([field hasPrefix:@"group_"]||[@[@"story",@"chara",@"dialogue",@"data"] containsObject:field]){
-            collect28(value,cues,lines,depth+1);
-            continue;
-        }
-        if(![value isKindOfClass:NSString.class]||![value length])continue;
-        if([@[@"textLeft",@"textRight",@"textCenter",@"text",@"message",@"serif"] containsObject:field]&&[value length]<=512)
-            [lines addObject:value];
-        if(![@[@"voice",@"voiceFull",@"voiceId",@"voiceKey",@"cue",@"key"] containsObject:field]||[value length]>160)continue;
-        NSString *cue=value;
-        if([cue hasPrefix:@"resource/sound_native/"])cue=[cue substringFromIndex:[@"resource/sound_native/" length]];
-        if([cue hasPrefix:@"voice/"])cue=[cue substringFromIndex:6];
-        if([cue hasSuffix:@"_hca.hca"])cue=[cue substringToIndex:cue.length-8];
-        else if([cue hasSuffix:@".hca"])cue=cue.stringByDeletingPathExtension;
-        if(cue.length<=140&&[cue rangeOfString:@"^(fullvoice/section_(event_)?[0-9]+/)?vo_[a-zA-Z0-9_-]+$" options:NSRegularExpressionSearch].location!=NSNotFound)
-            [cues addObject:cue];
-    }
-}
-static id sectionVoice27(NSString *key){
-    if(![key isKindOfClass:NSString.class]||key.length<1||key.length>12||
-       [key rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @"";
-    NSString *path=[NSString stringWithFormat:@"resource/scenario/json/oneShot/%@.json",key];
-    NSData *data=read24(open24(path),2097152);
-    id json=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    NSMutableSet *cues=[NSMutableSet set],*lines=[NSMutableSet set];
-    collect28(json,cues,lines,0);
-    NSString *cue=cues.count==1?cues.anyObject:nil;
-    BOOL ready=NO;
-    if([cue hasPrefix:@"fullvoice/"]){
-        cue=magiaSceneVoice(cue);
-        ready=cue.length>0;
-    }else if(cue){
-        for(NSString *suffix in @[@"_hca.hca",@".hca"]){
-            NSString *file=[NSString stringWithFormat:@"resource/sound_native/voice/%@%@",cue,suffix];
-            int fd=open24(file);
-            if(fd<0)continue;
-            unsigned char h[3];
-            ready=pread(fd,h,3,0)==3&&(h[0]&127)=='H'&&(h[1]&127)=='C'&&(h[2]&127)=='A';
-            close(fd);
-            if(ready)break;
-        }
-    }
-    magiaStage(@"resource",@"section_voice28",json!=nil,[NSString stringWithFormat:
-        @"id=%@ data=%d lines=%lu cues=%lu ready=%d",key,data!=nil,(unsigned long)lines.count,(unsigned long)cues.count,ready]);
-    if(!cues.count&&lines.count==1)return @{@"line":lines.anyObject};
-    return ready?cue:@"";
-}
-// Read only the general scene's voice/text pairs. No script or command execution.
-static NSDictionary *captions30(id model){
-    if(![model isKindOfClass:NSString.class]||[model length]!=6||
-       [model rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @{};
-    NSString *path=[NSString stringWithFormat:@"resource/scenario/json/general/%@.json",model];
-    NSData *data=read24(open24(path),2097152);
-    id json=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    id story=[json isKindOfClass:NSDictionary.class]?json[@"story"]:nil;
-    NSMutableDictionary *result=[NSMutableDictionary dictionary];
-    if([story isKindOfClass:NSDictionary.class])for(id rows in [story allValues]){
-        if(![rows isKindOfClass:NSArray.class])continue;
-        for(id row in rows){
-            if(![row isKindOfClass:NSDictionary.class])continue;
-            NSArray *cast=[row[@"chara"] isKindOfClass:NSArray.class]?row[@"chara"]:@[];
-            for(id actor in cast){
-                if(![actor isKindOfClass:NSDictionary.class])continue;
-                NSString *cue=actor[@"voice"],*line=actor[@"textHome"];
-                if([cue isKindOfClass:NSString.class]&&[cue hasPrefix:@"vo_"]&&cue.length<=128&&
-                   [line isKindOfClass:NSString.class]&&line.length&&line.length<=2048)result[cue]=line;
-            }
-        }
-    }
-    magiaStage(@"resource",@"caption_table30",result.count>0,
-        [NSString stringWithFormat:@"model=%@ count=%lu",model,(unsigned long)result.count]);
-    return result;
-}
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
-    if ([key isEqual:@"30"] && [op isEqual:@"captions"])return captions30(body[@"id"]);
-    if ([key isEqual:@"27"] && [op isEqual:@"sectionVoice"])return sectionVoice27(body[@"id"]);
-    if ([key isEqual:@"24"] && [op isEqual:@"scenario"])return scenario24(body[@"id"]);
+    if ([key isEqual:@"31"] && [op isEqual:@"story"])return @(story31(body[@"id"]));
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
         NSString *name=body[@"name"];
         if (![name isKindOfClass:NSString.class] || name.length>110 ||
-            [name rangeOfString:@"^(web|quest_top|story)/[a-zA-Z0-9_-]+[.]ExportJson$" options:NSRegularExpressionSearch].location==NSNotFound) return @0;
+            [name rangeOfString:@"^(web|quest_top|story|quest)/[a-zA-Z0-9_-]+[.]ExportJson$" options:NSRegularExpressionSearch].location==NSNotFound) return @0;
         NSString *folder=[@"resource/image_native/bg/" stringByAppendingString:name.stringByDeletingLastPathComponent];
         NSString *file=name.lastPathComponent;
         NSString *bundle=NSBundle.mainBundle.resourcePath;
@@ -327,7 +243,7 @@ static id packRequest(NSDictionary *body) {
     if (loose) {
         name=body[@"name"];
         if (![name isKindOfClass:NSString.class] || name.length>150 ||
-            [name rangeOfString:@"^(web|story|quest_top)/[A-Za-z0-9_-]+[.](jpg|png)\\z"
+            [name rangeOfString:@"^(web|story|quest_top|quest)/[A-Za-z0-9_-]+[.](jpg|png)\\z"
                          options:NSRegularExpressionSearch].location==NSNotFound) return nil;
         prefixes=@[];
     }

@@ -35,45 +35,20 @@ static int open24(NSString *path){
     int fd=magiaResourceOpen(path.UTF8String);
     return fd>=0?fd:mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,path.UTF8String,0);
 }
-static NSDictionary *scenario24(NSString *story){
-    if(![story isKindOfClass:NSString.class]||story.length>80||
-       [story rangeOfString:@"^[0-9][a-zA-Z0-9_-]+$" options:NSRegularExpressionSearch].location==NSNotFound)return @{};
-    NSString *base=@"resource/scenario/json/adv/";
+// Scene 0 checks availability before spending a ticket. Playback belongs to iOS.
+static BOOL story31(id story){
+    if(![story isKindOfClass:NSString.class]||[story length]>180||
+       [story rangeOfString:@"^[0-9][a-zA-Z0-9_-]+\\z" options:NSRegularExpressionSearch].location==NSNotFound)return NO;
     NSString *sub=[NSString stringWithFormat:@"scenario_%@/",[story substringToIndex:1]];
-    NSData *data=nil;
+    BOOL ok=NO;
     for(NSString *folder in @[sub,@""]){
-        NSString *path=[NSString stringWithFormat:@"%@%@%@.json",base,folder,story];
-        data=read24(open24(path),8388608);
-        if(data)break;
+        NSString *path=[NSString stringWithFormat:@"resource/scenario/json/adv/%@%@.json",folder,story];
+        NSData *data=read24(open24(path),8388608);
+        NSDictionary *raw=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
+        NSDictionary *groups=[raw isKindOfClass:NSDictionary.class]?raw[@"story"]:nil;
+        NSArray *first=[groups isKindOfClass:NSDictionary.class]?groups[@"group_1"]:nil;
+        if([first isKindOfClass:NSArray.class]&&first.count){ok=YES;break;}
     }
-    NSDictionary *raw=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    NSDictionary *groups=[raw isKindOfClass:NSDictionary.class]?raw[@"story"]:nil;
-    NSMutableDictionary *result=[NSMutableDictionary dictionary];
-    int voices=0;
-    if([groups isKindOfClass:NSDictionary.class])for(NSString *group in groups){
-        if(![group hasPrefix:@"group_"]||![groups[group] isKindOfClass:NSArray.class])continue;
-        NSMutableArray *rows=[NSMutableArray array];
-        for(NSDictionary *row in groups[group]){
-            if(![row isKindOfClass:NSDictionary.class])continue;
-            NSString *line=nil;
-            for(NSString *field in @[@"textLeft",@"textRight",@"textCenter",@"narration",@"text"]){
-                if([row[field] isKindOfClass:NSString.class]&&[row[field] length]){line=row[field];break;}
-            }
-            if(!line)continue;
-            NSMutableArray *cues=[NSMutableArray array];
-            NSArray *cast=[row[@"chara"] isKindOfClass:NSArray.class]?row[@"chara"]:@[];
-            for(NSDictionary *speaker in [@[row] arrayByAddingObjectsFromArray:cast]){
-                if(![speaker isKindOfClass:NSDictionary.class])continue;
-                NSString *cue=speaker[@"voiceFull"]?:speaker[@"voice"];
-                if([cue isKindOfClass:NSString.class]&&cue.length<=140&&
-                   [cue rangeOfString:@"^(fullvoice/section_(event_)?[0-9]+/)?vo_[a-zA-Z0-9_-]+$" options:NSRegularExpressionSearch].location!=NSNotFound)
-                    [cues addObject:cue];
-            }
-            if(cues.count)voices++;
-            [rows addObject:@[line,cues]];
-        }
-        if(rows.count)result[group]=rows;
-    }
-    magiaStage(@"resource",@"story_source24",result.count>0,[NSString stringWithFormat:@"id=%@ groups=%lu voiced=%d",story,(unsigned long)result.count,voices]);
-    return result;
+    magiaStage(@"resource",@"story_probe31",ok,story);
+    return ok;
 }

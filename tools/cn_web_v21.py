@@ -64,18 +64,6 @@ OPENING=r"""l=function(a){
    fail(state===0?"未找到 op_movie3.usm，请检查影片解压目录。":"op_movie3.usm 文件头异常，请检查影片文件。")
  },function(){if(location.href===page)fail("无法检查影片，请查看本地日志。")})
 }"""
-VOICE=r"""const playScene21=async()=>{
-     const resolve=async cue=>{
-       if(typeof cue!=='string'||!/^fullvoice\/section_(event_)?\d+\/vo_full_902/.test(cue))return cue
-       try{return await window.webkit.messageHandlers.magiaPacks.postMessage({key:'21',op:'voice',cue})||cue}
-       catch{return cue}
-     }
-     const cues=await Promise.all([].concat(voice||[]).map(resolve))
-     if(!closed&&current()===line&&panel.isConnected&&mode==='line'&&window.mg99.prefs().voice)
-       window.mgVoice?.play(cues)
-    }
-    if(/^902/.test(id)){window.mgVoice?.stop();void playScene21()}
-    const playback=/^902/.test(id)?null:window.mgVoice?.play(voice)"""
 HOME=r"""
  window.mgStoryStart21=()=>{
    ++seq;observer?.disconnect();pending=null;wanted='';active=''
@@ -143,14 +131,6 @@ def update(base):
 function gameCommand(c){
   if(typeof c==='string'&&/^game:(231|233|35[123]|361)(?:,|$)/.test(c))return mgMedia21(c)''')
     js=once(js,'   if(/^game:(351|353|361),/.test(c)){movie();return true}','')
-    js=once(js,'(?:ShopTop|CharaList','(?:GachaTop|ShopTop|CharaList')
-    js=once(js,'const pairs={311:312','const pairs={430:431,432:433,470:471,490:491,311:312')
-    js=once(js,'  if(!Object.hasOwn(pairs,op)',"""  if([430,432,470,490].includes(op)&&route()!=='GachaTop')return false
-  if(!Object.hasOwn(pairs,op)""")
-    js=once(js,'  if(!current())clear()',"""  if(route()!=='GachaTop')for(const op of [431,433,471,491])if(layers.has(op))dispatch('game:'+op)
-  if(!current())clear()""")
-    js=once(js,'const playback=window.mgVoice?.play(voice)',VOICE)
-    js=once(js," window.__mgStory18?.('mounted',id)"," window.mgStoryStart21?.()\n window.__mgStory18?.('mounted',id)")
     js=once(js,' function outfits(){',HOME+' function outfits(){')
     js=once(js,"if(target.dataset.pending!=='yes')resize()","""if(target.dataset.pending!=='yes'){
        if(engine&&actor&&!engine.view.isConnected)target.prepend(engine.view)

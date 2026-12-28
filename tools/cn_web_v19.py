@@ -39,25 +39,13 @@ def entry(s):
     s=between(s," const picker=panel.querySelector('.zip'),btn=panel.querySelector('.pics')",
               " function clearImages(){")
     s=between(s,"     else btn.textContent='载入插图'","   },70)","    }catch{}\n")
-    s=between(s,"  if(b===q('.pics')){","  if(mode==='choose')")
-    s=between(s,'<button class="pics">','<button class="log">')
-    s=between(s,'<nav><button class="prev">','</footer>')
-    s=between(s,"  q('span').textContent=(i+1)","  schedule()")
-    s=between(s,"  if(b===q('.prev')){"," for(const e of ['touchstart','touchend','touchmove'])panel",
-              "  if(!b)advance()\n }\n")
-    s=once(s,'<div class="title"></div>','<div class="title" role="status"></div>')
-    s=between(s," q('.title').textContent=id==="," try{\n  groups=await scenario(id)")
-    s=between(s,"       const status=document.createElement('small')\n       status.style.cssText='display:block;overflow-wrap",
-              '       p.append(button,status)',"""       button.onclick=e=>{e.stopPropagation();window.mgVoice?.play(cues,'log')}
-""")
-    s=once(s,'       p.append(button,status)','       p.append(button)')
-    s=once(s,'   let selected,attempt=0\n','')
-    # Remove duplicate archive toolbar. Keep original game pages and save/pack access.
-    s=between(s,"   if(route()==='StoryCollection'){btn(bar,'剧情检索'",' function command(c){\n   if(c.startsWith("game:481,")'," }\n")
-    s=once(s,"   if(!routes.includes(route()))return\n   bar=el('nav'", "   if(route()!=='CharaCollection')return\n   bar=el('nav'")
-    s=once(s,"   bar.id='mgArchiveTools'", "   bar.id='mgArchiveTools';bar.hidden=true")
-    s=once(s,"     link.id='mgPersonal97'", "     link.id='mgPersonal97';bar.hidden=false")
-    s=once(s,"if(!detail.isConnected){link.remove();watcher.disconnect()}", "if(!detail.isConnected){link.remove();if(bar&&!bar.children.length)bar.hidden=true;watcher.disconnect()}")
+    s=between(s," function character(id){\n   if(!/^\\d+$/.test(String(id)))return",
+              ' function command(c){\n   if(c.startsWith("game:481,")',
+              " function update(){close();window.mgVoice?.stop();setTimeout(window.mgArt97.clean,300)}\n")
+    s=between(s,' function tap(x){\n   if(!x)return notice',' async function full(img,name,info)')
+    s=between(s,' function show(list,i){',' function update(){close();window.mgVoice')
+    s=once(s,"gallery,command,character,response","command,response")
+    s=s.replace("let view,bar,art,stills=[],retry,chapter='',page=0,urlSet","let view,art,retry,urlSet")
     s=once(s,"['主线章节','扭蛋','角色列表'].includes(b.textContent)",
            "['主线章节','扭蛋','角色列表','主页','剧情回放','互动设置','游戏原曲'].includes(b.textContent)")
     return s

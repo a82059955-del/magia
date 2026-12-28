@@ -28,7 +28,7 @@ const req={filedir:'resource/image_native/bg/web/',filename:'web_0400.ExportJson
     assert.equal(ctx.change(req),true);
     await tick();
     assert.equal(ctx.__mg16bg,code);
-    if(code===5)assert.match(ctx.document.body.style.background,/web_0002/);
+    if(code===5)assert.equal(ctx.document.body.style.background,undefined);
   }
   const ctx=make('loose');
   let resolve;

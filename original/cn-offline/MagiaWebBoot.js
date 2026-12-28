@@ -25,10 +25,19 @@
   let displayCount=0;
   window.__mgDisplay20=function(c) {
     if(typeof c!=='string'||c.length>2097152)return false;
-    const m=/^game:(5|6|7|8|23[13]|251|31[12]|34[123]|35[123]|361|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
+    const m=/^game:(5|6|7|8|23[13]|251|27|26[1-4]|31[12]|34[123]|35[123]|361|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
     if(!m)return false;
     const op=Number(m[1]);
     if([351,353,361].includes(op)&&!/^game:(351|353|361),(?:resource\/movie\/(?:[a-zA-Z0-9_-]+\/)*)?[a-zA-Z0-9_-]+\.usm$/.test(c))return false;
+    if(op===27&&c!=='game:27,saveDataCallback')return false;
+    if(op===264&&c!=='game:264')return false;
+    if(op>=261&&op<=263){
+      try{
+        const data=JSON.parse(c.slice(9));
+        if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length)return false;
+        if(op!==263&&!/^[A-Za-z0-9_-]{1,180}$/.test(String(data.storyId??'')))return false;
+      }catch(_){return false}
+    }
     if(op===431&&c!=='game:431')return false;
     if(op===231||op===430){
       try{
@@ -96,7 +105,6 @@
   }
   function onError(e) {
     const tag=e.target;
-    if(tag?.tagName==='IMG'&&tag.dataset?.mgReward)window.mgReward20?.(tag);
     if (tag && tag.tagName==='SCRIPT') {
       const id=fileId(tag.src);
       if (id && id<=5) s.failed |= 1 << (id-1);
@@ -169,10 +177,9 @@
         status:status|0,reason,requested,missing});
     } catch (_) {} // Diagnostics never change transport or popup behavior.
   };
-  // The HTML story and the home screen share the same WKWebView.
+  // Diagnostics never change native scene visibility.
   window.__mgStory18=function(phase,id,count) {
-    const panel=!!document.getElementById('magiaStory');
-    if ((phase==='mounted'&&panel)||phase==='failed') command('game:400,true');
+    const panel=false;
     try {
       handlers().mgTrace17.postMessage({kind:'story',phase,panel,
         asset:/^[0-9][A-Za-z0-9_-]{0,39}$/.test(String(id))?String(id):'',
@@ -185,7 +192,6 @@
     if (id>=0) s.commands |= 1 << id;
     if (c!=='game:400,true' && c!=='game:400,false') return;
     const show=c==='game:400,true';
-    if (!show && document.getElementById('magiaStory')) return;
     if (show) s.show++; else s.hide++;
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}

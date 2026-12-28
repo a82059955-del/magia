@@ -1,9 +1,7 @@
-"""Stage only a fresh web copy. Keep the existing player and its completion owner."""
-import json
+"""Strip the legacy reader before staging the native command bridge."""
 from pathlib import Path
 from cn_web_v17 import stage as previous_stage, once
 
-INTRO = '103401-1_iTr7I'
 
 
 def patch(js):
@@ -11,48 +9,26 @@ def patch(js):
         nonlocal js
         js = once(js, old, new)
 
-    change('async function showStory(info){', '''/* MG18_STORY */
-async function showStory(info){
- try{return await renderStory18(info)}
- catch(e){
-  window.__mgStory18?.('failed',info?.storyId)
-  const panel=document.getElementById('magiaStory')
-  if(panel)panel.remove()
-  window.iosGame?.notice('剧情初始化失败，请重新进入')
- }
-}
-async function renderStory18(info){''')
-    change('document.body.append(panel)\n window.homeVoiceStop', '''document.body.append(panel)
- window.__mgStory18?.('mounted',id)
- window.homeVoiceStop''')
-    change("function failed(msg){\n  halt()", """function failed(msg){
-  window.__mgStory18?.('failed',id)
-  halt()""")
-    change("try{groups=await scenario(id)}", """try{
-  groups=await scenario(id)
-  if(!groups?.group_1?.length)throw Error('剧情内容缺失')
-  window.__mgStory18?.('loaded',id,groups.group_1.length)
- }""")
-    change("if(id==='103401-1_iTr7I')groups={group_1:window.magiaIntro}",
-           """if(id==='103401-1_iTr7I'){
-   groups={group_1:window.magiaIntro}
-   window.__mgStory18?.('fallback',id,groups.group_1?.length)
+    def strip(start, end):
+        nonlocal js
+        i=js.index(start)
+        js=js[:i]+js[js.index(end,i+len(start)):]
+    strip('let advIndex,advAliases',';(function(){\n const rows=')
+    strip(';(()=>{\n const replay=()=>location.hash.split','// Keep settings scoped')
+    change('window.mgReading.command(c)||','')
+    strip("  if(c.startsWith('game:261,')","  if(c==='game:520,configCallback')")
+    change("     const cache=new Map()\n     for(const id of ids.split(',')){","     for(const id of ids.split(',')){")
+    change("       const data=await scenario(id,cache)\n       if(!Array.isArray(data?.group_1)||!data.group_1.length)throw Error('empty')",
+           "       if(await window.webkit.messageHandlers.magiaPacks.postMessage({key:'31',op:'story',id})!==1)throw Error('empty')")
+    js=js.replace("!document.getElementById('magiaStory') && ","").replace("||document.getElementById('magiaStory')","")
+    change('function gameCommand(c){',"""function gameCommand(c){
+  /* MG31_NATIVE_STORY */
+  if(typeof c==='string'&&/^game:(26[1-4](?:,|$)|27,saveDataCallback$)/.test(c)){
+    if(c.startsWith('game:26'))window.mgStoryStart21?.()
+    if(window.__mgDisplay20?.(c)===true)return true
+    if(c.startsWith('game:26'))window.gameCommand('game:400,true')
+    return false
   }""")
-    change("if(!closed)draw()\n}", """if(!closed){draw();if(mode==='line')window.__mgStory18?.('drawn',id)}
-}""")
-    change("  window.nativeCallback(result)\n }", """  window.__mgStory18?.(saved?'saved':skip?'skip':'finish',id)
-  if(id!=='103401-1_iTr7I'||saved)return window.nativeCallback(result)
-  window.__mgIntroResult18=result
-  try{window.nativeCallback(result)}finally{delete window.__mgIntroResult18}
- }""")
-    change("if(mode!=='error')return finish(true)", """if(mode!=='error')return finish(true)
-    if(id==='103401-1_iTr7I'){
-     if(closed)return
-     closed=true;halt();stage.destroy();panel.remove()
-     advIndex=null
-     return showStory(info)
-    }""")
-    change("q('.exit').textContent='返回'", "q('.exit').textContent=id==='103401-1_iTr7I'?'重试':'返回'")
     change("if(!await ready('4'))return null", """if(!await ready('4')){
    if(!/^[a-zA-Z0-9_-]+[.](jpg|png)$/.test(name))return null
    const r=await advLoad('/magica/resource/image_native/bg/story/'+name)
@@ -118,21 +94,5 @@ const mgStagePacks=(()=>{""")
 def stage(root):
     previous_stage(root)
     base = Path(root)/'www'/'magica'
-    index = json.loads((base/'adv/index.json').read_text(encoding='utf8'))
-    chunk = str(index[INTRO])
-    if not chunk.isdecimal() or not json.loads((base/'adv'/(chunk+'.json')).read_text(encoding='utf8'))[INTRO]['group_1']:
-        raise ValueError('Missing Puella Historia prologue')
     entry = base/'entry.js'
     entry.write_text(patch(entry.read_text(encoding='utf8')),encoding='utf8')
-    # base.js forwards the same object synchronously through #commandDiv.
-    common = base/'js/_common/backboneCommon.js'
-    hook = 'var n=function(){l("#commandDiv").on("nativeCallback",function(){l("#commandDiv").off();c.setWebView(!0);g()'
-    common.write_text(once(common.read_text(encoding='utf8'),hook,hook.replace(
-        'function(){l("#commandDiv").off();',
-        'function(event,result){if(e==="103401-1_iTr7I"&&(!result||result!==window.__mgIntroResult18))return;l("#commandDiv").off();'
-    )),encoding='utf8')
-    top = base/'js/quest/puellaHistoria/Top.js'
-    success = 'localStorage.setItem("watchPuellaHistoriaPrologue","true");window.rememberIntro?.();location.hash="#/MyPage";'
-    top.write_text(once(top.read_text(encoding='utf8'),success,
-        'if(!window.__mgIntroResult18)return;try{'+success.split(';')[0]+';}catch{}try{window.rememberIntro?.()}catch{}'
-        'location.hash="#/MyPage";window.__mgStory18?.("home","'+INTRO+'");'),encoding='utf8')

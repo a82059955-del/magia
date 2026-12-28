@@ -1,103 +1,57 @@
-# Build 46 预览包交接
+# V31 国服 iOS 交接
 
-从[当前对照](docs/android-v185-parity.md)和[开发计划](original/ROADMAP.md)开始。预览包与 Build 44 的应用标识不同。运行 original/preview46_test.cjs 时传入解包后的 www/magica。原 prologue_page_test.cjs 仍用于仓库内合成页面。
+分支为 fix/hca-acf。V31 是待测源码。可从[最后一个 V30 快照](https://github.com/a82059955-del/magia/tree/3a566ec24b651bd856e78578da201dc9184b5863)查阅旧播放器、生成旧网页所用的工程、独立测试或回退。保留打包机原始输入，现有仓库不能从零生成全部输入。
 
-根目录的 0.5 阅读器、资源分片、配套工作流和 0.6.4 备份清单已移至 [Git 历史](https://github.com/a82059955-del/magia/tree/2bd8742d16b0c2f8b9595fa3bdd69ee5b1831e06)。保留 original/ios 下的宿主、server.c、Saves.h 和根目录 Vendor。以下为历史记录，版本、分支和路径以本节与首页为准。
+## 这一轮的边界
 
-## Codex 交接 · Magia iOS
+对照材料为国服网页的 nativeCommand.js、用户提供的 Android 1.8.5 包、1.8.8 网页更新及既有日志。对照范围限于可见的接口与资源路径。未运行 Android 或 iOS 原生引擎。
 
-更新于 2026-12-24。分支 `ios-0.9.1-resources`。最近交付 **0.9.16（44）Lite**，记录提交 [a9f3b61](https://github.com/a82059955-del/magia/commit/a9f3b61e5dd9f0f6e15d44b25550bf2596b65507)。这次文档更新没有发新包。
+| 路径 | V31 行为 | 待验收 |
+|---|---|---|
+| 剧情 | 261、262、263、264 和 27 的存档查询交还 WK 客户端。去掉 HTML 阅读器、手写按钮、书签、续播模拟、个人剧情工具条和序章专用回调门槛 | 普通剧情、任务、分支、连续回放、保存续播、跳过及正常结束均只能回调一次 |
+| 主页和商店 | 311、481 保留原参数，移除自画框、强制文字开关、位置改写和台词猜配 | 原版框是否出现仍未证实。若缺失，记录客户端发出的字段与原生 voiceCallback，检查模型版本及字体资源 |
+| 选关 | 不再补发语音。四个剧情分类的返回保留 V30 行为，关卡详情仍回到所属分类 | 主线切支线后点返回应回主页。选关静音按已确认行为验收 |
+| 背景 | 放行 quest 目录，移除网页强制蓝色背景和无关的通用动态图替代 | 对照 410 的目录、文件名、导出配置、图集和实际打开结果，查黑屏和串图 |
+| 商店图片 | 取消把礼包首件物品冒充整套图的逻辑 | 若原图缺失，应核对 image_web 索引和原文件 |
+| 保留项 | 离线数据、资源读取、存档、未结算恢复、原生抽卡、SD、巡逻及扩展模型兼容 | 保留可运行的桥接和非国服模型回退。旧 HTML 阅读位置未迁移到原生存档 |
 
-## 从这里开始
+原始网页中的旧代码在打包副本中清除。版本号较早的 Python 模块中仍有必要的分步适配，统一使用 V31 入口。主体工程不需要从旧播放器导入代码。不要复用加工过的网页、旧 dylib 或旧 IPA 的安装目录。
 
-1. 运行 `git status -sb` 和 `git log -1 --oneline`。若当前为 main，先保留工作区改动，再切换到开发分支。项目入口见 [README](README.md)。
-2. 阅读[安卓功能差异](docs/android-v185-parity.md)、[战斗结构](docs/qb-battle-map.md)和[验收清单](original/ROADMAP.md)。序章执行器和输入模型已存在，下一步核对预设盘与实际点击、拖动和技能操作。
-3. 核对手头输入。公开仓库不附 App Store IPA、Lite 底包、私人存档、账号凭据或原始报告。过去对话中的文件路径不会自动出现在新工作区。缺输入时在测试记录标明跳过了哪一步。
-4. 使用独立测试存档。常规准备、资源查看和原型退出均不得调用真实入场或结果提交接口。保留应用标识、资源位置、已有存档格式及恢复路径。
+## 打包
 
-## Build 44 之后的开发记录
+在原 macOS 打包机检出本次完整提交。先备份存档和原始输入。沿用 build/cn-offline 下的 extracted、MagiaCN.patched9、nghttp2-1.72.0 和未加工的 offline-web。使用工作副本，重打包脚本会更新解包目录的内容。执行
 
-| 提交 | 内容 |
-|---|---|
-| [15d0d87](https://github.com/a82059955-del/magia/commit/15d0d87) | 序章执行器、独立测试页、18 项资源清单校验 |
-| [b243d74](https://github.com/a82059955-del/magia/commit/b243d74) | 教学输入限制、退场与复归、初始血量显示 |
-| [ba03ea3](https://github.com/a82059955-del/magia/commit/ba03ea3) | 独立存档下的入场、续关和结算接口测试 |
-| [e8045b6](https://github.com/a82059955-del/magia/commit/e8045b6) | 安卓版本差异清单与复核脚本 |
-| [e05700a](https://github.com/a82059955-del/magia/commit/e05700a) | 战斗输入解析、技能引用和多格敌人计数 |
+~~~sh
+bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V31
+~~~
 
-从仓库根目录复跑合成样本，无需原包。
+检查构建标记 boot-diag-31a 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
 
-```sh
-node original/prologue_runner_test.cjs
-node original/prologue_page_test.cjs
-node original/battle_input_test.cjs
-python3 original/check_v185.py
-```
+~~~sh
+node --check "$WEB/entry.js"
+for t in story display v23 v24 v25 patrol29 v30; do node "tools/test_cn_$t.cjs" "$WEB" || exit 1; done
+node tools/test_cn_boot.js
+node tools/test_cn_background.js "$WEB/entry.js"
+python3 tools/test_cn_paths221.py
+~~~
 
-最后一项不传资源目录时只核对宿主配置。真实输入的复跑方式见[序章说明](original/PROLOGUE-TEST.md)和[关卡验证](docs/qb-battle-map.md)。[329 个顶层名称的分组统计](docs/qb-types.md)用于定位职责。完整导出表与原包保留在仓库外。
+## 核验记录
 
-## 代码导航
+通过局部网页样本和模拟 WK 通道测试了上述逻辑，并检查了 Python 和构建脚本语法。样本来自早期 Build 46，和打包机原始目录不同，测试时单独应用了相关转换，未覆盖完整生成流程、Objective-C 编译、原生资源读取和真机画面。完整打包仍是第一道验收。
 
-| 入口 | 作用 |
-| --- | --- |
-| [Main.m](original/ios/Main.m)、[Packs.h](original/ios/Packs.h)、[Saves.h](original/ios/Saves.h) | iOS 宿主及资源、存档桥接 |
-| [quest101.js](original/ios/quest101.js)、[build_quest.py](original/ios/build_quest.py) | 解析 `game:271,` 后的请求，检查准备记录，组装网页入口 |
-| [recovery103.js](original/ios/recovery103.js) | 区分普通已入场记录与 Scene 0 恢复 |
-| [battle106.js](original/ios/battle106.js)、[build_battle106.py](original/ios/build_battle106.py) | ZIP 局部读取、样本检查、资源页和出击入口的增量修改 |
-| [SDKPlayer.h](original/audio/SDKPlayer.h)、[voice.js](original/ios/voice.js) | 原生音频（CRI ADX LE 直读 HCA）与播放请求 |
-| [quest101_test.cjs](original/quest101_test.cjs)、[questpacks106_test.cjs](original/questpacks106_test.cjs) | 独立存档和资源入口回归 |
-| [battle106_test.cjs](original/battle106_test.cjs)、[packui106_test.py](original/packui106_test.py) | 真实资源 ZIP 和模拟界面回归 |
+用以下命令复查历史快照。统计的是路径匹配，不代表真机打开成功、文件内容相同或依赖齐全。
 
-安卓参照为 1.8.5 b1713001087，current-source 快照 `75f7c800`。编队页从 `DeckFormationUtil.startQuest` 发出 `game:271`。当前 iOS 的 `command` 解析请求后进入 `present`，核对 `request.questId` 与准备记录的 `userQuestBattleResultId`。不能把这里的请求 ID 当作关卡编号。
+~~~sh
+python3 tools/audit_cn_v31.py magia_audit_v24.tsv.gz cn_scenario_update.zip
+~~~
 
-安卓离线侧的 `battle.js` 和 `session.js` 提供入场数据、恢复和结果校验。原生入口依赖安卓进程内的 `libmadomagi_native.so`。当前没有可链接的 iOS 场景实现。现有宿主使用 `magiaVoice`、`magiaPacks`、`magiaSaves`。新增运行模块前先查现有接口，避免重复注册消息处理器。
+- 10,468 条原始剧情路径全部命中。400000-0.json 的 story 为数组，单独记录，不推断丢包。Scene 0 入场检查只查原始脚本的非空 group_1，不要求旧解析器能提取文字。textAvLeft、textAvCenter、textAvRight、Fnarration 等字段交给原生客户端。
+- bg/quest 去重后有 1,361 条路径。旧白名单只处理 web、story 和 quest_top。网页命令、背景索引、原生桥、打包和审计现已补上 quest。
+- 不要把下载分片、影片清晰度或 ZIP 变体按多个运行时必需文件计算。image_web 缺图需按实际请求复核。全库资源是否能加载仍需逐场景取证。
 
-**回归参照**　主线 `1011011`、队伍 11 的独立测试中，`native/get` 产生四名队员和两波敌人，AP 119 → 114。退出已入场记录后仍为 114，没有通关和发奖。这个值仅适用于该测试档。正式应用仍停在准备阶段。[详细记录](original/README-0913.md)
+## 后续开发顺序
 
-## Build 44
-
-### 路径 A · 已有 Build 44，先跑网页回归
-
-从仓库根目录执行。使用 Node 22+、Python 3.11+、unzip。下列校验值对应原始交付文件，重新签名会改变摘要。用临时目录避免旧文件混入。
-
-```sh
-set -eu
-ipa=Magia-0.9.16-44-Lite.ipa
-echo "4241de903c48149b39a787e4660545310e7b2a567dd918d3af02eabb570871f0  $ipa" | shasum -a 256 -c -
-python3 original/ios/cross/check_layout.py "$ipa"
-qa=$(mktemp -d)
-unzip -q "$ipa" -d "$qa"
-web="$qa/Payload/Magia.app/www/magica"
-node original/quest101_test.cjs "$web"
-node original/questpacks106_test.cjs "$web"
-```
-
-有第 6、9 包时，把原 ZIP 按原名放在本地 `packs/`。在同一终端运行以下命令。界面回归需要 Python Playwright 和 Chromium，可用 `CHROME` 指定浏览器可执行文件。
-
-```sh
-node original/battle106_test.cjs "$web" packs
-python3 original/packui106_test.py "$web" packs
-```
-
-### 路径 B · 从 Build 43 组装 Build 44
-
-需要 macOS、Xcode 的 iPhoneOS SDK、Python 3.11+、zip、可下载固定版本 FFmpeg 的网络，以及原始 Build 43 Lite。脚本会核对底包摘要和原生程序布局。
-
-```sh
-set -eu
-base=Magia-0.9.15-43-Lite.ipa
-echo "6e893210edad37d8c3b35f2a5bc55c260a8186ef63ad632eaa6f1d12fbea3d0f  $base" | shasum -a 256 -c -
-bash original/audio/build.sh   # 需要 CRI ADX LE 2.31.01 SDK（ADX_LE_ZIP）或 MAGIA_ADX_TEST
-mkdir -p build && cp original/ios/build/Payload/Magia.app/Magia build/Magia
-python3 original/ios/build_battle106.py "$base" build/Magia Magia-0.9.16-44-Lite.ipa
-python3 original/ios/cross/check_layout.py Magia-0.9.16-44-Lite.ipa
-```
-
-重新构建的文件可能因工具链、签名和时间戳产生不同摘要。请按 [Build 44 的完整测试清单](original/README-0916.md) 检查产物，并记录新摘要。后续打包要确认改动进入最终的 `www/magica`。现有脚本逐版更新已有文件，仅编辑早期 JS 源文件可能不会进入新包。
-
-## 交付约定
-
-- 合并相关功能后统一测试。报告分别列出模拟数据、真实配置、打包后脚本、iPhone 真机结果和未覆盖项。
-- 提交前检查暂存区，不提交用户账号、下载凭证、私有链接、完整游戏包或存档。资源检查只需记录编号、路径和验证结果。
-- 构建记录写清版本、底包、原生与网页提交、命令和 SHA-256。源码提交、Actions 的原生程序和可安装 IPA 分别记录。
-- [旧版 0.8.8 交接](https://github.com/a82059955-del/magia/blob/a9f3b61e5dd9f0f6e15d44b25550bf2596b65507/HANDOFF.md) 只用于历史追溯。
+1. 先过上述构建和真机用例。以独立存档检查 Scene 0 入场前后票数、序章标志、剧情退出后的 Web 可见性和主页模型。桥接发送成功不能作为原生加载成功的证据。
+2. 同一角色和关卡对照 Android 与国服 iOS，逐项记录原始请求、命中路径、资源格式、原生回调和页面状态。先处理能复现的差异，保留已正常的 SD、抽卡、商店返回和巡逻行为。照相模式暂缓。
+3. 在隔离存档接通一场普通战斗，验证入场、胜败、放弃、重启恢复、体力与奖励只结算一次。再覆盖镜界和养成，复查记忆界限突破及巡逻奖励。
+4. 验收完成后清理诊断与残余网页兼容代码，固定输入版本和构建校验值。每次变更保留相同用例与回退提交。

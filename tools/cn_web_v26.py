@@ -1,4 +1,4 @@
-"""V30 native CN scenes and display lifetimes."""
+"""V31 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -78,102 +78,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
 
  // StorySceneLayer calls this directly. These are notifications, never
  // completion replies for a reward, gacha, compose, or a story transition.
- let voice261=null,section27=0,sectionPlayed27=false,sectionSpoke27=false
- const tables30=new Map(),reading30=new Set()
- let turn30=0,box30,timer30,lastModel30=''
- function warm30(id){
-  if(!/^\d{6}$/.test(id)||tables30.has(id)||reading30.has(id))return
-  reading30.add(id)
-  Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'30',op:'captions',id}))
-   .then(rows=>{
-    if(rows&&typeof rows==='object'&&Object.keys(rows).length){
-     if(tables30.size>=8)tables30.delete(tables30.keys().next().value)
-     tables30.set(id,rows)
-    }
-   }).catch(()=>{}).finally(()=>reading30.delete(id))
- }
- if(document.body)warm30('101799')
- function clear30(){
-  turn30++;clearTimeout(timer30);box30?.remove();box30=null
- }
- function nativeText(c,data){
-  const page=route()
-  if(!['ShopTop','MyPage'].includes(page))return c
-  if(page==='MyPage'&&document.body)warm30('101799')
-  if(c.startsWith('game:311,'))lastModel30=String(data.id)
-  clear30()
-  let key=data?.voice||data?.key
-  if(typeof key!=='string'||!/^vo_[a-zA-Z0-9_-]+$/.test(key))return c
-  if(page==='ShopTop'&&data.textFieldSizeY===260){
-   for(const k of ['textFieldSizeX','textFieldSizeY','txtAdjustX','txtAdjustY'])delete data[k]
-  }
-  if(data.txtVisible===false||data.txtVisible==='false'||window.mgTalk?.pref?.sub===false)
-   return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
-  const table=tables30.get(lastModel30)
-  const lookup=k=>table?.[k]||window.mgLines?.[k]?.[0]
-  if(!lookup(key))key=key.replace(/_(\d)$/,'_0$1')
-  const line=lookup(key)
-  // Unknown lines and unavailable hosts keep the client's own text renderer.
-  const host=document.getElementById(page)
-  if(!host||typeof line!=='string'||!line.trim()){
-   if(!line&&host)warm30(lastModel30)
-   return c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
-  }
-  const text=line.replace(/@/g,'\n').replace(/\[text\w+:(.*?)\]/g,'$1')
-  const frame=document.createElement('div'),shop=page==='ShopTop'
-  frame.className='serifFont mgSpeech30'
-  frame.style.cssText='position:absolute;z-index:50;pointer-events:none;box-sizing:border-box;white-space:pre-line;overflow-wrap:anywhere;color:#503342;text-align:left;background:url(/magica/resource/image_web/page/quest/questBattle/bg_serif.png) center/100% 100% no-repeat;font-size:19px;line-height:1.35;padding:34px 30px 18px;'+
-    (shop?'left:0;width:310px;bottom:90px;':'left:10%;width:440px;bottom:9%;')
-  frame.textContent=text
-  host.appendChild(frame);box30=frame
-  // A hide for the previous voice can arrive after 481 and before the next show.
-  voice261=null
-  const turn=turn30
-  // Some native scenes only notify show. Never let a stale timeout clear a later line.
-  timer30=setTimeout(()=>{if(turn===turn30)clear30()},Math.max(12000,text.length*220))
-  Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage(
-   {key:'22',op:'duration',cue:key})).then(ms=>{
-    if(turn!==turn30||!Number.isFinite(ms)||ms<=0)return
-    clearTimeout(timer30)
-    timer30=setTimeout(()=>{if(turn===turn30)clear30()},Math.max(3000,ms+800))
-   }).catch(()=>{})
-  return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
- }
- // Match only a unique complete line within the same section. Never substitute a greeting.
- async function match28(id,line,active){
-  const clean=t=>typeof t==='string'?t.replace(/[@\s]/g,''):''
-  const target=clean(line)
-  if(!/^\d{6}$/.test(id)||target.length<8||!/[一-鿿ぁ-んァ-ンA-Za-z]/.test(target))return ''
-  const pack=window.webkit.messageHandlers.magiaPacks,cues=new Set()
-  for(let n=1;n<=4&&active();n++){
-   const groups=await pack.postMessage({key:'24',op:'scenario',id:id+'-'+n})
-   for(const rows of Object.values(groups||{})){
-    if(!Array.isArray(rows))continue
-    for(const row of rows)if(clean(row?.[0])===target&&Array.isArray(row[1]))
-     for(const cue of row[1])cues.add(cue)
-   }
-   if(cues.size>1)return ''
-  }
-  if(!active()||cues.size!==1)return ''
-  const [cue]=cues
-  if(typeof cue==='string'&&cue.startsWith('fullvoice/'))
-   return pack.postMessage({key:'21',op:'voice',cue})
-  return cue
- }
- function sectionVoice28(id){
-  const turn=++section27
-  sectionSpoke27=false
-  const active=()=>!document.hidden&&window.mg99?.prefs?.()?.voice!==false&&turn===section27&&owner26===location.hash&&layers.has(312)&&!sectionSpoke27
-  Promise.resolve().then(()=>active()&&window.webkit?.messageHandlers?.magiaPacks?.postMessage({key:'27',op:'sectionVoice',id}))
-   .then(result=>active()&&result?.line?match28(id,result.line,active):result)
-   .then(cue=>{
-    if(!active()||typeof cue!=='string'||!/^(?:fullvoice\/section_(?:event_)?\d+\/)?vo_[A-Za-z0-9_-]{1,128}$/.test(cue))return
-    setTimeout(()=>{
-     if(active())sectionPlayed27=window.__mgSound19?.('game:120,'+cue)===true
-    },450)
-   }).catch(()=>{})
- }
-
+ let voice261=null
  if(typeof window.voiceCallback!=='function'){
   window.voiceCallback=function voiceCallback261(value){
    if(!owner26||owner26!==location.hash||!layers.has(312)||typeof value!=='string'||value.length>256)return
@@ -181,19 +86,13 @@ DISPLAY=r"""const mgDisplay20=(()=>{
    if(!show&&!value.startsWith('hide_'))return
    const cue=value.slice(5)
    if(!show&&(voice261===null||(cue&&voice261!==cue)))return
-   if(!show)clear30()
    voice261=show?cue:null
-   if(route()==='QuestBattleSelect'&&show)sectionSpoke27=true
    window.__mgStory18?.(show?'voiceShow261':'voiceHide261','')
    window.jQuery?.('#commandDiv').trigger('voiceCallback',[value])
   }
  }
  function popActor(){
-  clear30()
   voice261=null
-  ++section27
-  if(sectionPlayed27)window.__mgSound19?.('game:121')
-  sectionPlayed27=false
   owner26=null
   if(layers.delete(312)){send('game:312');sync()}
  }
@@ -201,9 +100,6 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   if(op===312){popActor();return true}
   if(op!==311){
    if(owner26===location.hash&&layers.has(312)){
-    if(op===481){
-     try{c=nativeText(c,JSON.parse(c.slice(9)))}catch{return true}
-    }
     send(c)
    }
    return true
@@ -214,10 +110,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   if(!section&&!/^\d{6}$/.test(String(data?.id)))return true
   popActor()
   owner26=location.hash;layers.add(312)
-  if(section&&data.txtVisible==null)c=c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
-  else c=nativeText(c,data)
-  if(!send(c)){clear30();owner26=null;layers.delete(312)}
-  else if(section)sectionVoice28(String(data.key))
+  if(!send(c)){owner26=null;layers.delete(312)}
   sync()
   return true
  }
@@ -321,7 +214,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
    let asset
    try{asset=JSON.parse(c.slice(9))}catch{return true}
    const {filedir,filename}=asset
-   if(!/^resource\/image_native\/bg\/(web|story|quest_top)\/$/.test(filedir)||
+   if(!/^resource\/image_native\/bg\/(web|story|quest_top|quest)\/$/.test(filedir)||
       typeof filename!=='string'||!/^[-\w]{1,80}\.(jpg|png|ExportJson)$/.test(filename))return false
    const commit=()=>{
     if(generation!==backgroundSerial||page28!==location.hash)return
@@ -391,17 +284,25 @@ DISPLAY=r"""const mgDisplay20=(()=>{
 def stage(root,audit=False):
     previous(root,audit=audit)
     d=Path(root)/'www/magica'
+    # Work only on the staging copy. Keep the CN raw scenario tree and player.
+    page=d/'index.html'
+    page.write_text(page.read_text().replace('<script src="intro.js"></script>', ''))
+    collection=d/'js/collection/CharaCollection.js'
+    collection.write_text(collection.read_text().replace('window.mg97.character(this.model.charaId),',''))
+    archive=d/'js/collection/StoryCollection.js'
+    archive.write_text(archive.read_text().replace('window.mg97.gallery(E);','').replace(',queue98:q,voice98:c||""',''))
     p=d/'entry.js'
     s=p.read_text()
-    s=between(s,'const mgDisplay20=','function mgImage20',DISPLAY)
+    s=once(s,'/* MG31_DISPLAY_SLOT */',DISPLAY)
+    # Discard the legacy page-wide blue background override on failed export lookup.
+    s=''.join(line for line in s.splitlines(True) if not (
+        "if(filename.endsWith('.ExportJson'))document.body.style.background=" in line and 'web_0002.jpg' in line))
     s=once(s,'new Set(MODELS26)','new Set('+json.dumps(bundled_models(root))+')')
     if 'class="portrait99"' in s:
         s=between(s,'<img class="portrait99"','<div class="stage"','')
         s=between(s,"   const card=panel.querySelector('.portrait99')","   host.prepend(panel)",'')
         s=once(s,'stage:makeAdvStage(panel,card)','stage:makeAdvStage(panel,null)')
         s=once(s,'if(focus===r.slot)card.hidden=true','if(card&&focus===r.slot)card.hidden=true')
-    s=once(s,"'CharaCollection','BackgroundSet','ShopTop'","'CharaCollection','BackgroundSet'")
-    s=once(s,"['#/BackgroundSet','#/ShopTop'].includes(location.hash.split('?')[0])","location.hash.split('?')[0]==='#/BackgroundSet'")
     s=once(s,"   if(!host){\n     const mark=serial","   if(!host||!host.clientWidth||!host.clientHeight){\n     const mark=serial")
     s=once(s,'if(attempt<5)setTimeout','if(attempt<25)setTimeout')
     s=once(s,' const box=panel.querySelector(\'.stage\'),pool=new Map()',""" let observer25
@@ -440,7 +341,7 @@ def stage(root,audit=False):
     s=once(s,"   engine.start();resize();engine.renderer.render(engine.stage)","""   engine.start();resize();engine.renderer.render(engine.stage)
    if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)
      homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)""")
-    p.write_text(s)
+    p.write_text(s.replace("(web|story|quest_top)","(web|story|quest_top|quest)"))
     # Treat the four chapter tabs as peers. Leave stage selection, story
     # playback, tutorial locks and event handlers on their existing paths.
     p=d/'js/_common/backboneCommon.js'
