@@ -196,10 +196,47 @@
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
   }
+  // V32.1: only an offline data provider with a staged encounter may take ownership.
+  // Never dispatch both the web runner and native engine for one result ID.
+  let activeQuest32=null;
+  function nativeQuest32(c) {
+    if(typeof c!=='string'||!c.startsWith('game:271,')||c.length>16384)return false;
+    let req;
+    try { req=JSON.parse(c.slice(9)); } catch (_) { return false; }
+    const id=req?.questId;
+    if(!(typeof id==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(id)||
+         Number.isSafeInteger(id)&&id>0))return false;
+    if(activeQuest32!==null)return true;
+    if(req.resultUrl!=='/magica/index.html#/QuestResult'||
+       req.retireUrl!=='/magica/index.html#/MainQuest'||req.questLoop!==false||
+       Object.keys(req).some(k=>!['questId','resultUrl','retireUrl','questLoop','tips'].includes(k)))return false;
+    let sent=false;
+    try {
+      const provider=window.mgNativeQuestData32;
+      if(!cnPost||!provider)return false;
+      const row=window.iosGame.checkPreparation();
+      if(!row||row.scene0StoryOnly||row.userQuestBattleResultId!==id||
+         !window.iosGame.ordinaryPaid(row)||provider.ready(id,row.questBattleId)!==true)return false;
+      activeQuest32=id;
+      cnPost(c);
+      sent=true;
+      return true;
+    } catch (_) {
+      activeQuest32=null;
+      return false;
+    } finally {
+      try { handlers().mgTrace17.postMessage({kind:'display',op:271,sent}); } catch (_) {}
+    }
+  }
+  // Release only after the provider confirms settlement or retirement.
+  window.__mgQuestClosed32=function(id){
+    if(activeQuest32===id&&window.mgNativeQuestData32?.closed(id)===true)activeQuest32=null;
+  };
   function attach() {
     const original=window.gameCommand;
     if (typeof original!=='function' || s.wrapped) return;
     const relay=function(c) {
+      if(nativeQuest32(c))return true;
       command(c);
       return original.apply(this,arguments);
     };
