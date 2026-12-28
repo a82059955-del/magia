@@ -288,3 +288,37 @@ static void magiaStartupTraceInit(void) {
 extern "C" void magiaLayers24(void) {
     dispatch_async(dispatch_get_main_queue(),^{sampleScenes(YES);});
 }
+
+// Same CN engine calls as SPFXNode::loadFromFile, before SPFXArmature can
+// dereference a failed node. Never attach the probe to a scene or start it.
+extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
+    using Exists=bool (*)(const char *);
+    using Load=void *(*)(const char *,void *,const char *,int,const char *);
+    using Create=void *(*)(void *,const void *,void *,const char *,int,const char *);
+    using Error=bool (*)(void *);
+    using Drop=void (*)(void *);
+    static const auto exists=(Exists)dlsym(RTLD_MAIN_ONLY,"_ZN9LbUtility11isExistFileEPKc");
+    static const auto load=(Load)dlsym(RTLD_MAIN_ONLY,"_Z30SPFXEngine_CreateData_FromFilePKcPvS0_iS0_");
+    static const auto create=(Create)dlsym(RTLD_MAIN_ONLY,"_Z25SPFXEngine_CreateInstanceP15SPFXEngine_DataPK37SPFXEngine_InstanceCallbackParametersPvPKciS6_");
+    static const auto dataError=(Error)dlsym(RTLD_MAIN_ONLY,"_Z22SPFXEngine_IsLoadErrorP15SPFXEngine_Data");
+    static const auto instanceError=(Error)dlsym(RTLD_MAIN_ONLY,"_Z30SPFXEngine_IsLoadErrorInstanceP19SPFXEngine_Instance");
+    static const auto dropInstance=(Drop)dlsym(RTLD_MAIN_ONLY,"_Z25SPFXEngine_DeleteInstanceP19SPFXEngine_Instance");
+    static const auto dropData=(Drop)dlsym(RTLD_MAIN_ONLY,"_Z21SPFXEngine_DeleteDataP15SPFXEngine_Data");
+    if(![NSThread isMainThread]||![imageUUID(_dyld_get_image_header(0)) isEqual:@"57BF2F10-9D72-3BF1-84C0-FF8775DF451D"]||
+       !exists||!load||!create||!dataError||!instanceError||!dropData||!dropInstance||!paths.count){
+        magiaStage(@"resource",@"spfx_probe251",NO,@"unsupported");return NO;
+    }
+    for(NSString *path in paths){
+        const char *file=path.UTF8String;
+        bool found=exists(file);
+        void *data=found?load(file,nullptr,__FILE__,__LINE__,__func__):nullptr;
+        bool ready=data&&!dataError(data);
+        void *instance=ready?create(data,nullptr,nullptr,__FILE__,__LINE__,__func__):nullptr;
+        bool valid=instance&&!instanceError(instance);
+        if(instance)dropInstance(instance);
+        if(data)dropData(data);
+        magiaStage(@"resource",@"spfx_probe251",valid,[NSString stringWithFormat:@"path=%@ found=%d data=%d instance=%d",path,found,ready,valid]);
+        if(!valid)return NO;
+    }
+    return YES;
+}

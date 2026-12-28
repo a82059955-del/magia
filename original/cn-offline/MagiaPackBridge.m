@@ -33,7 +33,36 @@ static BOOL numberInRange(id n, long long limit) {
         && [n doubleValue]>=0 && [n doubleValue]<=limit && [n doubleValue]==[n longLongValue];
 }
 
+#import <CoreGraphics/CoreGraphics.h>
+#import <ImageIO/ImageIO.h>
+// The CN waiting scene dereferences the sprite immediately. A PNG signature
+// alone does not prove ImageIO can decode the data.
+static BOOL mg22backImage(int parent) {
+    int dir=openat(parent,"gacha",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+    if (dir<0) return NO;
+    int fd=openat(dir,"Txt_Back.png",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    close(dir);
+    if (fd<0) return NO;
+    struct stat st;
+    BOOL valid=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>=33&&st.st_size<=2097152;
+    NSMutableData *data=valid?[NSMutableData dataWithLength:(NSUInteger)st.st_size]:nil;
+    if (valid) valid=read(fd,data.mutableBytes,data.length)==st.st_size;
+    close(fd);
+    if (!valid) return NO;
+    const unsigned char *b=data.bytes;
+    if (b[16]||b[17]||b[18]>=16||b[20]||b[21]||b[22]>=16) return NO;
+    CGImageSourceRef source=CGImageSourceCreateWithData((__bridge CFDataRef)data,NULL);
+    if (!source) return NO;
+    NSDictionary *options=@{(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
+    CGImageRef image=CGImageSourceCreateImageAtIndex(source,0,(__bridge CFDictionaryRef)options);
+    valid=image && CGImageSourceGetStatusAtIndex(source,0)==kCGImageStatusComplete;
+    if (image) CGImageRelease(image);
+    CFRelease(source);
+    return valid;
+}
+
 #import "MagiaMedia24.h"
+#import "MagiaEffects251.h"
 #import "MagiaActors25.h"
 // Cocos exports can reference several textures with unrelated suffixes.
 static BOOL backgroundReady23(int dir,NSString *file) {
@@ -109,27 +138,28 @@ static id packRequest(NSDictionary *body) {
     }
     if ([key isEqual:@"22"] && ([op isEqual:@"gacha"] || [op isEqual:@"mini"])) {
         BOOL mini=[op isEqual:@"mini"];
-        NSString *ident=body[@"id"];
-        if (mini && (![ident isKindOfClass:NSString.class] || ident.length!=6)) return @0;
-        if(!mini){ // V24 crashed after a successful asset preflight, before the first frame.
-            magiaStage(@"resource",@"draw_result25",YES,@"skip_unverified_spfx");
-            return @0;
+        NSString *ident=mini?body[@"id"]:nil;
+        if(mini&&(![ident isKindOfClass:NSString.class]||ident.length!=6||
+           [ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound))return @0;
+        int bundle=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
+            mini?"resource/image_native/mini/anime":"resource/image_native/scene/gacha",1);
+        NSArray *paths=nil;
+        for(NSString *root in roots()){
+            for(NSString *prefix in @[@"madomagi/resource/image_native/",@"madomagi/magica/resource/image_native/"]){
+                NSString *path=[prefix stringByAppendingString:mini?@"mini":@"scene"];
+                int parent=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
+                if(parent<0)continue;
+                paths=prepare251(parent,bundle,ident);
+                close(parent);
+                if(paths)break;
+            }
+            if(paths)break;
         }
-        if([ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @0;
-        NSString *parent=@"mini";
-        BOOL ready=NO;
-        for (NSString *prefix in @[@"madomagi/resource/image_native/",@"madomagi/magica/resource/image_native/"]) {
-            int dir=mgOpen(roots().firstObject.fileSystemRepresentation,[prefix stringByAppendingString:parent].UTF8String,1);
-            if (dir<0) continue;
-            int bundle=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
-                "resource/image_native/mini/anime",1);
-            ready=mg22prepare(dir,ident.UTF8String,bundle);
-            if(bundle>=0)close(bundle);
-            close(dir);
-            if (ready) break;
-        }
-        magiaStage(@"resource",@"native_art22",ready,[NSString stringWithFormat:@"mini=1 id=%@",ident]);
-        return mini25(ident);
+        if(!paths&&mini&&bundle>=0)paths=prepare251(-1,bundle,ident);
+        if(bundle>=0)close(bundle);
+        magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
+        if(paths)return paths;
+        return @0;
     }
     if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
         const char *file="resource/movie/other/op_movie3.usm";
@@ -289,7 +319,12 @@ API_AVAILABLE(ios(14.0))
     dispatch_async(queue,^{
         @autoreleasepool {
             id result=packRequest(body);
-            dispatch_async(dispatch_get_main_queue(),^{ reply(result,result ? nil : @"unsupported_or_unavailable"); });
+            dispatch_async(dispatch_get_main_queue(),^{
+                if([body[@"key"] isEqual:@"22"]&&[result isKindOfClass:NSArray.class]&&
+                   ([body[@"op"] isEqual:@"mini"]||[body[@"op"] isEqual:@"gacha"])){
+                    reply(@(magiaProbe251(result)?1:0),nil);
+                }else reply(result,result ? nil : @"unsupported_or_unavailable");
+            });
         }
     });
 }
