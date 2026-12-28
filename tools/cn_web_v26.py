@@ -1,4 +1,4 @@
-"""V27 native CN scenes and display lifetimes."""
+"""V28 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -26,7 +26,26 @@ def bundled_models(root):
             continue
     return models
 
-DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
+DISPLAY=r"""const mgDisplay20=(()=>{
+ const layers=new Set()
+ /* MG23_DISPLAY */ /* MG24_DISPLAY */ /* MG28_NATIVE */
+ let bg='',style,backgroundSerial=0
+ const miniPage=()=>/^(?:GachaTop|CharaList\w*)$/.test(route())
+ const send=c=>window.__mgDisplay20?.(c)===true
+ const route=()=>location.hash.slice(2).split(/[/?]/)[0]
+ function sync(){
+  if(!layers.size&&!bg){style?.remove();style=null;return}
+  if(!style?.isConnected){
+   style=document.createElement('style')
+   style.textContent='html,body{background:transparent!important}'
+   document.head.append(style)
+  }
+ }
+ function current(){
+  return /^(?:MemoriaTop|GachaTop|ShopTop|CharaList\w*|CharaEnhancementTree|QuestBattleSelect|MainQuest\w*|SubQuest|EventQuest|CharaQuest|DeckFormation|SupportSelect)$/.test(route())
+ }
+ const pairs={432:433,470:471,311:312,600:601,610:611,620:621,1000:1001}
+ /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
  const stock26=new Set(MODELS26)
  let memory27=0,miniSerial22=0,backgroundTask=null,owner26=null
  function stopMini(){
@@ -59,30 +78,47 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
 
  // StorySceneLayer calls this directly. These are notifications, never
  // completion replies for a reward, gacha, compose, or a story transition.
- let captionSerial27=0,voice261=null,homeKey27='',section27=0,sectionPlayed27=false,sectionSpoke27=false
- function homeCmd27(c,data){
-  let key=data?.voice||data?.key
-  if(typeof key==='string'&&!window.mgLines?.[key])key=key.replace(/_([0-9])$/,'_0$1')
-  if(homeKey27)window.mgTalk?.caption27?.('')
-  homeKey27=''
-  if(typeof key!=='string'||!/^vo_char_[0-9_]+$/.test(key)||!window.mgTalk?.caption27||
-      !window.mgLines?.[key]?.[0]||window.mgTalk.pref?.sub===false||data.txtVisible==='false')return c
-  homeKey27=key
-  const turn=++captionSerial27
-  // A client that suppresses notifications with txtVisible=false still gets the line.
-  setTimeout(()=>{
-   if(turn===captionSerial27&&homeKey27===key&&owner26===location.hash&&route()==='MyPage')
-    window.mgTalk?.caption27?.(key)
-  },250)
-  return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
+ let voice261=null,section27=0,sectionPlayed27=false,sectionSpoke27=false
+ function nativeText(c,data){
+  if(!['ShopTop','MyPage'].includes(route())||!/^vo_/.test(data?.voice||data?.key||''))return c
+  // The web shop workaround measured a hidden page and imposed its own
+  // paragraph clipping rectangle. Use the stock iOS bounds instead.
+  if(route()==='ShopTop'&&data.textFieldSizeY===260){
+   for(const k of ['textFieldSizeX','textFieldSizeY','txtAdjustX','txtAdjustY'])delete data[k]
+  }
+  if(data.txtVisible===false||data.txtVisible==='false'||window.mgTalk?.pref?.sub===false)
+   return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
+  return c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
  }
- function sectionVoice27(id){
+ // Match only a unique complete line within the same section. Never substitute a greeting.
+ async function match28(id,line,active){
+  const clean=t=>typeof t==='string'?t.replace(/[@\s]/g,''):''
+  const target=clean(line)
+  if(!/^\d{6}$/.test(id)||target.length<8||!/[一-鿿ぁ-んァ-ンA-Za-z]/.test(target))return ''
+  const pack=window.webkit.messageHandlers.magiaPacks,cues=new Set()
+  for(let n=1;n<=4&&active();n++){
+   const groups=await pack.postMessage({key:'24',op:'scenario',id:id+'-'+n})
+   for(const rows of Object.values(groups||{})){
+    if(!Array.isArray(rows))continue
+    for(const row of rows)if(clean(row?.[0])===target&&Array.isArray(row[1]))
+     for(const cue of row[1])cues.add(cue)
+   }
+   if(cues.size>1)return ''
+  }
+  if(!active()||cues.size!==1)return ''
+  const [cue]=cues
+  if(typeof cue==='string'&&cue.startsWith('fullvoice/'))
+   return pack.postMessage({key:'21',op:'voice',cue})
+  return cue
+ }
+ function sectionVoice28(id){
   const turn=++section27
   sectionSpoke27=false
-  const active=()=>turn===section27&&owner26===location.hash&&layers.has(312)&&!sectionSpoke27
+  const active=()=>!document.hidden&&window.mg99?.prefs?.()?.voice!==false&&turn===section27&&owner26===location.hash&&layers.has(312)&&!sectionSpoke27
   Promise.resolve().then(()=>active()&&window.webkit?.messageHandlers?.magiaPacks?.postMessage({key:'27',op:'sectionVoice',id}))
+   .then(result=>active()&&result?.line?match28(id,result.line,active):result)
    .then(cue=>{
-    if(!active()||typeof cue!=='string'||!/^vo_[A-Za-z0-9_-]{1,128}$/.test(cue))return
+    if(!active()||typeof cue!=='string'||!/^(?:fullvoice\/section_(?:event_)?\d+\/)?vo_[A-Za-z0-9_-]{1,128}$/.test(cue))return
     setTimeout(()=>{
      if(active())sectionPlayed27=window.__mgSound19?.('game:120,'+cue)===true
     },450)
@@ -98,20 +134,12 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
    if(!show&&(voice261===null||(cue&&voice261!==cue)))return
    voice261=show?cue:null
    if(route()==='QuestBattleSelect'&&show)sectionSpoke27=true
-   if(route()==='MyPage'){
-    if(show)++captionSerial27
-    if(show&&homeKey27)window.mgTalk?.caption27?.(homeKey27)
-    if(!show)window.mgTalk?.caption27?.('')
-   }
    window.__mgStory18?.(show?'voiceShow261':'voiceHide261','')
    window.jQuery?.('#commandDiv').trigger('voiceCallback',[value])
   }
  }
  function popActor(){
   voice261=null
-  ++captionSerial27
-  if(homeKey27)window.mgTalk?.caption27?.('')
-  homeKey27=''
   ++section27
   if(sectionPlayed27)window.__mgSound19?.('game:121')
   sectionPlayed27=false
@@ -122,8 +150,8 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
   if(op===312){popActor();return true}
   if(op!==311){
    if(owner26===location.hash&&layers.has(312)){
-    if(route()==='MyPage'&&op===481){
-     try{c=homeCmd27(c,JSON.parse(c.slice(9)))}catch{return true}
+    if(op===481){
+     try{c=nativeText(c,JSON.parse(c.slice(9)))}catch{return true}
     }
     send(c)
    }
@@ -135,9 +163,10 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
   if(!section&&!/^\d{6}$/.test(String(data?.id)))return true
   popActor()
   owner26=location.hash;layers.add(312)
-  if(route()==='MyPage')c=homeCmd27(c,data)
+  if(section&&data.txtVisible==null)c=c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
+  else c=nativeText(c,data)
   if(!send(c)){owner26=null;layers.delete(312)}
-  else if(section)sectionVoice27(String(data.key))
+  else if(section)sectionVoice28(String(data.key))
   sync()
   return true
  }
@@ -165,20 +194,10 @@ DISPLAY=r""" /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
   if(composeCancel===cancel)timer=setTimeout(complete,sent?15000:0)
   return true
  }
-"""
-
-def stage(root,audit=False):
-    previous(root,audit=audit)
-    d=Path(root)/'www/magica'
-    p=d/'entry.js'
-    s=p.read_text()
-    s=between(s,' let shopTicket=',' function dispatch(c,prepared=false){',DISPLAY)
-    s=once(s,'new Set(MODELS26)','new Set('+json.dumps(bundled_models(root))+')')
-    s=once(s,'function dispatch(c,prepared=false)','function dispatch(c)')
-    s=once(s,'430:431,432:433','432:433')
-    s=once(s,'420:421,','')
-    s=once(s,'if(op===430&&!prepared)','if(op===430)')
-    s=once(s,'  if(op===431)++miniSerial22',"""  if(op===431){stopMini();return true}
+ function dispatch(c){
+  const op=Number(c.split(',',1)[0].slice(5))
+  if(op===430){mini22(c);return true}
+  if(op===431){stopMini();return true}
   if(op===251)return compose25(c)
   if(op===490){
    if(!['MemoriaTop','GachaTop'].includes(route()))return false
@@ -205,12 +224,13 @@ def stage(root,audit=False):
   }
   if(op===343)return layers.has(342)&&route()==='SubQuest'&&send(c)
   if(owner26&&owner26!==location.hash)popActor()
-  if(route()==='MyPage'){
+  if(['MyPage','CollectionTop','CharaCollection','BackgroundSet'].includes(route())){
    if(op===311){
     let data
     try{data=JSON.parse(c.slice(9))}catch{return true}
     if(stock26.has(String(data?.id))&&(!data.subId||stock26.has(String(data.subId)))){
-     window.mgNativeHome26?.()
+     if(route()==='MyPage')window.mgNativeHome26?.()
+     else window.mg99?.clear?.()
      return generalStory(c,op)
     }
     if(owner26)popActor()
@@ -219,24 +239,98 @@ def stage(root,audit=False):
    if(owner26&&[312,481,482].includes(op))return generalStory(c,op)
   }
   if([311,312,481,482].includes(op)&&['ShopTop','QuestBattleSelect'].includes(route()))return generalStory(c,op)
-  if(op===312&&owner26){popActor();return true}""")
-    s=once(s,"  if(route()==='ShopTop'&&[311,312,481,482].includes(op))return shopCommand(c,op)","")
-    s=once(s,"  if(route()!=='ShopTop')leaveShop()","  if(owner26&&owner26!==location.hash)popActor()")
+  if(op===312&&owner26){popActor();return true}
+  if(op===410||op===411){
+   backgroundTask=null;const page28=location.hash,generation=++backgroundSerial
+   window.mgBackground98?.cancel?.()
+   if(op===411){
+    if(bg)send(c)
+    bg='';sync();return true
+   }
+   let asset
+   try{asset=JSON.parse(c.slice(9))}catch{return true}
+   const {filedir,filename}=asset
+   if(!/^resource\/image_native\/bg\/(web|story|quest_top)\/$/.test(filedir)||
+      typeof filename!=='string'||!/^[-\w]{1,80}\.(jpg|png|ExportJson)$/.test(filename))return false
+   const commit=()=>{
+    if(generation!==backgroundSerial||page28!==location.hash)return
+    if(bg===c&&layers.has(431))return
+    if(send(c)){
+     bg=c;sync();window.__mg16bg=6
+     window.mgHomeRefresh23?.()
+    }else fallback()
+   }
+   const fallback=()=>{
+    if(generation!==backgroundSerial||page28!==location.hash)return
+    if(layers.size&&bg)return
+    if(bg)send('game:411')
+    bg='';sync()
+    window.mgBackground98?.change(asset)
+   }
+   // All validated static assets use the same native layer as animated backgrounds.
+   if(!filename.endsWith('.ExportJson')){
+    if(bg===c)return true
+    if(!send(c)){bg='';sync();return false}
+    bg=c;sync();window.__mg16bg=6;return true
+   }
+   const name=filedir.split('/')[3]+'/'+filename
+   const task=Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'23',op:'background',name}))
+     .then(ready=>ready===1?commit():fallback(),fallback)
+     .finally(()=>{if(backgroundTask===task)backgroundTask=null})
+   backgroundTask=task
+   return true
+  }
+  if(layers.has(op)){
+   send(c);layers.delete(op);sync();return true
+  }
+  if(op>=5&&op<=8)return layers.has(1001)&&send(c)
+  if(op>=1002&&op<=1004)return layers.has(1001)&&send(c)
+  if(op===481||op===482)return layers.has(312)&&send(c)
+  if([432,470].includes(op)&&route()!=='GachaTop')return false
+  if(!Object.hasOwn(pairs,op)||!current())return false
+  if(op===1000&&route()!=='CharaEnhancementTree')return false
+  if(op===311){
+   let data
+   try{data=JSON.parse(c.slice(9))}catch{return false}
+   // QuestBattleSelect passes "0" plus the story key.
+   if(!data||(!/^\d{6}$/.test(String(data.id))&&
+     !(route()==='QuestBattleSelect'&&String(data.id)==='0'&&typeof data.key==='string')))return false
+  }
+  if(!send(c))return false
+  layers.add(pairs[op]);sync();return true
+ }
+ function clear(){
+  for(const op of layers)send('game:'+op)
+  layers.clear();sync()
+ }
+ window.addEventListener('pagehide',()=>{++backgroundSerial;stopMini();dispatch('game:491');composeCancel?.();popActor();clear();dispatch('game:411')})
+ window.addEventListener('hashchange',()=>{
+  stopMini();composeCancel?.()
+  if(route()!=='SubQuest'&&layers.has(342))dispatch('game:342')
+  if(owner26&&owner26!==location.hash)popActor()
+  dispatch('game:491')
+  if(route()!=='GachaTop')for(const op of [433,471])if(layers.has(op))dispatch('game:'+op)
+  if(route()!=='MyPage'&&!current())clear()
+  else if(route()!=='CharaEnhancementTree'&&layers.has(1001))dispatch('game:1001')
+ })
+ return dispatch
+})()
+"""
+
+def stage(root,audit=False):
+    previous(root,audit=audit)
+    d=Path(root)/'www/magica'
+    p=d/'entry.js'
+    s=p.read_text()
+    s=between(s,'const mgDisplay20=','function mgImage20',DISPLAY)
+    s=once(s,'new Set(MODELS26)','new Set('+json.dumps(bundled_models(root))+')')
+    if 'class="portrait99"' in s:
+        s=between(s,'<img class="portrait99"','<div class="stage"','')
+        s=between(s,"   const card=panel.querySelector('.portrait99')","   host.prepend(panel)",'')
+        s=once(s,'stage:makeAdvStage(panel,card)','stage:makeAdvStage(panel,null)')
+        s=once(s,'if(focus===r.slot)card.hidden=true','if(card&&focus===r.slot)card.hidden=true')
     s=once(s,"'CharaCollection','BackgroundSet','ShopTop'","'CharaCollection','BackgroundSet'")
     s=once(s,"['#/BackgroundSet','#/ShopTop'].includes(location.hash.split('?')[0])","location.hash.split('?')[0]==='#/BackgroundSet'")
-    s=once(s,"   const generation=++backgroundSerial","   backgroundTask=null;const page27=location.hash,generation=++backgroundSerial")
-    s=once(s,"   Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'23',op:'background',name}))","   const task=Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'23',op:'background',name}))")
-    s=once(s,'     .then(ready=>ready===1?commit():fallback(),fallback)',"""     .then(ready=>ready===1?commit():fallback(),fallback)
-     .finally(()=>{if(backgroundTask===task)backgroundTask=null})
-   backgroundTask=task""")
-    s=once(s,"    if(send(c)){\n     bg=c;sync();","    if(bg===c&&layers.has(431))return\n    if(send(c)){\n     bg=c;sync();")
-    for line in ["  if(op===422)return layers.has(421)&&send(c)","  if(op===430&&!miniPage())return false","   if(route()==='QuestBattleSelect'&&String(data?.id)==='0')return true"]:
-        s=once(s,line,'')
-    s=once(s,'++miniSerial22;leaveShop();clear()', 'stopMini();composeCancel?.();popActor();clear()')
-    s=once(s,'  ++miniSerial22\n  if(owner26',"""  stopMini();composeCancel?.()
-  if(route()!=='SubQuest'&&layers.has(342))dispatch('game:342')
-  if(owner26""")
-    s=once(s,"  if(!miniPage()&&layers.has(431))dispatch('game:431')",'')
     s=once(s,"   if(!host){\n     const mark=serial","   if(!host||!host.clientWidth||!host.clientHeight){\n     const mark=serial")
     s=once(s,'if(attempt<5)setTimeout','if(attempt<25)setTimeout')
     s=once(s,' const box=panel.querySelector(\'.stage\'),pool=new Map()',""" let observer25
@@ -263,7 +357,6 @@ def stage(root,audit=False):
    clearTimeout(homeTimer25)
    if(host||actor)window.mgStoryStart21?.()
  }""")
-    s=once(s,"  if(!current())clear()", "  if(route()!=='MyPage'&&!current())clear()")
     s=once(s,"   if(!inHome()||!actor||!engine){restore();return}","""   if(!inHome()||!actor||!engine||actor.outfit!==active){restore();return}
    if(engine.renderer.gl?.isContextLost())return
    const view=engine.view
@@ -276,34 +369,13 @@ def stage(root,audit=False):
     s=once(s,"   engine.start();resize();engine.renderer.render(engine.stage)","""   engine.start();resize();engine.renderer.render(engine.stage)
    if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)
      homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)""")
-    if s.count('if(generation!==backgroundSerial)return')!=2:raise ValueError('background generation checks changed')
-    s=s.replace('if(generation!==backgroundSerial)return','if(generation!==backgroundSerial||page27!==location.hash)return')
-    s=once(s,'(?:GachaTop|ShopTop|','(?:MemoriaTop|GachaTop|ShopTop|')
-    s=once(s,'432:433,470:471,490:491','432:433,470:471')
-    s=once(s,'[432,470,490]','[432,470]')
-    s=once(s,"  if(route()!=='GachaTop')for(const op of [433,471,491])","  dispatch('game:491')\n  if(route()!=='GachaTop')for(const op of [433,471])")
-    s=once(s,"stopMini();composeCancel?.();popActor();clear()", "stopMini();dispatch('game:491');composeCancel?.();popActor();clear()")
-    s=once(s,"   if(!filename.endsWith('.ExportJson')){", """   if(!filename.endsWith('.ExportJson')&&['QuestBattleSelect','SubQuest','MainQuest','CharaQuest','GachaTop'].includes(route())){
-    if(bg===c)return true
-    if(send(c)){bg=c;sync();window.__mg16bg=6;return true}
-   }
-   if(!filename.endsWith('.ExportJson')){""")
     p.write_text(s)
-    p=d/'talk/talk.js'
-    t=once(p.read_text(),'function show(line,key22){','function show(line,key22,host27){')
-    t=once(t,'el.textContent=line;ctx.host().append(el)','el.textContent=line;(host27||ctx.host()).append(el)')
-    t=once(t,'window.mgTalk={get currentCue()',"""let nativeCaption27
-function caption27(key){
- nativeCaption27?.remove()
- nativeCaption27=null
- const host=document.getElementById('MyPage')
- if(!host||!key||!pref.sub||!window.mgLines?.[key]?.[0])return
- show(text(key),key,host)
- nativeCaption27=host.querySelector('#mgCaption')
-}
-window.mgTalk={caption27,get currentCue()""")
-    t=once(t,'timer=setTimeout(()=>el.remove(),home?', 'if(host27){setTimeout(()=>el.remove(),Math.max(duration,30000));return}\n timer=setTimeout(()=>el.remove(),home?')
-    p.write_text(t)
+    p=d/'js/view/item/ItemImgPartsView.js'
+    if p.exists():
+        items=p.read_text()
+        light='SET_SHOP_2011_L:"set_enhance_item_light_pack"'
+        if light in items and 'SET_SHOP_2011_M' not in items:
+            p.write_text(once(items,light,light+','+light.replace('_L:', '_M:')))
     p=d/'js/gacha/GachaAnimation.js'
     p.write_text(once(p.read_text(),'finish(true)},6000)','finish(true)},30000)'))
     p=d/'js/view/chara/CharaImgView.js'

@@ -108,30 +108,47 @@ static BOOL backgroundReady23(int dir,NSString *file) {
 }
 
 extern NSString *magiaSceneVoice(NSString *cue);
-// Read only explicit one-shot sound cues. Never infer a voice from character ID.
-static NSString *sectionVoice27(NSString *key){
+// A section is a one-shot, not a request to play the first ADV line.
+static void collect28(id node,NSMutableSet *cues,NSMutableSet *lines,unsigned depth){
+    if(depth>8)return;
+    if([node isKindOfClass:NSArray.class]){
+        for(id child in node)collect28(child,cues,lines,depth+1);
+        return;
+    }
+    if(![node isKindOfClass:NSDictionary.class])return;
+    for(NSString *field in node){
+        id value=node[field];
+        if([field hasPrefix:@"group_"]||[@[@"story",@"chara",@"dialogue",@"data"] containsObject:field]){
+            collect28(value,cues,lines,depth+1);
+            continue;
+        }
+        if(![value isKindOfClass:NSString.class]||![value length])continue;
+        if([@[@"textLeft",@"textRight",@"textCenter",@"text",@"message",@"serif"] containsObject:field]&&[value length]<=512)
+            [lines addObject:value];
+        if(![@[@"voice",@"voiceFull",@"voiceId",@"voiceKey",@"cue",@"key"] containsObject:field]||[value length]>160)continue;
+        NSString *cue=value;
+        if([cue hasPrefix:@"resource/sound_native/"])cue=[cue substringFromIndex:[@"resource/sound_native/" length]];
+        if([cue hasPrefix:@"voice/"])cue=[cue substringFromIndex:6];
+        if([cue hasSuffix:@"_hca.hca"])cue=[cue substringToIndex:cue.length-8];
+        else if([cue hasSuffix:@".hca"])cue=cue.stringByDeletingPathExtension;
+        if(cue.length<=140&&[cue rangeOfString:@"^(fullvoice/section_(event_)?[0-9]+/)?vo_[a-zA-Z0-9_-]+$" options:NSRegularExpressionSearch].location!=NSNotFound)
+            [cues addObject:cue];
+    }
+}
+static id sectionVoice27(NSString *key){
     if(![key isKindOfClass:NSString.class]||key.length<1||key.length>12||
        [key rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @"";
     NSString *path=[NSString stringWithFormat:@"resource/scenario/json/oneShot/%@.json",key];
     NSData *data=read24(open24(path),2097152);
     id json=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
-    id story=[json isKindOfClass:NSDictionary.class]?json[@"story"]:nil;
-    id rows=[story isKindOfClass:NSDictionary.class]?story[@"group_1"]:nil;
-    NSMutableSet *cues=[NSMutableSet set];
-    if([rows isKindOfClass:NSArray.class])for(id row in rows){
-        if(![row isKindOfClass:NSDictionary.class])continue;
-        NSArray *actors=[row[@"chara"] isKindOfClass:NSArray.class]?row[@"chara"]:@[];
-        for(id obj in [@[row] arrayByAddingObjectsFromArray:actors]){
-            if(![obj isKindOfClass:NSDictionary.class])continue;
-            for(NSString *field in @[@"voice",@"voiceFull"]){
-                id cue=obj[field];
-                if([cue isKindOfClass:NSString.class]&&[cue length])[cues addObject:cue];
-            }
-        }
-    }
+    NSMutableSet *cues=[NSMutableSet set],*lines=[NSMutableSet set];
+    collect28(json,cues,lines,0);
     NSString *cue=cues.count==1?cues.anyObject:nil;
     BOOL ready=NO;
-    if(cue&&cue.length<=130&&[cue rangeOfString:@"^vo_[A-Za-z0-9_-]+$" options:NSRegularExpressionSearch].location!=NSNotFound){
+    if([cue hasPrefix:@"fullvoice/"]){
+        cue=magiaSceneVoice(cue);
+        ready=cue.length>0;
+    }else if(cue){
         for(NSString *suffix in @[@"_hca.hca",@".hca"]){
             NSString *file=[NSString stringWithFormat:@"resource/sound_native/voice/%@%@",cue,suffix];
             int fd=open24(file);
@@ -142,8 +159,9 @@ static NSString *sectionVoice27(NSString *key){
             if(ready)break;
         }
     }
-    magiaStage(@"resource",@"section_voice27",story!=nil,[NSString stringWithFormat:
-        @"id=%@ data=%d cues=%lu ready=%d",key,data!=nil,(unsigned long)cues.count,ready]);
+    magiaStage(@"resource",@"section_voice28",json!=nil,[NSString stringWithFormat:
+        @"id=%@ data=%d lines=%lu cues=%lu ready=%d",key,data!=nil,(unsigned long)lines.count,(unsigned long)cues.count,ready]);
+    if(!cues.count&&lines.count==1)return @{@"line":lines.anyObject};
     return ready?cue:@"";
 }
 static id packRequest(NSDictionary *body) {
