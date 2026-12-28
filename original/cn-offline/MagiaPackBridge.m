@@ -61,6 +61,7 @@ static BOOL mg22backImage(int parent) {
     return valid;
 }
 
+#import "MagiaMedia24.h"
 // Cocos exports can reference several textures with unrelated suffixes.
 static BOOL backgroundReady23(int dir,NSString *file) {
     int fd=openat(dir,file.UTF8String,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -78,13 +79,9 @@ static BOOL backgroundReady23(int dir,NSString *file) {
     for(NSString *part in list){
         if(![part isKindOfClass:NSString.class]||part.length>180||
            [part rangeOfString:@"^[a-zA-Z0-9_-]+[.]plist$" options:NSRegularExpressionSearch].location==NSNotFound)return NO;
-        NSString *png=[part.stringByDeletingPathExtension stringByAppendingString:@".png"];
-        for(NSString *name in @[part,png]){
-            int child=openat(dir,name.UTF8String,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
-            if(child<0)return NO;
-            BOOL valid=mg221valid(child,name.UTF8String);
-            close(child);
-            if(!valid)return NO;
+        if(!validAtlas24(dir,part)){
+            magiaStage(@"resource",@"atlas24",NO,part);
+            return NO;
         }
     }
     return YES;
@@ -94,6 +91,14 @@ extern NSString *magiaSceneVoice(NSString *cue);
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
+    if ([key isEqual:@"24"] && [op isEqual:@"scenario"])return scenario24(body[@"id"]);
+    if ([key isEqual:@"24"] && [op isEqual:@"shop"]){
+        NSString *ident=body[@"id"];
+        if(![ident isKindOfClass:NSString.class]||ident.length!=6||[ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @0;
+        BOOL ok=shop24(ident);
+        magiaStage(@"resource",@"shop_moc24",ok,ident);
+        return @(ok?1:0);
+    }
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
         NSString *name=body[@"name"];
         if (![name isKindOfClass:NSString.class] || name.length>110 ||
@@ -144,7 +149,7 @@ static id packRequest(NSDictionary *body) {
             close(dir);
             if (ready) break;
         }
-        magiaStage(@"resource",@"native_art22",ready,[NSString stringWithFormat:@"mini=%d",mini]);
+        magiaStage(@"resource",@"native_art22",ready,[NSString stringWithFormat:@"mini=%d id=%@",mini,mini?ident:@"-"]);
         return @(ready?1:0);
     }
     if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
@@ -286,6 +291,10 @@ API_AVAILABLE(ios(14.0))
         return;
     }
     NSDictionary *body=message.body;
+    if ([@"24" isEqual:body[@"key"]] && [@"layers" isEqual:body[@"op"]]){
+        extern void magiaLayers24(void);
+        magiaLayers24();reply(@1,nil);return;
+    }
     if ([@"22" isEqual:body[@"key"]] && [@"movie" isEqual:body[@"op"]]) {
         int visible=magiaMovieVisible22();
         magiaStage(@"scene",@"movie22",visible==1,[NSString stringWithFormat:@"visible=%d",visible]);

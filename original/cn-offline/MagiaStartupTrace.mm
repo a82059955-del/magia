@@ -284,3 +284,7 @@ static void magiaStartupTraceInit(void) {
         }
     });
 }
+
+extern "C" void magiaLayers24(void) {
+    dispatch_async(dispatch_get_main_queue(),^{sampleScenes(YES);});
+}

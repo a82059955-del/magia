@@ -235,6 +235,9 @@ static void report(NSDictionary *data,BOOL cached) {
         if (v) magiaStage(@"resource",@"inventory_group",YES,[NSString stringWithFormat:@"group=%@ files=%@ bytes=%@",group,v[0],v[1]]);
     }
 }
+#if MG_RESOURCE_AUDIT24
+#import "MagiaAuditRun24.h"
+#endif
 static void scan(BOOL changed) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *root=basePath();
@@ -243,13 +246,21 @@ static void scan(BOOL changed) {
         magiaStage(@"resource",@"inventory_done",NO,@"root_missing=1");
         return;
     }
-    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-23.plist"];
-    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v23.json"];
+    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-24.plist"];
+    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v24.json"];
     NSMutableArray *stamp=[NSMutableArray array];
     for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"resource/scenario/img",@"resource/sound_native/fullvoice",@"madomagi.db"]) {
         NSDictionary *attrs=[fm attributesOfItemAtPath:[root stringByAppendingPathComponent:part] error:nil];
         [stamp addObject:@[attrs[NSFileModificationDate] ?: @0,attrs[NSFileSize] ?: @0]];
     }
+#if MG_RESOURCE_AUDIT24
+    NSString *docs=out.stringByDeletingLastPathComponent;
+    NSString *db24=[docs stringByAppendingPathComponent:@"magia_audit_v24.tsv.gz"];
+    NSString *summary24=[docs stringByAppendingPathComponent:@"magia_audit_v24.json"];
+    BOOL auditNeeded=changed||![fm fileExistsAtPath:db24]||![fm fileExistsAtPath:summary24]||
+        ![[NSUserDefaults.standardUserDefaults stringForKey:@"mg.audit24"] isEqual:@MAGIA_BUILD_ID];
+    if(auditNeeded)changed=YES;
+#endif
     NSDictionary *old=changed ? nil : [NSDictionary dictionaryWithContentsOfFile:cache];
     if ([old[@"stamp"] isEqual:stamp] && [old[@"date"] isKindOfClass:NSDate.class] &&
         [old[@"date"] timeIntervalSinceNow]>-86400 && [fm fileExistsAtPath:out]) {
@@ -265,7 +276,15 @@ static void scan(BOOL changed) {
     NSMutableSet *linkedFiles=[NSMutableSet set];
     unsigned long long files=0,bytes=0,dirs=0,hashes=0;
     __block unsigned errors=0;
-    NSArray *keys=@[NSURLIsDirectoryKey,NSURLIsSymbolicLinkKey,NSURLIsRegularFileKey,NSURLFileSizeKey];
+    NSArray *keys=@[NSURLIsDirectoryKey,NSURLIsSymbolicLinkKey,NSURLIsRegularFileKey,NSURLFileSizeKey,NSURLLinkCountKey];
+#if MG_RESOURCE_AUDIT24
+    MG24 audit={0};
+    NSString *temporary=[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    if(auditNeeded){
+        magiaStage(@"resource",@"audit24_start",YES,@"background=1");
+        begin24(&audit,root,temporary);
+    }
+#endif
     NSDirectoryEnumerator *walk=[fm enumeratorAtURL:[NSURL fileURLWithPath:root isDirectory:YES]
         includingPropertiesForKeys:keys options:0 errorHandler:^BOOL(NSURL *url,NSError *error){errors++;return YES;}];
     NSCharacterSet *nonHex=[[NSCharacterSet characterSetWithCharactersInString:@"abcdefABCDEF0123456789"] invertedSet];
@@ -287,6 +306,9 @@ static void scan(BOOL changed) {
         if (r!=NSNotFound && r+2<depth && identifier(tail[r+1])) group=tail[r+1];
         NSString *ext=url.pathExtension.lowercaseString;
         unsigned long long n=[a[NSURLFileSizeKey] unsignedLongLongValue];
+#if MG_RESOURCE_AUDIT24
+        if(audit.db)record24(&audit,@"support",rel,url,n,[a[NSURLLinkCountKey] intValue]);
+#endif
         // Keep path counts, but count the bytes of native hard links only once.
         if ([rel hasPrefix:@"resource/image_native/"] || [rel hasPrefix:@"magica/resource/image_native/"]) {
             struct stat info;
@@ -322,13 +344,24 @@ static void scan(BOOL changed) {
         @"errors":@(errors),@"background_keys":@([[index keysOfEntriesPassingTest:^BOOL(id k,id v,BOOL *stop){return ![k hasPrefix:@"pic/"] && ![k hasPrefix:@"voice/"];} ] count]),@"database":inspectDatabase(root),
         @"header_samples":formats,@"groups":groups,@"extensions":exts,@"directory_direct_counts":tree};
     @synchronized ([MagiaIndexLock class]) { bgIndex=[index copy]; }
+#if MG_RESOURCE_AUDIT24
+    if(auditNeeded){
+        unsigned failures=errors;
+        NSString *bundle=NSBundle.mainBundle.resourcePath;
+        extra24(&audit,@"bundle",[bundle stringByAppendingPathComponent:@"resource"],&failures);
+        extra24(&audit,@"web",[bundle stringByAppendingPathComponent:@"offline-web/www/magica/resource"],&failures);
+        extra24(&audit,@"documents",[docs stringByAppendingPathComponent:@"madomagi"],&failures);
+        if(finish24(&audit,temporary,db24,docs,failures))
+            [NSUserDefaults.standardUserDefaults setObject:@MAGIA_BUILD_ID forKey:@"mg.audit24"];
+    }
+#endif
     NSData *json=[NSJSONSerialization dataWithJSONObject:data options:0 error:nil];
     BOOL saved=[json writeToFile:out atomically:YES];
     if (!errors && saved) {
         NSDictionary *snapshot=@{@"index":index,@"summary":data,@"stamp":stamp,@"date":[NSDate date]};
         [snapshot writeToFile:cache atomically:YES];
     }
-    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v23.json");
+    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v24.json");
     report(data,NO);
 }
 void magiaInventoryStart(int changed) {
