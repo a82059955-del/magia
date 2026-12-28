@@ -39,7 +39,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name){
         // A zero texture count may be the separate mobile representation.
         if(!native){
             NSString *pair=[name.stringByDeletingPathExtension stringByAppendingString:@".mobile.vfxt"];
-            side=part251(src,pair,67108864);
+            side=part251(src,pair,67108864)?:part251(dir,pair,67108864);
             if(side)status=mg251assemble(file,(MG251Span){side.bytes,side.length},&result,&n);
         }
         if(status==2){
@@ -53,7 +53,15 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name){
                 mode=legacy?@"legacy":@"v2";
                 ok=legacy!=nil||alias251(dir,src,name,raw);
             }
-        }else mode=@"unknown_layout";
+        }else if(mg26container(file)){
+            // Never convert an unfamiliar stream. The mandatory CN load and
+            // instance check still runs before either display command.
+            mode=@"native_probe";
+            ok=native?(!legacy||[legacy isEqualToData:native]):(legacy!=nil||alias251(dir,src,name,raw));
+        }else mode=@"invalid_container";
+        if(!status)magiaStage(@"resource",@"spfx_layout26",ok,[NSString stringWithFormat:
+          @"name=%@ size=%lu side=%lu first=%08x",name,(unsigned long)raw.length,(unsigned long)side.length,
+          side.length>=4?(unsigned)mg251u(side.bytes):0]);
     }else mode=@"missing";
     magiaStage(@"resource",@"spfx_file251",ok,[NSString stringWithFormat:@"name=%@ source=%@ bytes=%lu",name,mode,(unsigned long)raw.length]);
     return ok;

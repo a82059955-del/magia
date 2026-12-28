@@ -34,22 +34,6 @@ static int open24(NSString *path){
     int fd=magiaResourceOpen(path.UTF8String);
     return fd>=0?fd:mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,path.UTF8String,0);
 }
-static BOOL shop24(NSString *ident){
-    NSString *folder=[NSString stringWithFormat:@"resource/image_native/live2d/%@/",ident];
-    NSData *model=read24(open24([folder stringByAppendingString:@"model.json"]),1048576);
-    NSDictionary *m=model?[NSJSONSerialization JSONObjectWithData:model options:0 error:NULL]:nil;
-    if(![m isKindOfClass:NSDictionary.class]||![m[@"model"] isEqual:@"model.moc"]||
-       ![m[@"textures"] isKindOfClass:NSArray.class]||![m[@"textures"] count])return NO;
-    NSData *moc=read24(open24([folder stringByAppendingString:@"model.moc"]),8388608);
-    if(moc.length<4||memcmp(moc.bytes,"moc",3))return NO;
-    for(NSString *file in m[@"textures"]){
-        if(![file isKindOfClass:NSString.class]||!mg221safe(file.UTF8String)||![file hasSuffix:@".png"])return NO;
-        int fd=open24([folder stringByAppendingString:file]);
-        if(fd<0)return NO;
-        int valid=mg221valid(fd,file.UTF8String);close(fd);if(!valid)return NO;
-    }
-    return YES;
-}
 static NSDictionary *scenario24(NSString *story){
     if(![story isKindOfClass:NSString.class]||story.length>80||
        [story rangeOfString:@"^[0-9][a-zA-Z0-9_-]+$" options:NSRegularExpressionSearch].location==NSNotFound)return @{};

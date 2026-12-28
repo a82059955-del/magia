@@ -23,9 +23,9 @@ const bg=name=>'game:410,'+JSON.stringify({filedir:'resource/image_native/bg/web
  assert.deepEqual(fallback,['web_0011.ExportJson'])
  ctx.location.hash='#/ShopTop'
  const keeper='game:311,{"id":"101799"}'
- ctx.cmd(keeper);ctx.cmd('game:312');assert.deepEqual(shop,[keeper,'game:312']);assert(!sent.includes(keeper))
+ ctx.cmd(keeper);ctx.cmd('game:312');assert.deepEqual(shop,[]);assert.deepEqual(sent.slice(-2),[keeper,'game:312'])
  ctx.location.hash='#/CharaListComposeMagia'
- const mini='game:430,{"id":"101400"}'
+ const mini='game:430,{"id":"302100"}'
  ctx.cmd(mini);await tick();pending.pop().resolve(1);await tick()
  assert(sent.includes(mini))
  ctx.location.hash='#/MyPage';events.hashchange();assert(sent.includes('game:431'))

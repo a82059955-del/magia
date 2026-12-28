@@ -63,7 +63,6 @@ static BOOL mg22backImage(int parent) {
 
 #import "MagiaMedia24.h"
 #import "MagiaEffects251.h"
-#import "MagiaActors25.h"
 // Cocos exports can reference several textures with unrelated suffixes.
 static BOOL backgroundReady23(int dir,NSString *file) {
     int fd=openat(dir,file.UTF8String,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -76,10 +75,13 @@ static BOOL backgroundReady23(int dir,NSString *file) {
     if(n!=st.st_size)return NO;
     NSDictionary *json=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
     if(![json isKindOfClass:NSDictionary.class])return NO;
-    NSArray *list=json[@"config_file_path"];
+    id files=json[@"config_file_path"];
+    NSArray *list=[files isKindOfClass:NSString.class]?@[files]:files;
     if(![list isKindOfClass:NSArray.class]||!list.count||list.count>64)return NO;
-    for(NSString *part in list){
-        if(![part isKindOfClass:NSString.class]||part.length>180||
+    for(NSString *relative in list){
+        if(![relative isKindOfClass:NSString.class]||relative.length>440)return NO;
+        NSString *part=[relative hasPrefix:@"./"]?[relative substringFromIndex:2]:relative;
+        if(part.length>180||
            [part rangeOfString:@"^[a-zA-Z0-9_-]+[.]plist$" options:NSRegularExpressionSearch].location==NSNotFound)return NO;
         if(!validAtlas24(dir,part)){
             magiaStage(@"resource",@"atlas24",NO,part);
@@ -93,15 +95,7 @@ extern NSString *magiaSceneVoice(NSString *cue);
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
-    if ([key isEqual:@"25"] && [op isEqual:@"section"])return sectionActor25(body[@"id"]);
     if ([key isEqual:@"24"] && [op isEqual:@"scenario"])return scenario24(body[@"id"]);
-    if ([key isEqual:@"24"] && [op isEqual:@"shop"]){
-        NSString *ident=body[@"id"];
-        if(![ident isKindOfClass:NSString.class]||ident.length!=6||[ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @0;
-        BOOL ok=shop24(ident);
-        magiaStage(@"resource",@"shop_moc24",ok,ident);
-        return @(ok?1:0);
-    }
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
         NSString *name=body[@"name"];
         if (![name isKindOfClass:NSString.class] || name.length>110 ||

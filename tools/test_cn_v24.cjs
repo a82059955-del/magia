@@ -15,9 +15,9 @@ const tick=()=>new Promise(r=>setImmediate(r))
  const shop='game:311,{"id":"101799","x":150}'
  const local=[]
  c.mg99.command=c=>local.push(c)
- c.cmd(shop);assert.deepEqual(local,[shop])
+ c.cmd(shop);assert.deepEqual(local,[]);assert.equal(sent.at(-1),shop)
  c.location.hash='#/MyPage';events.hashchange()
- assert.deepEqual(local,[shop,'game:312']);assert.equal(sent.length,0)
+ assert.deepEqual(sent,[shop,'game:312']);assert(!local.length)
  const rows=['abc','unique','dup','dup','mismatch'].map(t=>['speaker',t,null,null,null,[]])
  rows[0][5]=['original']
  const p=c.restoreVoice24('510061-1',{group_1:rows})
@@ -25,5 +25,5 @@ const tick=()=>new Promise(r=>setImmediate(r))
  await p
  assert.deepEqual(rows.map(x=>x[5]),[['original'],['vo_game_0002_01'],[],[],[]])
  assert.equal(log.at(-1)[2],1)
- console.log('V24 local shop teardown and unique voice matching passed')
+ console.log('V26 native shop teardown and unique voice matching passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

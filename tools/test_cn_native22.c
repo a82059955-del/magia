@@ -22,6 +22,11 @@ int main(void){
     gzFile gz=gzdopen(openat(src,archive,O_CREAT|O_WRONLY,0600),"wb");
     assert(gz&&gzwrite(gz,"{}",2)==2&&gzclose(gz)==Z_OK);
     assert(!mg22prepare(dir,"../bad",-1));assert(mg22prepare(dir,"100100",-1));
+    gz=gzdopen(openat(src,"scene.ExportJson.gz",O_CREAT|O_WRONLY,0600),"wb");
+    assert(gz&&gzwrite(gz,"\xef\xbb\xbf \n{}",7)==7&&gzclose(gz)==Z_OK);
+    assert(mg22json(src,"scene.ExportJson"));
+    int scene=openat(src,"scene.ExportJson",O_RDONLY);
+    char body[2];assert(scene>=0&&read(scene,body,2)==2&&!memcmp(body,"{}",2));close(scene);
     int dst=mg22dir(dir,"anime");
     assert(mg22file(dst,"mini_100100_r.ExportJson"));
     assert(!mg22file(dst,"mini_100200_r0.png"));

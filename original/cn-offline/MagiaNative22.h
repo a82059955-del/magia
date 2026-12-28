@@ -42,7 +42,14 @@ static inline int mg22json(int dir,const char *name) {
     if(out<0){gzclose(in);return 0;}
     char buf[16384];int n,total=0;
     while((n=gzread(in,buf,sizeof buf))>0){
-        if((!total&&buf[0]!='{'&&buf[0]!='[')||(total+=n)>16777216||write(out,buf,n)!=n)break;
+        int offset=0;
+        if(!total){
+            if(n>=3&&!memcmp(buf,"\xef\xbb\xbf",3))offset=3;
+            while(offset<n&&strchr(" \r\t\n",buf[offset])&&buf[offset])offset++;
+            if(offset==n||(buf[offset]!='{'&&buf[offset]!='['))break;
+        }
+        int length=n-offset;
+        if((total+=length)>16777216||write(out,buf+offset,length)!=length)break;
     }
     int status=gzclose(in);
     if(!close(out)&&!n&&total&&status==Z_OK)linkat(dir,temp,dir,name,0);

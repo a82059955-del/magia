@@ -10,7 +10,7 @@ const ctx={document,location:{origin:'http://127.0.0.1:8982',pathname:'/magica/i
 ctx.window=ctx;vm.createContext(ctx)
 vm.runInContext(fs.readFileSync(__dirname+'/../original/cn-offline/MagiaWebBoot.js','utf8'),ctx)
 vm.runInContext(js.slice(js.indexOf('/* MG20_DISPLAY */'),js.indexOf('function gameCommand(c)'))+';window.cmd=mgDisplay20',ctx)
-assert.equal(ctx.cmd('game:311,{"id":"100201"}'),false)
+assert.equal(ctx.cmd('game:311,{"id":"999999"}'),false)
 assert.equal(ctx.__mgDisplay20('game:100,bgm00_system01'),false)
 assert.equal(ctx.cmd('game:5,{}'),false)
 ctx.location.hash='#/QuestBattleSelect/1'

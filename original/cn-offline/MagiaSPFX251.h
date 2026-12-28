@@ -25,6 +25,22 @@ static inline int mg251dds(MG251Span data){
            mg251u(data.p+12)>0&&mg251u(data.p+12)<=8192&&
            mg251u(data.p+16)>0&&mg251u(data.p+16)<=8192;
 }
+// Let the CN probe decide whether a different, structurally complete Pack
+// can be used unchanged. Reject partial headers and out-of-bounds chunks.
+static inline int mg26container(MG251Span file){
+    if(file.n<24||file.n>67108864||!mg251tag(file,"diuG")||
+       mg251u(file.p+4)!=4||memcmp(file.p+8,"XFPS",4))return 0;
+    MG251Span value,part;
+    int packs=0;
+    while(file.n){
+        int pack=mg251tag(file,"kcaP");
+        if(!mg251next(&file,&value))return 0;
+        if(!pack)continue;
+        if(!value.n||++packs>64)return 0;
+        while(value.n)if(!mg251next(&value,&part))return 0;
+    }
+    return packs>0;
+}
 // Return 1 for a self-contained file, 2 for an owned copy, 0 for unknown input.
 // Only replace an absent/empty texture table. Keep native texture labels.
 static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
@@ -35,7 +51,7 @@ static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size
     while(s.n){
         int found=mg251tag(s,"kcaP");
         if(!mg251next(&s,&v))return 0;
-        if(found){if(pack.p||s.n)return 0;pack=v;}
+        if(found){if(pack.p)return 0;pack=v;}
     }
     if(!pack.p||pack.n%4)return 0;
     s=pack;
@@ -51,7 +67,7 @@ static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size
         while(mg251tag(s,"xeT\0")){
             MG251Span tex,dds;
             if(!mg251next(&s,&tex)||++entries>expected)return 0;
-            if(mg251tag(tex,"ataD")){
+            if(mg251tag(tex,"ataD")||mg251tag(tex,"ABGR")){
                 if(!mg251next(&tex,&dds))return 0;
                 if(dds.n){if(!mg251dds(dds))return 0;good++;}
             }else if(tex.n&&!mg251tag(tex,"lbL\0"))return 0;
@@ -73,7 +89,7 @@ static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size
     uint8_t *r=(uint8_t *)malloc(size);
     if(!r)return 0;
     memcpy(r,file.p,prefix);memcpy(r+prefix,side.p,side.n);memcpy(r+prefix+side.n,end,tail);
-    uint32_t bytes=(uint32_t)(size-(size_t)(pack.p-file.p));
+    uint32_t bytes=(uint32_t)(pack.n-(size_t)(end-begin)+side.n);
     memcpy(r+(pack.p-file.p)-4,&bytes,4);
     for(uint32_t i=0;i<count;i++){
         MG251Span tex,data,label;

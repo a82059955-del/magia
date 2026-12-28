@@ -26,6 +26,7 @@ def run(tmp):
 int check(const uint8_t *a,size_t n,const uint8_t *b,size_t m,uint8_t **r,size_t *len){
  return mg251assemble((MG251Span){a,n},(MG251Span){b,m},r,len);
 }
+int valid(const uint8_t *a,size_t n){return mg26container((MG251Span){a,n});}
 void dispose(uint8_t *r){free(r);}
 """)
     lib=path/'test.so'
@@ -48,6 +49,11 @@ void dispose(uint8_t *r){free(r);}
     side=chunk(b'CxeT',u32(1))+tex(b'ABGR')
     assert check(native,side)==(1,None)
     assert check(fixture(),side)==(2,native)
+    extra=chunk(b'attr',b'x')
+    assert check(fixture()+extra,side)==(2,native+extra)
+    assert dll.valid(native,len(native))==1
+    assert dll.valid(native,len(native)-1)==0
+    assert dll.valid(b'invalid',7)==0
     assert check(fixture(count=2),side)[0]==0
     assert check(fixture(),side.replace(b'DDS ',b'bad!'))[0]==0
     for i in range(len(side)):

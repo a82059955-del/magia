@@ -23,6 +23,28 @@ static inline int mg24begin(MG24 *a,const char *path){
 static inline void mg24put(MG24 *a,const char *source,const char *path,long long bytes,int links){
     if(!a->db||a->failed||!path||strlen(path)>1024)return;
     const char *logical=!strncmp(path,"magica/",7)?path+7:path;
+    // Download fragments and quality directories describe distribution only.
+    char runtime[512];
+    if(bytes<0&&(!strcmp(source,"manifest")||!strcmp(source,"registry"))){
+        if(!mg221safe(logical))return;
+        strcpy(runtime,logical);
+        char *ext=strrchr(runtime,'.');
+        if(ext&&strlen(ext)==4&&ext[1]=='a'&&ext[2]>='a'&&ext[2]<='z'&&ext[3]>='a'&&ext[3]<='z'){
+            *ext=0;
+            const char *base=strrchr(runtime,'.');
+            if(!base||(!mg221suffix(runtime,".usm")&&!mg221suffix(runtime,".png")&&
+              !mg221suffix(runtime,".jpg")&&!mg221suffix(runtime,".plist")&&!mg221suffix(runtime,".hca")&&
+              !mg221suffix(runtime,".moc3")&&!mg221suffix(runtime,".json")&&!mg221suffix(runtime,".vfxt")&&
+              !mg221suffix(runtime,".vfxb")))*ext='.';
+        }
+        if(!strncmp(runtime,"resource/movie/",15)){
+            if(!mg221suffix(runtime,".usm"))return;
+            char *q=strstr(runtime,"/high/");
+            if(!q)q=strstr(runtime,"/low/");
+            if(q){char *tail=strchr(q+1,'/');memmove(q,tail,strlen(tail)+1);}
+        }
+        logical=runtime;
+    }
     const char *leaf=strrchr(logical,'/');leaf=leaf?leaf+1:logical;
     char alt[512]="";
     if(bytes<0){
