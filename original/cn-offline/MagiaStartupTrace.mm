@@ -161,6 +161,12 @@ static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
 }
 
 // SceneLayerManager::createSceneLayer, CN 2.2.1 build 92. Multiple layers may coexist.
+extern "C" int magiaMovieVisible22(void) {
+    void *manager = api.manager ? *api.manager : nullptr;
+    if (!manager || !api.exists || !api.visible) return -1;
+    return api.exists(manager,21) && api.visible(manager,21) ? 1 : 0;
+}
+
 static void sampleScenes(BOOL force) {
     static NSString *previous;
     static const char *names[] = {

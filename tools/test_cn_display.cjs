@@ -15,7 +15,11 @@ assert.equal(ctx.__mgDisplay20('game:100,bgm00_system01'),false)
 assert.equal(ctx.cmd('game:5,{}'),false)
 ctx.location.hash='#/QuestBattleSelect/1'
 const character='game:311,{"id":"0","key":"stage_1"}'
-assert(ctx.cmd(character));assert.equal(sent.at(-1),character);assert.equal(styles.size,1)
+assert(ctx.cmd(character))
+if(js.includes('MG22_MEDIA')){
+ assert(!sent.includes(character));assert.equal(styles.size,0)
+ assert(ctx.cmd('game:311,{"id":"100100"}'))
+}else{assert.equal(sent.at(-1),character);assert.equal(styles.size,1)}
 assert(ctx.cmd('game:312'));assert.equal(styles.size,0)
 ctx.location.hash='#/ShopTop'
 assert(ctx.cmd('game:311,{"id":"101799"}'));assert(ctx.cmd('game:312'))

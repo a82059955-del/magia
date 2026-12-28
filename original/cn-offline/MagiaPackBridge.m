@@ -1,8 +1,11 @@
 #import "MagiaResources.h"
 #import <Foundation/Foundation.h>
 #import <WebKit/WebKit.h>
-#import "MagiaPackIO.h"
+#import "MagiaNative22.h"
+extern int magiaMovieVisible22(void);
 #import <math.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <ImageIO/ImageIO.h>
 #include <dirent.h>
 extern int magiaPictureOpen(long long);
 extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
@@ -32,10 +35,67 @@ static BOOL numberInRange(id n, long long limit) {
         && [n doubleValue]>=0 && [n doubleValue]<=limit && [n doubleValue]==[n longLongValue];
 }
 
+// The CN waiting scene dereferences the sprite immediately. A PNG signature
+// alone does not prove ImageIO can decode the data.
+static BOOL mg22backImage(int parent) {
+    int dir=openat(parent,"gacha",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+    if (dir<0) return NO;
+    int fd=openat(dir,"Txt_Back.png",O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    close(dir);
+    if (fd<0) return NO;
+    struct stat st;
+    BOOL valid=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>=33&&st.st_size<=2097152;
+    NSMutableData *data=valid?[NSMutableData dataWithLength:(NSUInteger)st.st_size]:nil;
+    if (valid) valid=read(fd,data.mutableBytes,data.length)==st.st_size;
+    close(fd);
+    if (!valid) return NO;
+    const unsigned char *b=data.bytes;
+    if (b[16]||b[17]||b[18]>=16||b[20]||b[21]||b[22]>=16) return NO;
+    CGImageSourceRef source=CGImageSourceCreateWithData((__bridge CFDataRef)data,NULL);
+    if (!source) return NO;
+    NSDictionary *options=@{(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
+    CGImageRef image=CGImageSourceCreateImageAtIndex(source,0,(__bridge CFDictionaryRef)options);
+    valid=image && CGImageSourceGetStatusAtIndex(source,0)==kCGImageStatusComplete;
+    if (image) CGImageRelease(image);
+    CFRelease(source);
+    return valid;
+}
+
 extern NSString *magiaSceneVoice(NSString *cue);
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
+    if ([key isEqual:@"22"] && [op isEqual:@"duration"]) {
+        NSString *cue=body[@"cue"];
+        if (![cue isKindOfClass:NSString.class] || cue.length>60 ||
+            [cue rangeOfString:@"^vo_char_[0-9]+_[0-9]+_[0-9]+$" options:NSRegularExpressionSearch].location==NSNotFound) return @0;
+        NSString *path=[NSString stringWithFormat:@"resource/sound_native/voice/%@_hca.hca",cue];
+        int fd=magiaResourceOpen(path.UTF8String);
+        if(fd<0)fd=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,path.UTF8String,0);
+        unsigned char h[24];
+        int ms=fd>=0 && read(fd,h,sizeof h)==sizeof h ? mg22duration(h) : 0;
+        if(fd>=0)close(fd);
+        return @(ms);
+    }
+    if ([key isEqual:@"22"] && ([op isEqual:@"gacha"] || [op isEqual:@"mini"])) {
+        BOOL mini=[op isEqual:@"mini"];
+        NSString *ident=body[@"id"];
+        if (mini && (![ident isKindOfClass:NSString.class] || ident.length!=6)) return @0;
+        NSString *parent=mini?@"mini":@"scene";
+        BOOL ready=NO;
+        for (NSString *prefix in @[@"madomagi/resource/image_native/",@"madomagi/magica/resource/image_native/"]) {
+            int dir=mgOpen(roots().firstObject.fileSystemRepresentation,[prefix stringByAppendingString:parent].UTF8String,1);
+            if (dir<0) continue;
+            int bundle=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
+                mini?"resource/image_native/mini/anime":"resource/image_native/scene/gacha",1);
+            ready=mg22prepare(dir,mini?ident.UTF8String:NULL,bundle) && (mini || mg22backImage(dir));
+            if(bundle>=0)close(bundle);
+            close(dir);
+            if (ready) break;
+        }
+        magiaStage(@"resource",@"native_art22",ready,[NSString stringWithFormat:@"mini=%d",mini]);
+        return @(ready?1:0);
+    }
     if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
         const char *file="resource/movie/other/op_movie3.usm";
         int fd=-1;
@@ -49,10 +109,10 @@ static id packRequest(NSDictionary *body) {
         }
         if (fd<0) fd=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,file,0);
         unsigned char sig[4]={0};
-        struct stat st;
+        struct stat st={0};
         BOOL valid=fd>=0 && !fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>32 && read(fd,sig,4)==4 && !memcmp(sig,"CRID",4);
         if (fd>=0) close(fd);
-        magiaStage(@"resource",@"scene_opening",valid,[NSString stringWithFormat:@"present=%d",fd>=0]);
+        magiaStage(@"resource",@"scene_opening",valid,[NSString stringWithFormat:@"present=%d bytes=%lld",fd>=0,(long long)st.st_size]);
         return @(valid ? 1 : fd>=0 ? -1 : 0);
     }
     if ([key isEqual:@"21"] && [op isEqual:@"voice"]) {
@@ -68,20 +128,22 @@ static id packRequest(NSDictionary *body) {
     if ([key isEqual:@"5"] && [op isEqual:@"models"]) {
         NSMutableSet *ids=[NSMutableSet set];
         for (NSString *root in roots()) for (NSString *prefix in @[@"madomagi/",@"madomagi/magica/"]) {
-            NSString *path=[prefix stringByAppendingString:@"resource/image_native/live2d_v4"];
-            int fd=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
-            if (fd<0) continue;
-            DIR *dir=fdopendir(fd);
-            if (!dir) {close(fd);continue;}
-            struct dirent *item;
-            while ((item=readdir(dir)) && ids.count<4096) {
-                if (strlen(item->d_name)!=6 || strspn(item->d_name,"0123456789")!=6) continue;
-                NSString *model=[NSString stringWithUTF8String:item->d_name];
-                NSString *file=[NSString stringWithFormat:@"%@/%@/model.moc3",path,model];
-                int f=mgOpen(root.fileSystemRepresentation,file.UTF8String,0);
-                if (f>=0) {close(f);[ids addObject:model];}
+            for (NSString *folder in @[@"live2d_v4",@"live2d"]) {
+                NSString *path=[prefix stringByAppendingFormat:@"resource/image_native/%@",folder];
+                int fd=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
+                if (fd<0) continue;
+                DIR *dir=fdopendir(fd);
+                if (!dir) {close(fd);continue;}
+                struct dirent *item;
+                while ((item=readdir(dir)) && ids.count<4096) {
+                    if (strlen(item->d_name)!=6 || strspn(item->d_name,"0123456789")!=6) continue;
+                    NSString *model=[NSString stringWithUTF8String:item->d_name];
+                    NSString *file=[NSString stringWithFormat:@"%@/%@/model.moc3",path,model];
+                    int f=mgOpen(root.fileSystemRepresentation,file.UTF8String,0);
+                    if (f>=0) {if(mg221valid(f,"model.moc3"))[ids addObject:model];close(f);}
+                }
+                closedir(dir);
             }
-            closedir(dir);
         }
         return ids.allObjects;
     }
@@ -173,6 +235,12 @@ API_AVAILABLE(ios(14.0))
         return;
     }
     NSDictionary *body=message.body;
+    if ([@"22" isEqual:body[@"key"]] && [@"movie" isEqual:body[@"op"]]) {
+        int visible=magiaMovieVisible22();
+        magiaStage(@"scene",@"movie22",visible==1,[NSString stringWithFormat:@"visible=%d",visible]);
+        reply(@(visible),nil);
+        return;
+    }
     static dispatch_queue_t queue;
     static dispatch_once_t once;
     dispatch_once(&once,^{
@@ -193,7 +261,7 @@ void magiaInstallPacks(WKUserContentController *controller) {
         @try {
             [controller addScriptMessageHandlerWithReply:[MagiaPackBridge new]
                                            contentWorld:WKContentWorld.pageWorld name:@"magiaPacks"];
-            magiaStage(@"web",@"pack_bridge",YES,@"mode=read_only");
+            magiaStage(@"web",@"pack_bridge",YES,@"mode=local22");
         } @catch (NSException *e) {
             magiaStage(@"web",@"pack_bridge",NO,@"registration_failed");
         }
