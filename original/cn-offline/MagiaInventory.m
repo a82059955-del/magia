@@ -80,11 +80,20 @@ NSString *magiaSceneVoice(NSString *cue) {
     return @"";
 }
 
+extern int magiaWebIndexOpen(const char *rel);
+extern BOOL magiaWebIndexReady(void);
+
 int magiaResourceOpen(const char *path) {
     if (!mgResourceAllowed(path)) return -1;
     NSString *base=basePath();
     int fd=mgResourceAt(base.fileSystemRepresentation,path);
     if (fd>=0) return fd;
+    // 网页树图索引：合并布局（madomagi/magica）与安卓平级布局（magica/）
+    // 的预建映射优先——命中直开，未命中再走下面的逐目录回退
+    if (magiaWebIndexReady()) {
+        fd = magiaWebIndexOpen(path);
+        if (fd >= 0) return fd;
+    }
     NSString *relative=[NSString stringWithUTF8String:path];
     NSString *key=bgKey(relative);
     if (key) {

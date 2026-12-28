@@ -12,7 +12,7 @@ AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
 export MG_RESOURCE_AUDIT24="$AUDIT"
 cd build/cn-offline
-sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c )
+sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c ../../original/cn-offline/MagiaWebIndex.m )
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
   MagiaH2Server.m MagiaLog.m MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
