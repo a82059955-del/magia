@@ -88,11 +88,19 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     s=once(s," if(!issue&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&window.mgQuestRunner&&typeof window.resolveNativeBattle==='function'){",
         """ const runnable=!issue&&match&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
    typeof window.mgQuestRunner==='function'&&typeof window.resolveNativeBattle==='function'
- if(runnable&&(!home||resume)){""")
+ const launch32=!!(runnable&&(!home||resume))
+ const trace32=phase=>window.__mgStory18?.(phase,'271_battle',Number(row?.questBattleId)||0)
+ // The quest web runtime and its recovery UI share the WKWebView hidden by the native handoff.
+ if(!home||resume){
+   window.gameCommand('game:400,true')
+   trace32(launch32?'requested':'fallback')
+ }
+ if(launch32){""")
     s=once(s,'   window.mgQuestRuntime.open(row,window.mgQuestRunner()).then(()=>{',
-        '   Promise.resolve().then(()=>window.mgQuestRuntime.open(row,window.mgQuestRunner())).then(()=>{')
+        '   Promise.resolve().then(()=>window.mgQuestRuntime.open(row,window.mgQuestRunner())).then(()=>{trace32("finish");')
     s=once(s,"     showBlocked('战斗未完成，已保留存档。'+String(err&&err.message||''))",
-        """     if(home&&page()==='MyPage'){
+        """     trace32('failed')
+     if(home&&page()==='MyPage'){
        present(null,true)
        window.iosGame.notice?.('恢复未完成，请重新选择')
      }else showBlocked('战斗未完成，已保留存档。'+String(err&&err.message||''))""")
