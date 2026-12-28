@@ -6,12 +6,8 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V21}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-21a-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-21b-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
-node -e 'if(parseInt(process.versions.node)<20) process.exit(1)' || { echo 'Use Node.js 20 or later'; exit 1; }
-if [[ -n "${MAGIA_188_SOURCE:-}" && "$MAGIA_188_SOURCE" != /* ]]; then
-  export MAGIA_188_SOURCE="$PWD/$MAGIA_188_SOURCE"
-fi
 cd build/cn-offline
 sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c )
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
@@ -70,13 +66,20 @@ with zipfile.ZipFile(ipa) as z:
     if (b"MG20_DISPLAY" not in entry or b"caption();paint(items)" in entry or
         b"data-mg-reward" not in z.read(prefix+"template/item/ItemImgParts.html")):
         sys.exit("V20 scene / resource check failed")
+    with z.open(prefix+"master.bin") as packaged, open("offline-web/www/magica/master.bin","rb") as source:
+        while True:
+            chunk=source.read(1048576)
+            if packaged.read(1048576)!=chunk:
+                sys.exit("V21 must preserve the original iOS master.bin")
+            if not chunk:
+                break
     engine=z.read(prefix+"engine.js")
-    if (b"MG21_UPSTREAM_188" not in engine or b"ios-probe-menu" in engine or
+    if (b"MG21_GACHA_CLOCK" not in engine or b"ios-probe-menu" in engine or
         b"styleHomeTools" in entry or b"MG21_MEDIA" not in entry or
         b"movieNeedPack" in z.read(prefix+"js/quest/scene0/Top.js") or
         b"mg21_draw" not in z.read(prefix+"js/gacha/GachaAnimation.js")):
         sys.exit("V21 staged web validation failed")
-    print("Verified V21 web and upstream 1.8.8")
+    print("Verified V21 iOS web and media")
     index = z.read(prefix + "index.html").decode("utf-8")
     scripts = re.findall(r"""<script\b[^>]*?\bsrc=["']([^"']+)["']""",index,re.I)
     second = {"js/system/replacement.js","js/libs/jquery-3.7.1.min.js",

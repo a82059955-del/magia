@@ -2,7 +2,6 @@
 from pathlib import Path
 from cn_web_v17 import once
 from cn_web_v20 import stage as previous
-from cn_sync188 import sync
 
 MEDIA=r"""
 /* MG21_MEDIA */
@@ -124,10 +123,9 @@ def update(base):
     def write(name,s):(base/name).write_text(s,encoding='utf8')
     eng=once(read('engine.js'),' setInterval(addRoutes,1000)','')
     eng=between(eng,'function addRoutes(){','\n})();','')
-    eng=sync(base,eng)
     # Offline Android's verified June 8 calendar preset. Keep the account
     # clock, explicit selections, and other features independent.
-    eng=once(eng,'    function contentTime(){','''    /* MG21_UPSTREAM_188 */
+    eng=once(eng,'    function contentTime(){','''    /* MG21_GACHA_CLOCK */
     function drawTime21(){
       var at=contentTime();
       return currentProfile.contentClock||towerTime||at<="2024/07/31 14:59:59"?at:"2024/06/08 12:00:00";

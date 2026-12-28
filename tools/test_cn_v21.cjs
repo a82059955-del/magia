@@ -4,9 +4,8 @@ const root=process.argv[2],read=f=>fs.readFileSync(root+'/'+f,'utf8')
 const js=read('entry.js'), engine=read('engine.js'), scene=read('js/quest/scene0/Top.js')
 assert(!engine.includes('ios-probe-menu')&&!js.includes('离线工具'))
 assert(!scene.includes('movieNeedPack')&&scene.includes('op:"opening"'))
-const gallery=read('js/view/collection/CollectionDetailView.js')
-const rows=JSON.parse(gallery.split('var captions21=')[1].split(';\nfunction addGallery21')[0])
-assert.equal(Object.values(rows).flatMap(Object.keys).length,58)
+assert(engine.includes('MG21_GACHA_CLOCK'))
+assert(!engine.includes('MG21_UPSTREAM_188'))
 function draw(mode){
  let callback,timeout,listener,restores=0,dispatches=0,popped=0
  const location={href:'#/GachaAnimation'},obj={gachaResultJson:{tips:{},id:1}}
@@ -35,13 +34,12 @@ const src=engine.split('async function run(){')[0]
 const api=Function('return '+src+'return {setupGame,S:require("./session"),P:require("./profiles"),decode}})()')()
 ;(async()=>{
  const catalog=api.decode(Uint8Array.from(fs.readFileSync(root+'/master.bin')).buffer)
- assert(catalog.historicalRaids&&catalog.part2HardRecovered&&catalog.historicalFiveShops)
  const session=await api.setupGame(api.P,api.S,catalog)
  const query=()=>session.dispatch('GET','/magica/api/page/GachaTop','{}').body
  const page=query(),ids=page.gachaScheduleList.map(s=>s.id)
  assert.equal(page.resultCode,'success');assert.equal(new Set(ids).size,ids.length)
  assert(ids.length>1);assert.deepEqual(query().gachaScheduleList.map(s=>s.id),ids)
- console.log('V21 catalog, gallery, callback and menu checks passed. Gacha schedules',ids)
+ console.log('V21 iOS catalog, callback and menu checks passed. Gacha schedules',ids)
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 const sent=[],listeners={}
