@@ -1,4 +1,4 @@
-"""V28 native CN scenes and display lifetimes."""
+"""V29 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -48,7 +48,9 @@ DISPLAY=r"""const mgDisplay20=(()=>{
  /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
  const stock26=new Set(MODELS26)
  let memory27=0,miniSerial22=0,backgroundTask=null,owner26=null
+ let firstMini29=true,miniTimer29
  function stopMini(){
+  clearTimeout(miniTimer29)
   ++miniSerial22
   if(layers.delete(431)){send('game:431');sync()}
  }
@@ -64,6 +66,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
    if(!valid())return
    if(backgroundTask){backgroundTask.then(present,()=>{});return}
    if(!send(c))return
+   if(route()==='CharaListTop')firstMini29=false
    layers.add(431);sync()
    window.__mgStory18?.('miniSent',id)
   }
@@ -71,8 +74,9 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'mini',id}))
    .then(ready=>{
     if(ready!==1||!valid())return
-    if(window.requestAnimationFrame)window.requestAnimationFrame(present)
-    else present()
+    const paint=()=>{if(valid())window.requestAnimationFrame?window.requestAnimationFrame(present):present()}
+    if(firstMini29&&route()==='CharaListTop')miniTimer29=setTimeout(paint,250)
+    else paint()
    }).catch(e=>console.warn('mini26',id,e))
  }
 
@@ -194,10 +198,30 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   if(composeCancel===cancel)timer=setTimeout(complete,sent?15000:0)
   return true
  }
+ // Both stages of the patrol cut-in use the client's multi-mini command.
+ let patrolSerial29=0
+ function patrol29(c){
+  const ticket=++patrolSerial29,page=location.hash
+  let rows
+  try{rows=JSON.parse(c.slice(9))}catch{return}
+  if(!Array.isArray(rows)||!rows.length||rows.length>5||!rows.every(r=>
+   /^\d{6}$/.test(r?.id)&&Number.isInteger(r.index)&&r.index>=1&&r.index<=5&&
+   [r.x,r.y].every(v=>Number.isFinite(v)&&Math.abs(v)<4096)))return
+  const valid=()=>ticket===patrolSerial29&&page===location.hash
+  const show=()=>{
+   if(!valid())return
+   if(backgroundTask){backgroundTask.then(show,()=>{});return}
+   if(send(c)){layers.add(433);sync()}
+  }
+  Promise.all(rows.map(r=>Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage(
+   {key:'22',op:'mini',id:String(r.id)})))).then(ok=>{if(ok.every(v=>v===1))show()}).catch(()=>{})
+ }
  function dispatch(c){
   const op=Number(c.split(',',1)[0].slice(5))
   if(op===430){mini22(c);return true}
   if(op===431){stopMini();return true}
+  if(op===432&&['PatrolResult','PatrolLumpResult'].includes(route())){patrol29(c);return true}
+  if(op===433)++patrolSerial29
   if(op===251)return compose25(c)
   if(op===490){
    if(!['MemoriaTop','GachaTop'].includes(route()))return false
@@ -303,9 +327,9 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   for(const op of layers)send('game:'+op)
   layers.clear();sync()
  }
- window.addEventListener('pagehide',()=>{++backgroundSerial;stopMini();dispatch('game:491');composeCancel?.();popActor();clear();dispatch('game:411')})
+ window.addEventListener('pagehide',()=>{++patrolSerial29;++backgroundSerial;stopMini();dispatch('game:491');composeCancel?.();popActor();clear();dispatch('game:411')})
  window.addEventListener('hashchange',()=>{
-  stopMini();composeCancel?.()
+  ++patrolSerial29;firstMini29=true;stopMini();composeCancel?.()
   if(route()!=='SubQuest'&&layers.has(342))dispatch('game:342')
   if(owner26&&owner26!==location.hash)popActor()
   dispatch('game:491')
@@ -378,12 +402,43 @@ def stage(root,audit=False):
             p.write_text(once(items,light,light+','+light.replace('_L:', '_M:')))
     p=d/'js/gacha/GachaAnimation.js'
     p.write_text(once(p.read_text(),'finish(true)},6000)','finish(true)},30000)'))
+    # Keep the SD until the successful draw switches to the black background.
+    p=d/'js/view/gacha/GachaBtnView.js'
+    g=p.read_text()
+    early='g.stopNormalGachaMemoria();g.hideMiniChara();b.toastStop=!0;'
+    if 'g.changeBg("web_black.jpg");g.stopNormalGachaMemoria();g.hideMiniChara()' not in g:
+        raise ValueError('Check the GachaTop to GachaAnimation transition before removing the early hide')
+    p.write_text(once(g,early,'g.stopNormalGachaMemoria();b.toastStop=!0;'))
+    p=d/'js/patrol/PatrolResult.js'
+    patrol=p.read_text()
+    # Only arm on the start receipt. The original end/reward path owns settlement.
+    patrol=once(patrol,'h.showMultiMiniChara(this.sdCharaList);a.ready.hide()',r"""if(n==="start"){
+ var view=this;
+ this.exit29=setTimeout(function(){
+  if(p===view&&n==="start"&&a.location==="PatrolResult"&&location.hash.split("?")[0]==="#/PatrolResult")
+   view.removeView()
+ },4800)
+}
+h.showMultiMiniChara(this.sdCharaList);a.ready.hide()""")
+    patrol=once(patrol,'removeView:function(){h.hideMultiMiniChara();',r"""removeView:function(){
+if(this.closed29)return;
+this.closed29=true;clearTimeout(this.exit29);
+h.hideMultiMiniChara();""")
+    patrol=once(patrol,'l=n=null;p&&p.removeView();',"""if(p){clearTimeout(p.exit29);p.closed29=true;p.off();p.remove();p=null}
+l=n=null;""")
+    patrol=once(patrol,'a.patrolStartResponse=null;a.patrolEndResponse=null;window.isLocal',r"""a.patrolStartResponse=null;a.patrolEndResponse=null;
+if(n==="start"&&(!Array.isArray(l.userPatrolResultList)||!l.userPatrolResultList[0])){
+ location.replace("#/PatrolTop");return
+}
+window.isLocal""")
+    p.write_text(patrol)
     p=d/'js/view/chara/CharaImgView.js'
     p.write_text(once(p.read_text(),'this.$el.html(this.template({model:this.model.toJSON()}));',r"""var m=this.model.toJSON();
 m.displayCardId=m.displayCardId||m.cardId||m.card?.cardId;
+var prior=this.el.querySelector('img[data-nativeimgkey]');
+if(prior&&m.displayCardId&&prior.dataset.nativeimgkey==='card_'+m.displayCardId+'_l'&&
+   (!prior.complete||prior.naturalWidth))return this;
 this.$el.html(this.template({model:m}));
 var img=this.el.querySelector('img[data-nativeimgkey]');
-if(img&&window.mgImage20){
- window.mgImage20(img,{});
- img.addEventListener('load',function(){if(img.isConnected)img.parentNode.style.opacity='1'},{once:true})
-}"""))
+if(img&&prior)img.parentNode.style.webkitAnimationDelay='0s';
+if(img&&window.mgImage20)window.mgImage20(img,{});"""))
