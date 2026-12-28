@@ -56,3 +56,29 @@ assert.equal(traces[0].missing,2)
 assert.equal(traces[1].reason,'offline_route_not_implemented')
 assert.equal(traces[1].path,'/magica/api/reward/receive')
 assert(!JSON.stringify(traces).includes('private'))
+
+// Use distinct native and web handlers, as on the CN client.
+;(async()=>{
+ const original=[],native=[],requests=[]
+ const row={userQuestBattleResultId:'offline-progress-4',questBattleId:10110101,recoveryEpoch:0,preparationOnly:true}
+ const w={__mgQuestWK:true,__MAGIA_OFFLINE_DOCUMENT__:true,location:ctx.location,navigator:{},
+  gameCommand:c=>original.push(c),webkit:{messageHandlers:{mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
+  addEventListener(){},setTimeout(){},MutationObserver:ctx.MutationObserver,
+  document:{open(){},getElementById(){},addEventListener(){}},
+  iosGame:{checkPreparation:()=>row,canCancelPreparation:p=>p.preparationOnly,ordinaryPaid:()=>false,
+   async questAPI(path,body,p){assert.equal(p,row);requests.push(path);return {status:200,body:{resultCode:'success'}}}}}
+ w.window=w
+ vm.runInNewContext(source,w)
+ w.document.open()
+ const req={questId:row.userQuestBattleResultId,resultUrl:'/magica/index.html#/QuestResult',retireUrl:'/magica/index.html#/MainQuest',questLoop:false}
+ const c='game:271,'+JSON.stringify(req)
+ w.gameCommand(c.replace('progress','wrong'))
+ w.gameCommand(c);w.gameCommand(c)
+ assert.deepEqual(original,[c.replace('progress','wrong')])
+ assert.deepEqual(native,[c])
+ const get='/magica/api/quest/native/get',end='/magica/api/quest/native/result/send'
+ await w.__mgBattleAPI(get,'{}')
+ await w.__mgBattleAPI(end,'{}')
+ await assert.rejects(w.__mgBattleAPI(get,'{}'))
+ assert.deepEqual(requests,[get,end])
+})().catch(e=>{console.error(e);process.exitCode=1})

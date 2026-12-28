@@ -14,10 +14,12 @@ static BOOL isCNConfig(NSURLRequest *request) {
 
 extern void magiaFileLog(NSString *fmt, ...);
 
+extern BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *));
 @interface MagiaEngine : NSObject
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body;
 @end
 @interface MagiaURLProtocol : NSURLProtocol
+@property(atomic) BOOL stopped;
 + (void)setEngine:(id)engine;
 + (void)setWebRoot:(NSString *)webRoot;   // 游戏网页静态目录（offline-web/www）
 @end
@@ -144,7 +146,14 @@ extern BOOL magiaWebRootExists(void);
     }
     NSString *bodyStr = bodyData ? ([[NSString alloc] initWithData:bodyData encoding:NSUTF8StringEncoding] ?: @"") : @"";
     // 引擎自带队列调度（内部 dispatch_sync 到引擎线程），协议线程直接调用
-    NSString *json = [gEngine dispatch:method path:path body:bodyStr];
+    if (magiaQuestRequest(method,path,bodyStr,^BOOL{ return !self.stopped; },^(NSString *json){
+        if (!self.stopped) [self answerEngineJSON:json];
+    })) return;
+    [self answerEngineJSON:[gEngine dispatch:method path:path body:bodyStr]];
+}
+
+- (void)answerEngineJSON:(NSString *)json {
+    NSURLRequest *req=self.request;
     if (!json) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:2
                                        userInfo:@{NSLocalizedDescriptionKey: @"dispatch failed"}];
@@ -172,6 +181,7 @@ extern BOOL magiaWebRootExists(void);
 }
 
 - (void)stopLoading {
+    self.stopped=YES;
 }
 
 - (void)answerStatic:(NSString *)path {

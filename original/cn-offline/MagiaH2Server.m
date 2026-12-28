@@ -9,6 +9,7 @@ extern BOOL magiaEngineIsReady(void);
 extern NSString *magiaFakeSdkReply(NSString *);
 extern NSString *magiaEarlyReply(NSString *);
 
+extern BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *));
 @interface MagiaEngine : NSObject
 - (void)enqueueMethod:(NSString *)method path:(NSString *)path body:(NSString *)body
              canStart:(BOOL (^)(void))canStart complete:(void (^)(NSString *))complete;
@@ -377,6 +378,11 @@ static int openSession(MagiaH2Conn *c) {
             [c api:sid json:@"{\"status\":504,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_timeout\"}}" source:@"timeout"];
             r.cancelled=YES;
         });
+        if (magiaQuestRequest(r.method,path,body,^BOOL{
+            return !r.cancelled && magiaIOTime()-queued<30000;
+        },^(NSString *json){
+            dispatch_async(q,^{ [weak api:sid json:json source:@"quest"]; });
+        })) return;
         [_engine enqueueMethod:r.method path:r.path body:body canStart:^BOOL{
             uint64_t wait=magiaIOTime()-queued;
             if (r.cancelled || wait>=30000) return NO;

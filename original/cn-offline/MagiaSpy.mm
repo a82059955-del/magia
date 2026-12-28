@@ -79,6 +79,37 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
         objc_getAssociatedObject(view,&observerKey)==watch;
 }
 
+static __weak WKWebView *questView;
+static NSString *questID32;
+extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *)) {
+    if (![method isEqual:@"POST"] || (![path isEqual:@"/magica/api/quest/native/get"] &&
+        ![path isEqual:@"/magica/api/quest/native/result/send"])) return NO;
+    NSString *expected;
+    @synchronized([MagiaVisibility15 class]) { expected=questID32; }
+    if (!expected || !body.length) return NO;
+    id input=[NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![input isKindOfClass:NSDictionary.class] || ![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
+    if (@available(iOS 14.0, *)) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!allowed()) return;
+            WKWebView *view=questView;
+            MagiaWebObserver *watch=objc_getAssociatedObject(view,&observerKey);
+            unsigned token=watch.requestID;
+            NSString *failure=@"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"quest_session_unavailable\"}}";
+            if (!watch || !activeIndex(view,watch,token)) { reply(failure); return; }
+            [view callAsyncJavaScript:@"return await window.__mgBattleAPI(path,body)"
+                arguments:@{@"path":path,@"body":body ?: @""} inFrame:nil
+                inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
+                    BOOL ok=!error && [value isKindOfClass:NSString.class] && activeIndex(view,watch,token);
+                    magiaStage(@"web",@"quest_dispatch",ok,path);
+                    reply(ok ? (NSString *)value : failure);
+                }];
+        });
+        return YES;
+    }
+    return NO;
+}
+
 static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show, BOOL fallback) {
     if (!view.window || (fallback && (watch.tested || !view.hidden))) return;
     if (fallback) watch.tested=YES;
@@ -120,6 +151,12 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *d=message.body;
+    if ([d[@"kind"] isEqual:@"questSession"] && view==questView) {
+        NSString *qid=d[@"id"];
+        if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
+        @synchronized([MagiaVisibility15 class]) { questID32=qid.length ? [qid copy] : nil; }
+        return;
+    }
     if ([d[@"kind"] isEqual:@"exception21"]) {
         for (NSString *key in @[@"file",@"line",@"col",@"type",@"step"])
             if (![d[key] isKindOfClass:NSNumber.class]) return;
@@ -176,6 +213,9 @@ static void installWebProbe(WKWebView *view) {
     WKUserContentController *controller=view.configuration.userContentController;
     if (!controller || objc_getAssociatedObject(controller,&installKey)) return;
     NSString *js=[NSString stringWithUTF8String:magiaWebBootSource];
+    if (@available(iOS 14.0, *)) {
+        js=[@"window.__mgQuestWK=true;\n" stringByAppendingString:js];
+    }
     WKUserScript *script=[[WKUserScript alloc] initWithSource:js
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
     MagiaVisibility15 *handler=[MagiaVisibility15 new];
@@ -279,6 +319,8 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.opaque=NO;
     view.backgroundColor=UIColor.clearColor;
     view.scrollView.backgroundColor=UIColor.clearColor;
+    @synchronized([MagiaVisibility15 class]) { questID32=nil; }
+    questView=view;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);
     magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u local=1",requestID]);

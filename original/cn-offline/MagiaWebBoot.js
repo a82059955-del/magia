@@ -196,45 +196,35 @@
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
   }
-  // V32.1: only an offline data provider with a staged encounter may take ownership.
-  // Never dispatch both the web runner and native engine for one result ID.
-  let activeQuest32=null;
-  function nativeQuest32(c) {
-    if(typeof c!=='string'||!c.startsWith('game:271,')||c.length>16384)return false;
-    let req;
-    try { req=JSON.parse(c.slice(9)); } catch (_) { return false; }
-    const id=req?.questId;
-    if(!(typeof id==='string'&&/^[A-Za-z0-9_-]{1,96}$/.test(id)||
-         Number.isSafeInteger(id)&&id>0))return false;
-    if(activeQuest32!==null)return true;
-    if(req.resultUrl!=='/magica/index.html#/QuestResult'||
-       req.retireUrl!=='/magica/index.html#/MainQuest'||req.questLoop!==false||
-       Object.keys(req).some(k=>!['questId','resultUrl','retireUrl','questLoop','tips'].includes(k)))return false;
+  let battle=null;
+  window.__mgBattleAPI=async function(path,body){
+    const current=battle;
+    if(!current)throw Error('no active quest');
+    const result=await window.iosGame.questAPI(path,body,current);
+    if(path.endsWith('/result/send')&&result.status===200&&result.body?.resultCode==='success'&&battle===current)
+      { battle=null; handlers().mgTrace17.postMessage({kind:'questSession',id:''}); }
+    return JSON.stringify(result);
+  };
+  function nativeQuest32(c){
+    if(!window.__mgQuestWK||!cnPost||typeof c!=='string'||!c.startsWith('game:271,')||c.length>16384)return false;
     let sent=false;
-    try {
-      const provider=window.mgNativeQuestData32;
-      if(!cnPost)return false;
-      const row=window.iosGame.checkPreparation();
-      if(!row||row.scene0StoryOnly||row.userQuestBattleResultId!==id||
-         typeof window.iosGame.inspectQuest32!=='function')return false;
-      const info=window.iosGame.inspectQuest32(id,row.questBattleId,row.recoveryEpoch);
-      window.__mgStory18?.('loaded','271_'+info.phase,info.waves);
-      if(!provider||provider.ready(id,row.questBattleId,row.recoveryEpoch,info.phase)!==true)return false;
-      activeQuest32=id;
-      cnPost(c);
+    try{
+      const req=JSON.parse(c.slice(9)),game=window.iosGame;
+      if(req.resultUrl!=='/magica/index.html#/QuestResult'||req.retireUrl!=='/magica/index.html#/MainQuest'||
+         req.questLoop!==false||!game?.questAPI)return false;
+      const row=game.checkPreparation();
+      if(!row||row.userQuestBattleResultId!==req.questId||row.scene0StoryOnly||row.recoveryKind||
+         row.tutorialPreparation||!(game.canCancelPreparation(row)||game.ordinaryPaid(row)))return false;
+      if(battle?.userQuestBattleResultId===req.questId&&battle.recoveryEpoch===row.recoveryEpoch)return true;
+      if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
+      handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
+      battle=row;
+      try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;
       return true;
-    } catch (_) {
-      activeQuest32=null;
-      return false;
-    } finally {
-      try { handlers().mgTrace17.postMessage({kind:'display',op:271,sent}); } catch (_) {}
-    }
+    }catch(_){return false}
+    finally{try{handlers().mgTrace17.postMessage({kind:'display',op:271,sent})}catch(_){}}
   }
-  // Release only after the provider confirms settlement or retirement.
-  window.__mgQuestClosed32=function(id){
-    if(activeQuest32===id&&window.mgNativeQuestData32?.closed(id)===true)activeQuest32=null;
-  };
   function attach() {
     const original=window.gameCommand;
     if (typeof original!=='function' || s.wrapped) return;

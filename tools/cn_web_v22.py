@@ -146,20 +146,17 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     patch('engine.js','document.close();window.mg97.bind();window.mgQuest101.bind()',
           'document.close();window.mgQuest101.bind();window.mg97.bind()')
 
-    patch('engine.js','window.iosGame={',r"""// V32.2: inspect the same profile used by quest/start. Never call get during preflight.
- function inspectQuest32(id,quest,epoch){
-   const p=requireReservation(id,quest,epoch)
-   if(p.scene0StoryOnly||p.recoveryKind||p.tutorialPreparation||
-      !Number.isSafeInteger(epoch)||!Number.isSafeInteger(quest)||quest<=0||
-      typeof id!=='string'||!id)throw Error('invalid_quest32')
-   const a=store.load('progress').profile.battleSession
-   if(!a||a.id!==id||a.quest?.questBattleId!==quest)throw Error('stale_quest32')
-   const prepared=p.preparationOnly===true&&canCancelPreparation(p)&&a.phase==='CREATED'&&!a.nativeResponse
-   const paid=ordinaryPaid(p)&&a.phase==='LOTTERY'&&!!a.nativeResponse
-   if(!prepared&&!paid)throw Error('phase_quest32')
-   const waves=a.native?.waveList
-   if(!Array.isArray(waves)||!waves.length)throw Error('waves_quest32')
-   return {phase:a.phase,waves:waves.length}
- }
- window.iosGame={
-   inspectQuest32,""")
+    patch('engine.js','window.iosGame={',r"""window.iosGame={
+   async questAPI(path,body,row){
+     if(!['/magica/api/quest/native/get','/magica/api/quest/native/result/send'].includes(path))
+       throw Error('invalid quest path')
+     const {userQuestBattleResultId:id,questBattleId:quest,recoveryEpoch:epoch}=row
+     const p=requireReservation(id,quest,epoch)
+     if(!(canCancelPreparation(p)||ordinaryPaid(p))||p.scene0StoryOnly||p.recoveryKind||p.tutorialPreparation)
+       throw Error('invalid quest session')
+     const data=JSON.parse(body)
+     if(data.userQuestBattleResultId!==id)throw Error('quest mismatch')
+     const reply=session.dispatch('POST',path,body)
+     await flush()
+     return reply
+   },""")
