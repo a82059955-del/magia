@@ -213,10 +213,13 @@
     let sent=false;
     try {
       const provider=window.mgNativeQuestData32;
-      if(!cnPost||!provider)return false;
+      if(!cnPost)return false;
       const row=window.iosGame.checkPreparation();
       if(!row||row.scene0StoryOnly||row.userQuestBattleResultId!==id||
-         !window.iosGame.ordinaryPaid(row)||provider.ready(id,row.questBattleId)!==true)return false;
+         typeof window.iosGame.inspectQuest32!=='function')return false;
+      const info=window.iosGame.inspectQuest32(id,row.questBattleId,row.recoveryEpoch);
+      window.__mgStory18?.('loaded','271_'+info.phase,info.waves);
+      if(!provider||provider.ready(id,row.questBattleId,row.recoveryEpoch,info.phase)!==true)return false;
       activeQuest32=id;
       cnPost(c);
       sent=true;
