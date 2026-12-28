@@ -120,6 +120,14 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *d=message.body;
+    if ([d[@"kind"] isEqual:@"exception21"]) {
+        for (NSString *key in @[@"file",@"line",@"col",@"type",@"step"])
+            if (![d[key] isKindOfClass:NSNumber.class]) return;
+        magiaStage(@"web",@"web_exception21",NO,[NSString stringWithFormat:
+            @"file=%d line=%d col=%d type=%d quest_step=%d",[d[@"file"] intValue],
+            [d[@"line"] intValue],[d[@"col"] intValue],[d[@"type"] intValue],[d[@"step"] intValue]]);
+        return;
+    }
     if ([d[@"kind"] isEqual:@"display"]) {
         if (![d[@"op"] isKindOfClass:NSNumber.class] || ![d[@"sent"] isKindOfClass:NSNumber.class]) return;
         magiaStage(@"web",@"cn_display",[d[@"sent"] boolValue],[NSString stringWithFormat:

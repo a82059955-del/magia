@@ -25,9 +25,14 @@
   let displayCount=0;
   window.__mgDisplay20=function(c) {
     if(typeof c!=='string'||c.length>2097152)return false;
-    const m=/^game:(5|6|7|8|31[12]|41[01]|42[012]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
+    const m=/^game:(5|6|7|8|23[13]|31[12]|35[123]|361|43[0-3]|47[01]|49[01]|41[01]|42[012]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
     if(!m)return false;
     const op=Number(m[1]);
+    if([351,353,361].includes(op)&&!/^game:(351|353|361),(?:resource\/movie\/(?:[a-zA-Z0-9_-]+\/)*)?[a-zA-Z0-9_-]+\.usm$/.test(c))return false;
+    if(op===231){
+      try{const data=JSON.parse(c.slice(9));if(!data||typeof data!=='object'||Array.isArray(data))return false}
+      catch(_){return false}
+    }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}
     if(op>8&&++displayCount<=120)try{
@@ -44,7 +49,7 @@
   const bit = name => 1 << modules.indexOf(name);
   function fileId(path) {
     const name=String(path || '').split(/[?#]/)[0].split('/').pop();
-    return files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js']).indexOf(name)+1;
+    return files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js','QuestBattleSelect.js','QuestListPartsView.js','QuestUtil.js','CreateModel.js','backboneCommon.js','GachaAnimation.js']).indexOf(name)+1;
   }
   function noteAMD(e) {
     if (!e || !e.requireType) return;
@@ -80,6 +85,11 @@
       return;
     }
     if (tag && tag!==window) return;
+    if(s.errors<24)try{
+      const name=['TypeError','ReferenceError','SyntaxError','RangeError','Error','DOMException'].indexOf(e.error?.name)+1
+      handlers().mgTrace17.postMessage({kind:'exception21',file:fileId(e.filename),line:e.lineno|0,
+        col:e.colno|0,type:name||7,step:window.__mgQuestStep21|0})
+    }catch(_){}
     if (++s.errors===1) {
       s.line=e.lineno|0; s.col=e.colno|0; s.file=fileId(e.filename);
     }

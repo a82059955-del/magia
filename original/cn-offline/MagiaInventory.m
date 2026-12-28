@@ -1,4 +1,4 @@
-// V20. Read metadata off the main thread. No imports, deletes or DB writes.
+// V21. Read metadata off the main thread. No imports, deletes or DB writes.
 #import <Foundation/Foundation.h>
 #import "MagiaResources.h"
 #include <sqlite3.h>
@@ -29,6 +29,25 @@ static NSString *bgKey(NSString *relative) {
     if (parts.count<5 || ![@[@"web",@"story",@"quest_top"] containsObject:parts[3]]) return nil;
     if (![@[@"jpg",@"png",@"jpeg"] containsObject:relative.pathExtension.lowercaseString]) return nil;
     return [[parts[3] stringByAppendingPathComponent:relative.lastPathComponent] lowercaseString];
+}
+
+NSString *magiaSceneVoice(NSString *cue) {
+    NSString *prefix=@"resource/sound_native/";
+    for (NSString *suffix in @[@"_hca.hca",@".hca"]) {
+        NSString *path=[[prefix stringByAppendingString:cue] stringByAppendingString:suffix];
+        int fd=magiaResourceOpen(path.UTF8String);
+        if (fd>=0) { close(fd); return cue; }
+        NSString *candidate;
+        NSString *key=[@"voice/" stringByAppendingString:path.lastPathComponent.stringByDeletingPathExtension];
+        @synchronized ([MagiaIndexLock class]) { candidate=bgIndex[key]; }
+        if (![candidate isKindOfClass:NSString.class] || ![candidate hasPrefix:@"resource/sound_native/fullvoice/section_"] ||
+            ![candidate.lastPathComponent isEqual:path.lastPathComponent]) continue;
+        fd=mgResourceAt(basePath().fileSystemRepresentation,candidate.UTF8String);
+        if (fd<0) continue;
+        close(fd);
+        return [candidate substringWithRange:NSMakeRange(prefix.length,candidate.length-prefix.length-suffix.length)];
+    }
+    return @"";
 }
 
 int magiaResourceOpen(const char *path) {
@@ -181,10 +200,10 @@ static void scan(BOOL changed) {
         magiaStage(@"resource",@"inventory_done",NO,@"root_missing=1");
         return;
     }
-    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-20.plist"];
-    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v20.json"];
+    NSString *cache=[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia-index-21.plist"];
+    NSString *out=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject stringByAppendingPathComponent:@"magia_inventory_v21.json"];
     NSMutableArray *stamp=[NSMutableArray array];
-    for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"resource/scenario/img",@"madomagi.db"]) {
+    for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"resource/scenario/img",@"resource/sound_native/fullvoice",@"madomagi.db"]) {
         NSDictionary *attrs=[fm attributesOfItemAtPath:[root stringByAppendingPathComponent:part] error:nil];
         [stamp addObject:@[attrs[NSFileModificationDate] ?: @0,attrs[NSFileSize] ?: @0]];
     }
@@ -195,7 +214,7 @@ static void scan(BOOL changed) {
         report(old[@"summary"],YES);
         return;
     }
-    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V20 cache.
+    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V21 cache.
     magiaStage(@"resource",@"inventory_start",YES,@"bounded_header_samples=1");
     NSMutableDictionary *groups=[NSMutableDictionary dictionary],*exts=[NSMutableDictionary dictionary];
     NSMutableDictionary *formats=[NSMutableDictionary dictionary];
@@ -237,6 +256,9 @@ static void scan(BOOL changed) {
         NSString *normalized=[rel hasPrefix:@"magica/"]?[rel substringFromIndex:7]:rel;
         if ([normalized hasPrefix:@"resource/scenario/img/"] && [@[@"jpg",@"jpeg",@"png"] containsObject:ext])
             key=[NSString stringWithFormat:@"pic/%llu",n];
+        if (n && [normalized hasPrefix:@"resource/sound_native/fullvoice/section_"] &&
+            [stem hasPrefix:@"vo_full_902"] && [ext isEqual:@"hca"])
+            key=[@"voice/" stringByAppendingString:stem];
         if (key) {
             NSString *candidate=[rel hasPrefix:@"magica/"]?[rel substringFromIndex:7]:rel;
             index[key]=index[key]?@"":candidate; // Never guess ambiguous basenames.
@@ -244,7 +266,7 @@ static void scan(BOOL changed) {
         if (!(files%25000)) magiaStage(@"resource",@"inventory_progress",YES,[NSString stringWithFormat:@"files=%llu",files]);
     }
     NSDictionary *data=@{@"files":@(files),@"bytes":@(bytes),@"directories":@(dirs),@"hash_like":@(hashes),
-        @"errors":@(errors),@"background_keys":@([[index keysOfEntriesPassingTest:^BOOL(id k,id v,BOOL *stop){return ![k hasPrefix:@"pic/"];} ] count]),@"database":inspectDatabase(root),
+        @"errors":@(errors),@"background_keys":@([[index keysOfEntriesPassingTest:^BOOL(id k,id v,BOOL *stop){return ![k hasPrefix:@"pic/"] && ![k hasPrefix:@"voice/"];} ] count]),@"database":inspectDatabase(root),
         @"header_samples":formats,@"groups":groups,@"extensions":exts,@"directory_direct_counts":tree};
     @synchronized ([MagiaIndexLock class]) { bgIndex=[index copy]; }
     NSData *json=[NSJSONSerialization dataWithJSONObject:data options:0 error:nil];
@@ -253,7 +275,7 @@ static void scan(BOOL changed) {
         NSDictionary *snapshot=@{@"index":index,@"summary":data,@"stamp":stamp,@"date":[NSDate date]};
         [snapshot writeToFile:cache atomically:YES];
     }
-    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v20.json");
+    magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v21.json");
     report(data,NO);
 }
 void magiaInventoryStart(int changed) {

@@ -32,9 +32,37 @@ static BOOL numberInRange(id n, long long limit) {
         && [n doubleValue]>=0 && [n doubleValue]<=limit && [n doubleValue]==[n longLongValue];
 }
 
+extern NSString *magiaSceneVoice(NSString *cue);
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
+    if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
+        const char *file="resource/movie/other/op_movie3.usm";
+        int fd=-1;
+        for (NSString *root in roots()) {
+            for (NSString *prefix in @[@"madomagi/",@"madomagi/magica/"]) {
+                NSString *rel=[prefix stringByAppendingString:@"resource/movie/other/op_movie3.usm"];
+                fd=mgOpen(root.fileSystemRepresentation,rel.UTF8String,0);
+                if (fd>=0) break;
+            }
+            if (fd>=0) break;
+        }
+        if (fd<0) fd=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,file,0);
+        unsigned char sig[4]={0};
+        struct stat st;
+        BOOL valid=fd>=0 && !fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>32 && read(fd,sig,4)==4 && !memcmp(sig,"CRID",4);
+        if (fd>=0) close(fd);
+        magiaStage(@"resource",@"scene_opening",valid,[NSString stringWithFormat:@"present=%d",fd>=0]);
+        return @(valid ? 1 : fd>=0 ? -1 : 0);
+    }
+    if ([key isEqual:@"21"] && [op isEqual:@"voice"]) {
+        NSString *cue=body[@"cue"];
+        if (![cue isKindOfClass:NSString.class] || cue.length>140 ||
+            [cue rangeOfString:@"^fullvoice/section_(event_)?[0-9]+/vo_full_902[A-Za-z0-9_-]+$" options:NSRegularExpressionSearch].location==NSNotFound) return nil;
+        NSString *result=magiaSceneVoice(cue);
+        magiaStage(@"resource",@"scene_voice",result.length>0,[NSString stringWithFormat:@"remap=%d",result.length && ![cue isEqual:result]]);
+        return result;
+    }
     const MGPack *pack=mgPack(key.UTF8String);
     if (!pack || ![key isEqualToString:[NSString stringWithUTF8String:pack->key]]) return nil;
     if ([key isEqual:@"5"] && [op isEqual:@"models"]) {
