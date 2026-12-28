@@ -25,13 +25,32 @@
   let displayCount=0;
   window.__mgDisplay20=function(c) {
     if(typeof c!=='string'||c.length>2097152)return false;
-    const m=/^game:(5|6|7|8|23[13]|31[12]|35[123]|361|43[0-3]|47[01]|49[01]|41[01]|42[012]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
+    const m=/^game:(5|6|7|8|23[13]|251|31[12]|34[123]|35[123]|361|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
     if(!m)return false;
     const op=Number(m[1]);
     if([351,353,361].includes(op)&&!/^game:(351|353|361),(?:resource\/movie\/(?:[a-zA-Z0-9_-]+\/)*)?[a-zA-Z0-9_-]+\.usm$/.test(c))return false;
-    if(op===231){
-      try{const data=JSON.parse(c.slice(9));if(!data||typeof data!=='object'||Array.isArray(data))return false}
-      catch(_){return false}
+    if(op===431&&c!=='game:431')return false;
+    if(op===231||op===430){
+      try{
+        const d=JSON.parse(c.slice(9));
+        if(!d||typeof d!=='object'||Array.isArray(d)||!Object.keys(d).length)return false;
+        if(op===430&&(!/^\d{6}$/.test(String(d.id))||
+          [d.x,d.y].some(v=>v!==undefined&&(!Number.isFinite(v)||Math.abs(v)>4096))))return false;
+      }catch(_){return false}
+    }
+    if(op===342&&c!=='game:342')return false;
+    if([251,341,343].includes(op)){
+      try{
+        const data=JSON.parse(c.slice(9));
+        const area=n=>[2001,2002,2004,2005,2006].includes(n);
+        if(op===341&&(!Array.isArray(data)||data.length!==5||!data.every(area)||new Set(data).size!==5))return false;
+        if(op===343&&(!area(data.focusId)||typeof data.isRightRotation!=='boolean'))return false;
+        if(op===251){
+          const m=data.memoria;
+          if(!/^\d{1,9}$/.test(String(m?.memoriaId))||!m.status?.current||!m.status.result||
+             !Array.isArray(m.materialList)||m.materialList.length>100||!m.materialList.every(n=>/^\d{1,9}$/.test(String(n))))return false;
+        }
+      }catch(_){return false}
     }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}

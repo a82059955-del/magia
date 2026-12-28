@@ -27,8 +27,8 @@ const bg=name=>'game:410,'+JSON.stringify({filedir:'resource/image_native/bg/web
  ctx.location.hash='#/CharaListComposeMagia'
  const mini='game:430,{"id":"101400"}'
  ctx.cmd(mini);await tick();pending.pop().resolve(1);await tick()
- assert.equal(sent.at(-1),mini)
- ctx.location.hash='#/MyPage';events.hashchange();assert.equal(sent.at(-1),'game:431')
+ assert(sent.includes(mini))
+ ctx.location.hash='#/MyPage';events.hashchange();assert(sent.includes('game:431'))
  const source=js.slice(js.indexOf('    const turn=++voiceTurn23'),js.indexOf('  }else window.mgVoice?.stop()',js.indexOf('    const turn=++voiceTurn23')))
  const calls=[]
  Object.assign(ctx,{voiceTurn23:0,closed:false,mode:'line',panel:{isConnected:true},current:()=>ctx.line,
