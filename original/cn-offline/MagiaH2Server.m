@@ -308,10 +308,20 @@ static int openSession(MagiaH2Conn *c) {
         event(self,@"domain_response_shape",dict && !minimal,[NSString stringWithFormat:
             @"req=%@ result_only=%d schema_verified=0",r.rid,minimal]);
     }
+    NSString *qid = @"-";
+    if (dict && [obj[@"userQuestBattleResultList"] isKindOfClass:NSArray.class] &&
+        [obj[@"userQuestBattleResultList"] count]) {
+        NSDictionary *row = obj[@"userQuestBattleResultList"][0];
+        NSDictionary *qb = row[@"questBattle"];
+        qid = [NSString stringWithFormat:@"%@", qb[@"questBattleId"] ?: @"?"];
+    }
+    // quest/start 的请求体：记录实际点的是哪一关
+    id inObj = input.length ? [NSJSONSerialization JSONObjectWithData:input options:0 error:NULL] : nil;
+    NSString *inQid = [inObj isKindOfClass:NSDictionary.class] ? [NSString stringWithFormat:@"%@", inObj[@"questBattleId"] ?: @"-"] : @"-";
     event(self,@"api_response",payload && status<400,[NSString stringWithFormat:
-        @"req=%@ source=%@ status=%ld json_valid=%d fields=%lu result=%@",
-        r.rid,source,(long)status,payload!=nil,dict ? (unsigned long)[obj count] : 0UL,
-        success ? @"success" : (dict && obj[@"resultCode"] ? @"other" : @"absent")]);
+        @"req=%@ source=%@ status=%ld path=%@ json_valid=%d fields=%lu result=%@ battle=%@ in_qid=%@",
+        r.rid,source,(long)status,r.path,payload!=nil,dict ? (unsigned long)[obj count] : 0UL,
+        success ? @"success" : (dict && obj[@"resultCode"] ? @"other" : @"absent"),qid,inQid]);
     if (!payload) {
         status=502;
         payload=[@"{\"resultCode\":\"error\",\"errorCode\":\"invalid_response\"}" dataUsingEncoding:NSUTF8StringEncoding];
