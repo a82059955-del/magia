@@ -16,3 +16,6 @@ for(const route of ['SubQuest','CharaQuest','EventQuest','MainQuest'])
 assert.equal(go('QuestBattleSelect/310012','SubQuest'),'#/SubQuest')
 assert.equal(go('SubQuest','MainQuest',{eventBackHandler:true}),undefined)
 assert.equal(go('CharaQuest','MainQuest',{tutorialId:'TU100'}),undefined)
+
+assert.equal(go('Scene0Top','QuestStoryOnly'),'#/MyPage')
+assert.equal(go('Scene0StorySelect','Scene0Top'),'#/Scene0Top')

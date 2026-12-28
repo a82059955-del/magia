@@ -19,7 +19,19 @@ def patch(js):
     strip("  if(c.startsWith('game:261,')","  if(c==='game:520,configCallback')")
     change("     const cache=new Map()\n     for(const id of ids.split(',')){","     for(const id of ids.split(',')){")
     change("       const data=await scenario(id,cache)\n       if(!Array.isArray(data?.group_1)||!data.group_1.length)throw Error('empty')",
-           "       if(await window.webkit.messageHandlers.magiaPacks.postMessage({key:'31',op:'story',id})!==1)throw Error('empty')")
+           """       const ready=await window.webkit.messageHandlers.magiaPacks.postMessage({key:'31',op:'story',id})
+       if(ready!==true&&ready!==1)throw Error('empty')""")
+    # QuestStoryOnly installs a temporary history stack before checking admission.
+    # Never leave a failed admission on the way back from Scene0Top.
+    change("""     app.androidKeyStop=false
+     window.iosGame.notice('缺少 Scene 0 剧情 '+current+'，未提交本次入场请求')
+     location.href='#/Scene0Top'""","""     app.androidKeyStop=false
+     app.androidKeyForceStop=false
+     app.historyArr=['MyPage']
+     app.questStoryOnlyModel=null
+     app.tapBlock(false)
+     window.iosGame.notice('Scene 0 剧情检查未通过 '+current+'，未提交本次入场请求')
+     location.replace('#/Scene0Top')""")
     js=js.replace("!document.getElementById('magiaStory') && ","").replace("||document.getElementById('magiaStory')","")
     change('function gameCommand(c){',"""function gameCommand(c){
   /* MG31_NATIVE_STORY */

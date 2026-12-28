@@ -25,11 +25,11 @@
 bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V31
 ~~~
 
-检查构建标记 boot-diag-31b 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
+检查构建标记 boot-diag-31c 和 V31 session。默认关闭启动全盘审计，临时检查可在构建命令前加 MG_RESOURCE_AUDIT24=1。若脚本报告源代码锚点不符，先检查原始输入版本，不要跳过保护。将产物解压后令 WEB 指向应用包内 offline-web/www/magica，再执行
 
 ~~~sh
 node --check "$WEB/entry.js"
-for t in story display v23 v24 v25 patrol29 v30; do node "tools/test_cn_$t.cjs" "$WEB" || exit 1; done
+for t in story scene0 display v23 v24 v25 patrol29 v30; do node "tools/test_cn_$t.cjs" "$WEB" || exit 1; done
 node tools/test_cn_boot.js
 node tools/test_cn_background.js "$WEB/entry.js"
 python3 tools/test_cn_paths221.py
@@ -55,3 +55,8 @@ python3 tools/audit_cn_v31.py magia_audit_v24.tsv.gz cn_scenario_update.zip
 2. 同一角色和关卡对照 Android 与国服 iOS，逐项记录原始请求、命中路径、资源格式、原生回调和页面状态。先处理能复现的差异，保留已正常的 SD、抽卡、商店返回和巡逻行为。照相模式暂缓。
 3. 在隔离存档接通一场普通战斗，验证入场、胜败、放弃、重启恢复、体力与奖励只结算一次。再覆盖镜界和养成，复查记忆界限突破及巡逻奖励。
 4. 验收完成后清理诊断与残余网页兼容代码，固定输入版本和构建校验值。每次变更保留相同用例与回退提交。
+
+## V31.3 回归记录
+
+- V31.2 真机日志中 902101-010 的 story_probe31 七次成功。旧接口把 BOOL 装箱，网页只接受数字 1。改成返回整数，网页兼容 true 和 1，其他结果拒绝入场。测试时确认第一段和后续段落均能播放，模拟缺失时不发入场请求、不扣票、可从 Scene0Top 返回主页。
+- 主页与商店均有 311 及 voiceShow 回调。所提供 Android 1.8.5 的 StoryCharaUnit::onTextHome 调用 LbUtility::initLabelCenterWidthOutline，未在该路径确认独立底框。保留客户端显示参数，不增加网页底框。国服原版是否另有框需同场景原版截图或资源证据核实。

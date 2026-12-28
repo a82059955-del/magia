@@ -345,7 +345,7 @@ def stage(root,audit=False):
     # playback, tutorial locks and event handlers on their existing paths.
     p=d/'js/_common/backboneCommon.js'
     p.write_text(once(p.read_text(),'FormationTop MainQuest ArenaTop CollectionTop',
-                     'FormationTop MainQuest SubQuest CharaQuest EventQuest ArenaTop CollectionTop'))
+                     'FormationTop MainQuest SubQuest CharaQuest EventQuest Scene0Top ArenaTop CollectionTop'))
     p=d/'js/view/item/ItemImgPartsView.js'
     if p.exists():
         items=p.read_text()

@@ -111,7 +111,7 @@ extern NSString *magiaSceneVoice(NSString *cue);
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
-    if ([key isEqual:@"31"] && [op isEqual:@"story"])return @(story31(body[@"id"]));
+    if ([key isEqual:@"31"] && [op isEqual:@"story"])return story31(body[@"id"]) ? @1 : @0;
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
         NSString *name=body[@"name"];
         if (![name isKindOfClass:NSString.class] || name.length>110 ||
