@@ -1,4 +1,4 @@
-"""V29.1 native CN scenes and display lifetimes."""
+"""V30 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -79,16 +79,65 @@ DISPLAY=r"""const mgDisplay20=(()=>{
  // StorySceneLayer calls this directly. These are notifications, never
  // completion replies for a reward, gacha, compose, or a story transition.
  let voice261=null,section27=0,sectionPlayed27=false,sectionSpoke27=false
+ const tables30=new Map(),reading30=new Set()
+ let turn30=0,box30,timer30,lastModel30=''
+ function warm30(id){
+  if(!/^\d{6}$/.test(id)||tables30.has(id)||reading30.has(id))return
+  reading30.add(id)
+  Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'30',op:'captions',id}))
+   .then(rows=>{
+    if(rows&&typeof rows==='object'&&Object.keys(rows).length){
+     if(tables30.size>=8)tables30.delete(tables30.keys().next().value)
+     tables30.set(id,rows)
+    }
+   }).catch(()=>{}).finally(()=>reading30.delete(id))
+ }
+ if(document.body)warm30('101799')
+ function clear30(){
+  turn30++;clearTimeout(timer30);box30?.remove();box30=null
+ }
  function nativeText(c,data){
-  if(!['ShopTop','MyPage'].includes(route())||!/^vo_/.test(data?.voice||data?.key||''))return c
-  // The web shop workaround measured a hidden page and imposed its own
-  // paragraph clipping rectangle. Use the stock iOS bounds instead.
-  if(route()==='ShopTop'&&data.textFieldSizeY===260){
+  const page=route()
+  if(!['ShopTop','MyPage'].includes(page))return c
+  if(page==='MyPage'&&document.body)warm30('101799')
+  if(c.startsWith('game:311,'))lastModel30=String(data.id)
+  clear30()
+  let key=data?.voice||data?.key
+  if(typeof key!=='string'||!/^vo_[a-zA-Z0-9_-]+$/.test(key))return c
+  if(page==='ShopTop'&&data.textFieldSizeY===260){
    for(const k of ['textFieldSizeX','textFieldSizeY','txtAdjustX','txtAdjustY'])delete data[k]
   }
   if(data.txtVisible===false||data.txtVisible==='false'||window.mgTalk?.pref?.sub===false)
    return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
-  return c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
+  const table=tables30.get(lastModel30)
+  const lookup=k=>table?.[k]||window.mgLines?.[k]?.[0]
+  if(!lookup(key))key=key.replace(/_(\d)$/,'_0$1')
+  const line=lookup(key)
+  // Unknown lines and unavailable hosts keep the client's own text renderer.
+  const host=document.getElementById(page)
+  if(!host||typeof line!=='string'||!line.trim()){
+   if(!line&&host)warm30(lastModel30)
+   return c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
+  }
+  const text=line.replace(/@/g,'\n').replace(/\[text\w+:(.*?)\]/g,'$1')
+  const frame=document.createElement('div'),shop=page==='ShopTop'
+  frame.className='serifFont mgSpeech30'
+  frame.style.cssText='position:absolute;z-index:50;pointer-events:none;box-sizing:border-box;white-space:pre-line;overflow-wrap:anywhere;color:#503342;text-align:left;background:url(/magica/resource/image_web/page/quest/questBattle/bg_serif.png) center/100% 100% no-repeat;font-size:19px;line-height:1.35;padding:34px 30px 18px;'+
+    (shop?'left:0;width:310px;bottom:90px;':'left:10%;width:440px;bottom:9%;')
+  frame.textContent=text
+  host.appendChild(frame);box30=frame
+  // A hide for the previous voice can arrive after 481 and before the next show.
+  voice261=null
+  const turn=turn30
+  // Some native scenes only notify show. Never let a stale timeout clear a later line.
+  timer30=setTimeout(()=>{if(turn===turn30)clear30()},Math.max(12000,text.length*220))
+  Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage(
+   {key:'22',op:'duration',cue:key})).then(ms=>{
+    if(turn!==turn30||!Number.isFinite(ms)||ms<=0)return
+    clearTimeout(timer30)
+    timer30=setTimeout(()=>{if(turn===turn30)clear30()},Math.max(3000,ms+800))
+   }).catch(()=>{})
+  return c.slice(0,9)+JSON.stringify({...data,txtVisible:'false'})
  }
  // Match only a unique complete line within the same section. Never substitute a greeting.
  async function match28(id,line,active){
@@ -132,6 +181,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
    if(!show&&!value.startsWith('hide_'))return
    const cue=value.slice(5)
    if(!show&&(voice261===null||(cue&&voice261!==cue)))return
+   if(!show)clear30()
    voice261=show?cue:null
    if(route()==='QuestBattleSelect'&&show)sectionSpoke27=true
    window.__mgStory18?.(show?'voiceShow261':'voiceHide261','')
@@ -139,6 +189,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   }
  }
  function popActor(){
+  clear30()
   voice261=null
   ++section27
   if(sectionPlayed27)window.__mgSound19?.('game:121')
@@ -165,7 +216,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   owner26=location.hash;layers.add(312)
   if(section&&data.txtVisible==null)c=c.slice(0,9)+JSON.stringify({...data,txtVisible:'true',fontSize:data.fontSize||24})
   else c=nativeText(c,data)
-  if(!send(c)){owner26=null;layers.delete(312)}
+  if(!send(c)){clear30();owner26=null;layers.delete(312)}
   else if(section)sectionVoice28(String(data.key))
   sync()
   return true
@@ -390,6 +441,11 @@ def stage(root,audit=False):
    if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)
      homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)""")
     p.write_text(s)
+    # Treat the four chapter tabs as peers. Leave stage selection, story
+    # playback, tutorial locks and event handlers on their existing paths.
+    p=d/'js/_common/backboneCommon.js'
+    p.write_text(once(p.read_text(),'FormationTop MainQuest ArenaTop CollectionTop',
+                     'FormationTop MainQuest SubQuest CharaQuest EventQuest ArenaTop CollectionTop'))
     p=d/'js/view/item/ItemImgPartsView.js'
     if p.exists():
         items=p.read_text()

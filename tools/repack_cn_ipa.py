@@ -57,7 +57,7 @@ def main():
         if os.path.exists(extra_dst):
             shutil.rmtree(extra_dst)
         shutil.copytree(extra, extra_dst)
-        if {"--web-v29","--web-v28","--web-v27","--web-v26","--web-v25","--web-v251"}.intersection(sys.argv[6:]):
+        if {"--web-v30","--web-v29","--web-v28","--web-v27","--web-v26","--web-v25","--web-v251"}.intersection(sys.argv[6:]):
             from cn_web_v26 import stage
             stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1")
         elif "--web-v24" in sys.argv[6:]:
@@ -109,7 +109,7 @@ def main():
                 zi.external_attr = (st.st_mode & 0xFFFF) << 16
                 with open(full, 'rb') as fh:
                     z.writestr(zi, fh.read())
-        if extra and {"--web-v29","--web-v28","--web-v27","--web-v26","--web-v24","--web-v25","--web-v251"}.intersection(sys.argv[6:]):
+        if extra and {"--web-v30","--web-v29","--web-v28","--web-v27","--web-v26","--web-v24","--web-v25","--web-v251"}.intersection(sys.argv[6:]):
             native_backgrounds24(z,root,app)
     print(f'输出: {out} ({os.path.getsize(out)} 字节)')
 

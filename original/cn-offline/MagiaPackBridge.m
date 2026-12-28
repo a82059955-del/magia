@@ -164,9 +164,36 @@ static id sectionVoice27(NSString *key){
     if(!cues.count&&lines.count==1)return @{@"line":lines.anyObject};
     return ready?cue:@"";
 }
+// Read only the general scene's voice/text pairs. No script or command execution.
+static NSDictionary *captions30(id model){
+    if(![model isKindOfClass:NSString.class]||[model length]!=6||
+       [model rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound)return @{};
+    NSString *path=[NSString stringWithFormat:@"resource/scenario/json/general/%@.json",model];
+    NSData *data=read24(open24(path),2097152);
+    id json=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
+    id story=[json isKindOfClass:NSDictionary.class]?json[@"story"]:nil;
+    NSMutableDictionary *result=[NSMutableDictionary dictionary];
+    if([story isKindOfClass:NSDictionary.class])for(id rows in [story allValues]){
+        if(![rows isKindOfClass:NSArray.class])continue;
+        for(id row in rows){
+            if(![row isKindOfClass:NSDictionary.class])continue;
+            NSArray *cast=[row[@"chara"] isKindOfClass:NSArray.class]?row[@"chara"]:@[];
+            for(id actor in cast){
+                if(![actor isKindOfClass:NSDictionary.class])continue;
+                NSString *cue=actor[@"voice"],*line=actor[@"textHome"];
+                if([cue isKindOfClass:NSString.class]&&[cue hasPrefix:@"vo_"]&&cue.length<=128&&
+                   [line isKindOfClass:NSString.class]&&line.length&&line.length<=2048)result[cue]=line;
+            }
+        }
+    }
+    magiaStage(@"resource",@"caption_table30",result.count>0,
+        [NSString stringWithFormat:@"model=%@ count=%lu",model,(unsigned long)result.count]);
+    return result;
+}
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
+    if ([key isEqual:@"30"] && [op isEqual:@"captions"])return captions30(body[@"id"]);
     if ([key isEqual:@"27"] && [op isEqual:@"sectionVoice"])return sectionVoice27(body[@"id"]);
     if ([key isEqual:@"24"] && [op isEqual:@"scenario"])return scenario24(body[@"id"]);
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
@@ -196,7 +223,7 @@ static id packRequest(NSDictionary *body) {
     if ([key isEqual:@"22"] && [op isEqual:@"duration"]) {
         NSString *cue=body[@"cue"];
         if (![cue isKindOfClass:NSString.class] || cue.length>60 ||
-            [cue rangeOfString:@"^vo_char_[0-9]+_[0-9]+_[0-9]+$" options:NSRegularExpressionSearch].location==NSNotFound) return @0;
+            [cue rangeOfString:@"^vo_(char_[0-9]+_[0-9]+|game_[0-9]+)_[0-9]+$" options:NSRegularExpressionSearch].location==NSNotFound) return @0;
         NSString *path=[NSString stringWithFormat:@"resource/sound_native/voice/%@_hca.hca",cue];
         int fd=magiaResourceOpen(path.UTF8String);
         if(fd<0)fd=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,path.UTF8String,0);
