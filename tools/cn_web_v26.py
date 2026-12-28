@@ -1,4 +1,4 @@
-"""V29 native CN scenes and display lifetimes."""
+"""V29.1 native CN scenes and display lifetimes."""
 from pathlib import Path
 import json, re
 from cn_web_v17 import once
@@ -48,9 +48,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
  /* MG25_DISPLAY */ /* MG26_NATIVE */ /* MG27_NATIVE */
  const stock26=new Set(MODELS26)
  let memory27=0,miniSerial22=0,backgroundTask=null,owner26=null
- let firstMini29=true,miniTimer29
  function stopMini(){
-  clearTimeout(miniTimer29)
   ++miniSerial22
   if(layers.delete(431)){send('game:431');sync()}
  }
@@ -66,7 +64,6 @@ DISPLAY=r"""const mgDisplay20=(()=>{
    if(!valid())return
    if(backgroundTask){backgroundTask.then(present,()=>{});return}
    if(!send(c))return
-   if(route()==='CharaListTop')firstMini29=false
    layers.add(431);sync()
    window.__mgStory18?.('miniSent',id)
   }
@@ -74,9 +71,8 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'mini',id}))
    .then(ready=>{
     if(ready!==1||!valid())return
-    const paint=()=>{if(valid())window.requestAnimationFrame?window.requestAnimationFrame(present):present()}
-    if(firstMini29&&route()==='CharaListTop')miniTimer29=setTimeout(paint,250)
-    else paint()
+    if(window.requestAnimationFrame)window.requestAnimationFrame(present)
+    else present()
    }).catch(e=>console.warn('mini26',id,e))
  }
 
@@ -329,7 +325,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
  }
  window.addEventListener('pagehide',()=>{++patrolSerial29;++backgroundSerial;stopMini();dispatch('game:491');composeCancel?.();popActor();clear();dispatch('game:411')})
  window.addEventListener('hashchange',()=>{
-  ++patrolSerial29;firstMini29=true;stopMini();composeCancel?.()
+  ++patrolSerial29;stopMini();composeCancel?.()
   if(route()!=='SubQuest'&&layers.has(342))dispatch('game:342')
   if(owner26&&owner26!==location.hash)popActor()
   dispatch('game:491')
@@ -402,13 +398,22 @@ def stage(root,audit=False):
             p.write_text(once(items,light,light+','+light.replace('_L:', '_M:')))
     p=d/'js/gacha/GachaAnimation.js'
     p.write_text(once(p.read_text(),'finish(true)},6000)','finish(true)},30000)'))
-    # Keep the SD until the successful draw switches to the black background.
-    p=d/'js/view/gacha/GachaBtnView.js'
-    g=p.read_text()
-    early='g.stopNormalGachaMemoria();g.hideMiniChara();b.toastStop=!0;'
-    if 'g.changeBg("web_black.jpg");g.stopNormalGachaMemoria();g.hideMiniChara()' not in g:
-        raise ValueError('Check the GachaTop to GachaAnimation transition before removing the early hide')
-    p.write_text(once(g,early,'g.stopNormalGachaMemoria();b.toastStop=!0;'))
+    # Legacy Android CharaCommon waits 50ms after hide. Only restore this
+    # in the offline cnMiniShow rewrite, never delay all native 430 commands.
+    p=d/'js/chara/CharaCommon.js'
+    common=p.read_text()
+    if 'function cnMiniShow(' in common:
+        common=once(common,'function cnMiniShow(', 'var miniWait291;\nfunction cnMiniShow(')
+        common=once(common,'  if(!same||force)d.hideMiniChara();\n  d.showMiniChara(c);',r"""  clearTimeout(miniWait291);
+  if(same&&!force){d.showMiniChara(c);return}
+  d.hideMiniChara();
+  var page=location.href;
+  miniWait291=setTimeout(function(){
+    if(location.href===page&&String(f)===c.id)d.showMiniChara(c);
+  },50);""")
+        common=once(common,'a.hideMiniChara=function(a){d.hideMiniChara();',
+                    'a.hideMiniChara=function(a){clearTimeout(miniWait291);d.hideMiniChara();')
+        p.write_text(common)
     p=d/'js/patrol/PatrolResult.js'
     patrol=p.read_text()
     # Only arm on the start receipt. The original end/reward path owns settlement.
@@ -440,5 +445,4 @@ if(prior&&m.displayCardId&&prior.dataset.nativeimgkey==='card_'+m.displayCardId+
    (!prior.complete||prior.naturalWidth))return this;
 this.$el.html(this.template({model:m}));
 var img=this.el.querySelector('img[data-nativeimgkey]');
-if(img&&prior)img.parentNode.style.webkitAnimationDelay='0s';
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))

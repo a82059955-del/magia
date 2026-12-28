@@ -1,12 +1,12 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V29
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V29.1
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V29}"
+OUT="${3:-MagiaCN-V29.1}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-29a-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-29b-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -75,19 +75,19 @@ with zipfile.ZipFile(ipa) as z:
         while True:
             chunk=source.read(1048576)
             if packaged.read(1048576)!=chunk:
-                sys.exit("V29 must preserve the original iOS master.bin")
+                sys.exit("V29.1 must preserve the original iOS master.bin")
             if not chunk:
                 break
     engine=z.read(prefix+"engine.js")
     if os.environ["MG_RESOURCE_AUDIT24"]=="1" and not z.read(prefix.split("www/magica/")[0]+"required24.tsv"):
-        sys.exit("Missing V29 reference index")
+        sys.exit("Missing V29.1 reference index")
     if (b"patrolSerial29" not in entry or b"MG28_NATIVE" not in entry or b"portrait99" in entry or b"caption27" in entry or b"sectionVoice28(" not in entry or b"voiceCallback261" not in entry or b"MG26_NATIVE" not in entry or b"section25(" in entry or b"shopCommand(" in entry or b"mountMini25" in entry or b"MG25_DISPLAY" not in entry or b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG21_GACHA_CLOCK" not in engine or b"ios-probe-menu" in engine or
         b"styleHomeTools" in entry or b"MG22_MEDIA" not in entry or
         b"movieNeedPack" in z.read(prefix+"js/quest/scene0/Top.js") or
         b"key22" not in z.read(prefix+"talk/talk.js") or
         b"mg22_draw" not in z.read(prefix+"js/gacha/GachaAnimation.js")):
-        sys.exit("V29 staged web validation failed")
-    print("Verified V29 iOS web and media")
+        sys.exit("V29.1 staged web validation failed")
+    print("Verified V29.1 iOS web and media")
     index = z.read(prefix + "index.html").decode("utf-8")
     scripts = re.findall(r"""<script\b[^>]*?\bsrc=["']([^"']+)["']""",index,re.I)
     second = {"js/system/replacement.js","js/libs/jquery-3.7.1.min.js",
@@ -100,10 +100,10 @@ with zipfile.ZipFile(ipa) as z:
             sys.exit("Empty web asset: " + name)
     print("Verified web entry and",len(scripts),"scripts")
 if os.environ["MG_RESOURCE_AUDIT24"]=="1" and b"audit24_done" not in data:
-    sys.exit("Missing V29 audit support")
-for marker in [build, "index_built", "mini_bundle27", "section_voice28", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V29 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
+    sys.exit("Missing V29.1 audit support")
+for marker in [build, "index_built", "mini_bundle27", "section_voice28", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V29.1 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
     if marker.encode() not in data and marker.encode("utf-16le") not in data:
-        sys.exit("Missing V29 marker: " + marker)
+        sys.exit("Missing V29.1 marker: " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
 mv "$tmp/new.ipa" "$OUT.ipa"

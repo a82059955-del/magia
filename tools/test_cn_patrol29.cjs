@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const read=p=>fs.readFileSync(process.argv[2]+'/js/'+p+'.js','utf8')
 const buttons=read('view/gacha/GachaBtnView')
-assert(!buttons.includes('g.hideMiniChara();b.toastStop=!0'))
+assert(buttons.includes('g.hideMiniChara();b.toastStop=!0'))
 assert(buttons.includes('g.changeBg("web_black.jpg");g.stopNormalGachaMemoria();g.hideMiniChara()'))
 function setup(rows,end=false){
  const tasks=[],redirects=[]
@@ -46,5 +46,21 @@ const card={model:{toJSON:()=>({cardId:id})},el:{querySelector:()=>img},template
  $el:{html(key){draws++;img={dataset:{nativeimgkey:'card_'+key+'_l'},parentNode:{style:{}}}}}}
 proto.render.call(card);proto.render.call(card);assert.equal(draws,1)
 id++;proto.render.call(card);assert.equal(draws,2)
-assert.equal(img.parentNode.style.webkitAnimationDelay,'0s')
+assert.equal(img.parentNode.style.webkitAnimationDelay,undefined)
 console.log('V29 patrol timeout, normal return, exit, missing rows, reward isolation, draw order and portrait passed')
+const common=read('chara/CharaCommon')
+if(common.includes('function cnMiniShow(')){
+ const timers=new Map(),shown=[],location={href:'#/CharaListTop'}
+ const ctx={location,a:{},b:{displayWidth:1200,shortSize:576,miniCharaStandPose:'wait'},
+  d:{hideMiniChara(){},showMiniChara(c){shown.push(c.id)}},
+  setTimeout(fn,ms){assert.equal(ms,50);timers.set(fn,fn);return fn},
+  clearTimeout(fn){timers.delete(fn)}}
+ vm.runInNewContext('var f=null;'+common.slice(common.indexOf('function cnMiniData()'),common.indexOf('a.playComposeEffect=')),ctx)
+ const flush=()=>{for(const fn of timers.values())fn();timers.clear()}
+ ctx.a.showMiniChara('100100');ctx.a.showMiniChara('100200')
+ assert(!shown.length);flush();assert.deepEqual(shown,['100200'])
+ ctx.a.showMiniChara('100300');ctx.a.hideMiniChara(true);flush()
+ ctx.a.showMiniChara('100400');location.href='#/MyPage';flush()
+ assert.deepEqual(shown,['100200'])
+ console.log('CharaCommon 50ms, replacement, hide and navigation passed')
+}
