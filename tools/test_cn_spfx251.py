@@ -1,5 +1,5 @@
 """Test SPFX staging without redistributing client assets.
-Optional: python tools/test_cn_spfx251.py <extracted mini/anime> <Android archive>
+Optional: python tools/test_cn_spfx251.py <extracted mini/anime> <Android archive> [sample dir]
 """
 import ctypes as c
 from pathlib import Path
@@ -26,11 +26,12 @@ def run(tmp):
 int check(const uint8_t *a,size_t n,const uint8_t *b,size_t m,uint8_t **r,size_t *len){
  return mg251assemble((MG251Span){a,n},(MG251Span){b,m},r,len);
 }
+int valid(const uint8_t *a,size_t n){return mg26container((MG251Span){a,n});}
 void dispose(uint8_t *r){free(r);}
 """)
     lib=path/'test.so'
     include=Path(__file__).resolve().parents[1]/'original/cn-offline'
-    subprocess.run(['cc','-Wall','-Wextra','-Werror','-shared','-fPIC','-I',str(include),str(path/'test.c'),'-o',str(lib)],check=True)
+    subprocess.run(['cc','-Wall','-Wextra','-Werror','-shared','-fPIC','-I',str(include),str(path/'test.c'),*(['-lcompression'] if sys.platform=='darwin' else ['-l:liblz4.so.1']),'-o',str(lib)],check=True)
     dll=c.CDLL(str(lib))
     dll.check.argtypes=[c.c_char_p,c.c_size_t,c.c_char_p,c.c_size_t,c.POINTER(c.c_void_p),c.POINTER(c.c_size_t)]
     dll.dispose.argtypes=[c.c_void_p]
@@ -48,6 +49,11 @@ void dispose(uint8_t *r){free(r);}
     side=chunk(b'CxeT',u32(1))+tex(b'ABGR')
     assert check(native,side)==(1,None)
     assert check(fixture(),side)==(2,native)
+    extra=chunk(b'attr',b'x')
+    assert check(fixture()+extra,side)==(2,native+extra)
+    assert dll.valid(native,len(native))==1
+    assert dll.valid(native,len(native)-1)==0
+    assert dll.valid(b'invalid',7)==0
     assert check(fixture(count=2),side)[0]==0
     assert check(fixture(),side.replace(b'DDS ',b'bad!'))[0]==0
     for i in range(len(side)):
@@ -55,6 +61,18 @@ void dispose(uint8_t *r){free(r);}
     for i in range(len(native)):
         assert check(native[:i])[0]==0
     print('SPFX layout, split, embedded, mismatch and truncation passed')
+    if len(sys.argv)>3:
+        for stem,count in [('Gacha_ef00',17),('mini_302100_r_ef00',30)]:
+            base=Path(sys.argv[3])/stem
+            binary=base.with_suffix('.vfxb').read_bytes()
+            mobile=base.with_suffix('.mobile.vfxt').read_bytes()
+            status,built=check(binary,mobile)
+            assert status==2 and check(built)==(1,None),stem
+            assert built.count(b'DDS ')==count and b'CxeT'+u32(4)+u32(count) in built
+            for bad in (mobile[:-1],mobile.replace(b'CTE\0',b'bad!',1)):
+                assert check(binary,bad)==(0,None)
+            assert check(binary[:-1],mobile)==(0,None)
+            print(stem,len(built),'bytes',count,'DDS')
     if len(sys.argv)>1:
         files=list(Path(sys.argv[1]).glob('*.vfxb'))
         assert files

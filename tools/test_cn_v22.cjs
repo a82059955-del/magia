@@ -77,7 +77,7 @@ assert(ctx.cmd('game:470,{"memoriaIdList":[1]}'))
 ctx.webkit.messageHandlers.magiaPacks={postMessage:async m=>m.op==='mini'?1:0}
 ;(async()=>{
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
- const mini='game:430,{"id":"101400"}'
+ const mini='game:430,{"id":"302100"}'
  assert(ctx.cmd(mini));ctx.cmd('game:431');await flush();assert(!sent.includes(mini))
  assert(ctx.cmd(mini));await flush();assert(sent.includes(mini))
  ctx.location.hash='#/MyPage';listeners.hashchange()

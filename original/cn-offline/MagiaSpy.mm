@@ -145,7 +145,7 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
     if ([d[@"kind"] isEqual:@"story"]) {
         NSString *phase=d[@"phase"], *asset=d[@"asset"];
         if (![@[@"mounted",@"loaded",@"fallback",@"drawn",@"failed",@"finish",@"saved",@"skip",
-                @"home",@"homeCanvas",@"homeLost",@"miniSent",@"shopSent",@"voiceMap",@"models",@"requested",@"live",@"portrait"] containsObject:phase ?: @""] ||
+                @"voiceShow261",@"voiceHide261",@"home",@"homeCanvas",@"homeLost",@"miniSent",@"shopSent",@"voiceMap",@"models",@"requested",@"live",@"portrait"] containsObject:phase ?: @""] ||
             ![asset isKindOfClass:NSString.class] || asset.length>40 ||
             [asset rangeOfString:@"[^A-Za-z0-9_-]" options:NSRegularExpressionSearch].location!=NSNotFound ||
             ![d[@"count"] isKindOfClass:NSNumber.class] || ![d[@"panel"] isKindOfClass:NSNumber.class]) return;

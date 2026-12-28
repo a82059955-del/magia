@@ -1,6 +1,7 @@
 // node tools/test_cn_v25.cjs <staged www/magica>
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const js=fs.readFileSync(process.argv[2]+'/entry.js','utf8')
+ .replace(/stock26=new Set\(\[.*?\]\),minis26=new Set\(\[.*?\]\)/,'stock26=new Set(["101450"]),minis26=new Set(["403100"])')
 const sent=[],events={},actors=[],timers=new Map(),frames=[],styles=new Set()
 let reply,callback,tick=0,completed=0
 const div={one(k,f){callback=f},off(){callback=null},trigger(){completed++}}
@@ -26,8 +27,8 @@ const flush=()=>new Promise(r=>setImmediate(r))
  assert.deepEqual(sent.map(s=>s.split(',')[0]),['game:341','game:343','game:342'])
  assert(!styles.size)
  const section='game:311,{"id":"0","key":"205902"}'
- c.cmd(section);await flush();c.cmd('game:312');reply('200300');await flush();assert(!actors.length)
- c.cmd(section);await flush();reply('200300');await flush();assert.deepEqual(actors,['200300'])
+ c.cmd(section);assert.equal(sent.at(-1),section);c.cmd('game:312');assert.equal(sent.at(-1),'game:312')
+ c.cmd(section);assert.equal(sent.at(-1),section);assert(!actors.length)
  loc.hash='#/MemoriaCompose/1';events.hashchange()
  const compose='game:251,{"memoria":{"memoriaId":31,"status":{"current":{},"result":{}},"materialList":[12]}}'
  c.cmd(compose);c.cmd(compose)
@@ -38,7 +39,7 @@ const flush=()=>new Promise(r=>setImmediate(r))
  c.cmd(compose);const third=timeout();loc.hash='#/CharaListTop';events.hashchange();third();assert.equal(completed,1)
  const mini='game:430,{"id":"302100","x":400,"y":390,"fade":0.3,"animeList":["wait"]}'
  assert(!js.includes('mountMini25'))
- assert(js.includes('MG251_NATIVE'))
+ assert(js.includes('MG26_NATIVE'))
  c.cmd(mini);await flush();c.cmd('game:431');reply(1);await flush();assert(!frames.length)
  c.cmd(mini);await flush();reply(0);await flush();assert(!frames.length)
  c.cmd(mini);await flush();reply(1);await flush();frames.shift()(0)
@@ -47,8 +48,31 @@ const flush=()=>new Promise(r=>setImmediate(r))
  c.cmd(mini);await flush();reply(1);await flush()
  loc.hash='#/MyPage';events.hashchange();frames.shift()(30)
  assert.equal(sent.filter(s=>s===mini).length,1)
+ const home='game:311,{"id":"101450","key":"idle"}'
+ const shop='game:311,{"id":"101799"}'
+ const voiced=[]
+ c.jQuery=selector=>({trigger:(k,args)=>voiced.push([selector,k,args[0]])})
+ c.cmd(home)
+ c.voiceCallback('show_a');c.voiceCallback('show_b');c.voiceCallback('hide_a')
+ assert.equal(voiced.length,2)
+ c.voiceCallback('hide_b');c.voiceCallback('hide_b')
+ assert.deepEqual(voiced.at(-1),['#commandDiv','voiceCallback','hide_b'])
+ loc.hash='#/ShopTop';events.hashchange();c.voiceCallback('show_old');assert.equal(voiced.length,3)
+ c.cmd(shop);c.voiceCallback('show_shop');assert.equal(voiced.length,4)
+ loc.hash='#/MyPage';events.hashchange();c.cmd(home)
+ c.voiceCallback('hide_shop');assert.equal(voiced.length,4)
+ assert.deepEqual(sent.slice(-5),[home,'game:312',shop,'game:312',home])
+ loc.hash='#/GachaTop';events.hashchange()
+ const bundled=mini.replace('302100','403100')
+ c.cmd(bundled);assert.equal(sent.at(-1),bundled)
+ c.cmd('game:431')
+ const background='game:410,{"filedir":"resource/image_native/bg/web/","filename":"web_0011.ExportJson"}'
+ c.cmd(background);c.cmd(bundled);await flush()
+ assert.equal(sent.at(-1),'game:431')
+ reply(1);await flush();assert.deepEqual(sent.slice(-2),[background,bundled])
+ c.cmd('game:431')
  loc.hash='#/GachaAnimation'
  const draw='game:231,{"tips":{"type":2}}'
  assert(c.mgMedia21(draw));assert.equal(sent.at(-1),draw)
- console.log('V25.1 branch, compose, stale replies and native mini/draw passed')
+ console.log('V26 stock home/shop, background order, branch, compose, stale replies and native mini/draw passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

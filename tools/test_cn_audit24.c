@@ -10,6 +10,13 @@ int main(void){
   mg24put(&a,"web",p,-1,0);mg24put(&a,"db",p,-1,0);
   mg24put(&a,i==8?"web":"bundle",have[i],i==2?0:5,1);
  }
+ mg24put(&a,"manifest","resource/movie/char/high/movie_1.usm.aaa",-1,0);
+ mg24put(&a,"manifest","resource/movie/char/low/movie_1.usm.aaz",-1,0);
+ mg24put(&a,"manifest","resource/movie/char/foo.zip",-1,0);
+ mg24put(&a,"manifest","resource/image_native/bg/a.png.aab",-1,0);
+ mg24put(&a,"manifest","resource/sound_native/foo.aac",-1,0);
+ mg24put(&a,"support","resource/movie/char/movie_1.usm",42,1);
+ mg24put(&a,"support","resource/image_native/bg/a.png",42,1);
  assert(mg24finish(&a));
  for(int i=0;i<9;i++){
   sqlite3_stmt *s=NULL;assert(!sqlite3_prepare_v2(a.db,"SELECT status FROM comparison WHERE path='resource/'||?",-1,&s,NULL));
@@ -17,5 +24,9 @@ int main(void){
   assert(sqlite3_step(s)==SQLITE_ROW&&!strcmp(want[i],(const char*)sqlite3_column_text(s,0)));
   sqlite3_finalize(s);
  }
+ sqlite3_stmt *check=NULL;
+ assert(!sqlite3_prepare_v2(a.db,"SELECT count(*),sum(status='exact'),sum(path LIKE '%.aac') FROM comparison",-1,&check,NULL));
+ assert(sqlite3_step(check)==SQLITE_ROW&&sqlite3_column_int(check,0)==12&&sqlite3_column_int(check,1)==3&&sqlite3_column_int(check,2)==1);
+ sqlite3_finalize(check);
  mg24close(&a);puts("V24 audit: all nine classifications passed");
 }
