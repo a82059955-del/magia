@@ -1,0 +1,96 @@
+=== 抽卡（21）===
+  gacha_skip_b01.png
+  gacha_skip_b02.png
+  resource/image_native/scene/gacha/
+  resource/image_native/scene/gacha/Gacha_ef00.vfxj
+  resource/image_native/scene/gacha/Gacha_ef01.vfxj
+  resource/image_native/scene/gacha/Gacha_ef02.vfxj
+  resource/image_native/scene/gacha/Gacha_ef03.vfxj
+  resource/image_native/scene/gacha/Gacha_ef04.vfxj
+  …共 21 条
+=== 战斗（138）===
+  /magica/api/quest/native/continue/check
+  /magica/api/quest/native/get
+  /magica/api/quest/native/result/send
+  /magica/api/quest/native/resume/check
+  evt_multiple_raid_boss_combo.png
+  evt_multiple_raid_boss_hp_bar.png
+  evt_multiple_raid_boss_hp_bar_base.png
+  evt_multiple_raid_icon_battle.png
+  …共 138 条
+=== 剧情（41）===
+  /bg_adv_xxxxx.jpg
+  adv_choice_b.png
+  adv_choice_selected.png
+  adv_fade.png
+  adv_log_ce.png
+  adv_log_etc.png
+  adv_log_l.png
+  adv_log_na.png
+  …共 41 条
+=== 主页（5）===
+  /magica/index.html
+  /magica/index.html#/PurchaseTop
+  /magica/index.html#/TopPage
+  resource/image_native/bg/web/
+  resource/standalone_collection/index.html
+=== 立绘/Live2D（11）===
+  package/memoria/web_ef_memoria0.plist
+  resource/image_native/card/frame/
+  resource/image_native/card/frame/frame_
+  resource/image_native/card/image/
+  resource/image_native/card/image/card_
+  resource/image_native/card_n/
+  resource/image_native/chara/
+  resource/image_native/chara/chara_
+  …共 11 条
+=== 语音（17）===
+  /asset_fullvoice.json
+  /asset_prologue_voice.json
+  /asset_voice.json
+  asset_fullvoice.json
+  asset_prologue_voice.json
+  asset_voice.json
+  dl_download_voice.png
+  resource/sound_native/
+  …共 17 条
+=== 影片（15）===
+  /asset_movie_high.json
+  /asset_movie_low.json
+  asset_movie_high.json
+  asset_movie_low.json
+  dl_download_movie.png
+  resource/image_native/movie/
+  resource/movie/char/
+  resource/movie/char/movie_test.usm
+  …共 15 条
+=== 养成（3）===
+  compose_item_xxx_b.png
+  resource/image_native/scene/web/web_ef_awakening/web_ef_awakening.ExportJson
+  resource/image_native/scene/web/web_ef_awakening/web_ef_awakening0.plist
+=== 商店（7）===
+  /magica/api/bili/order/make
+  /magica/api/bili/order/query
+  /magica/api/money/add
+  /magica/api/money/create
+  /magica/api/money/dmm/callback
+  /magica/api/money/process
+  /magica/api/money/recovery
+=== 序章（3）===
+  /asset_prologue_main.json
+  /magica/api/prologue/changeName
+  asset_prologue_main.json
+=== 战斗特效（2）===
+  %s/%s.vfxb
+  resource/image_native/effect/web/
+=== UI/杂项（372）===
+  %@.png
+  %@/%@
+  %@/%@ (%@; iOS %@; Scale/%0.2f)
+  %@/%@/
+  %@/%@/%@
+  %@/%@/%@?generalpastboard=0
+  %@/%@/%@?generalpastboard=1
+  %@/UserHeartBeatData
+  …共 372 条
+=== 未归类（0）===
