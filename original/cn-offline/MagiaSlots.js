@@ -105,7 +105,7 @@ async function slots33(P,catalog,send,legacy,now=Date.now){
  async function manage(action,arg={}){
    const next=clone(),values={},id=index.active,item=current()
    const raw=await get(id),{p,m,obj,store,revision}=read(raw)
-   idle(p)
+   if(action!=='select')idle(p)
    if(action==='clock'){
      if(arg.input)p.contentClock={version:1,mode:'historical',anchor:date(arg.input),selectedAt:now()}
      else delete p.contentClock
@@ -227,21 +227,22 @@ async function launchSlots33(P,catalog){
  const h=await slots33(P,catalog,send,oldWebSlots33)
  const ask=(title,message,choices,input)=>send('menu',{title,message,choices,...(input===undefined?{}:{input})})
  const explicit=new URLSearchParams(location.search).has('slots33')
- const cold=!sessionStorage.getItem('mgStarted33')&&['','#/TopPage','#/MyPage'].includes(location.hash)
+ const cold=!sessionStorage.getItem('mgStarted33')&&['','#/TopPage','#/MyPage'].includes(location.hash.split('?')[0])
  if(explicit||cold){
    const fmt=n=>new Date(n).toISOString().slice(0,19).replace('T',' ')
    const templateNames={progress:'进度档',full:'全解锁档',new:'新号档'}
    let error=''
    for(;;){
      const {items,active}=h.list(),cur=items.find(x=>x.id===active),p=await h.profile()
-     if(p.battleSession||p.scene0Session||p.state.gameUser.userQuestBattleResultId)break
+     const pending=!!(p.battleSession||p.scene0Session||p.state.gameUser.userQuestBattleResultId)
      const clock=p.contentClock,history=clock?.mode==='historical'
      const at=history?fmt(clock.anchor+Math.max(0,Date.now()-clock.selectedAt)):'跟随系统'
      const intro=cur.name+' · '+templateNames[cur.template]+'\n游戏时间  '+at
-     const choice=await ask('本地游玩',error||intro,['进入游戏','游戏时间','切换存档','管理存档','导入存档','导出当前存档'])
+     const choice=await ask('本地游玩',error||intro+(pending?'\n本档有未完成的战斗或剧情。进入游戏可处理进度，也可切换存档。':''),['进入游戏','游戏时间','切换存档','管理存档','导入存档','导出当前存档'])
      if(choice.index<=0)break
      error=''
      try{
+       if(pending&&choice.index!==2)throw Error('请先进入游戏处理未完成的进度，或切换到其他存档')
        switch(choice.index){
        case 1:{
          const v=await ask('游戏时间','2017-08-22 00:00:00 至 2024-07-31 14:59:59\n从所选时间开始正常流动，仅影响当前档案。',['应用日期','跟随系统','返回'],history?at:'2024-06-08 12:00:00')

@@ -59,7 +59,7 @@ assert(!JSON.stringify(traces).includes('private'))
 
 // Use distinct native and web handlers, as on the CN client.
 ;(async()=>{
- const original=[],native=[],requests=[]
+ const original=[],native=[],requests=[],visibility=[]
  const models=[],enemy={miniCharId:710200,memoriaList:[10,11]},payload={
    artList:[{artId:1,code:'BUFF',sub:'ATTACK_WATER'},{artId:2,code:'CONDITION_GOOD',sub:'MP_PLUS_BLAST'},
      {artId:3,code:'DEBUFF',sub:'WEAK_WATER'},{artId:4,code:'CONDITION_GOOD',sub:'IMITATE_ATTRIBUTE'}],
@@ -68,8 +68,8 @@ assert(!JSON.stringify(traces).includes('private'))
    doppelList:[{artList:[4,2]}],connectList:[{artList:[2,999]}]}
  const saved=JSON.stringify(payload)
  const row={userQuestBattleResultId:'offline-progress-4',questBattleId:10110101,recoveryEpoch:0,preparationOnly:true}
- const w={__mgQuestWK:true,__MAGIA_OFFLINE_DOCUMENT__:true,location:ctx.location,navigator:{},
-  gameCommand:c=>original.push(c),webkit:{messageHandlers:{magiaPacks:{async postMessage(m){models.push(m.op+":"+m.id);return 1}},mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
+ const w={__mgQuestWK:true,__MAGIA_OFFLINE_DOCUMENT__:true,location:{...ctx.location,hash:"#/MyPage"},navigator:{},
+  gameCommand:c=>original.push(c),webkit:{messageHandlers:{mgWebVisibility15:{postMessage:v=>visibility.push(v)},magiaPacks:{async postMessage(m){models.push(m.op+":"+m.id);return 1}},mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
   addEventListener(){},setTimeout(){},MutationObserver:ctx.MutationObserver,
   document:{open(){},getElementById(){},addEventListener(){}},
   iosGame:{checkPreparation:()=>row,canCancelPreparation:p=>p.preparationOnly,ordinaryPaid:()=>false,
@@ -86,7 +86,9 @@ assert(!JSON.stringify(traces).includes('private'))
  delete row.recoveryKind
  assert.equal(w.__mgResumeQuest32(req.questId),true)
  w.gameCommand(c);w.gameCommand(c)
- assert.deepEqual(original,[c.replace('progress','wrong')])
+ assert.deepEqual(original,[c.replace('progress','wrong'),'game:312'])
+ w.gameCommand('game:400,true')
+ assert.deepEqual(visibility,['hide'])
  assert.deepEqual(native,[c])
  const get='/magica/api/quest/native/get',end='/magica/api/quest/native/result/send'
  const out=JSON.parse(await w.__mgBattleAPI(get,'{}')).body
@@ -107,9 +109,15 @@ assert(!JSON.stringify(traces).includes('private'))
  w.gameCommand('game:272')
  w.gameCommand('game:272')
  assert.deepEqual(native,[c,'game:272'])
+ assert.deepEqual(visibility,['hide','show'])
  await assert.rejects(w.__mgBattleAPI(end,'{}'))
  await assert.rejects(w.__mgBattleAPI(get,'{}'))
  assert.deepEqual(requests,[get,end])
+ w.iosGame.questAPI=async()=>({status:409,body:{resultCode:'error'}})
+ assert.equal(w.__mgResumeQuest32(req.questId),true)
+ assert.equal(JSON.parse(await w.__mgBattleAPI(get,'{}')).status,409)
+ assert.deepEqual(native,[c,'game:272',c,'game:272'])
+ assert.deepEqual(visibility,['hide','show','hide','show'])
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 // Match Android elemental attack points while leaving combat to native Qb.

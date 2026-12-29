@@ -282,6 +282,36 @@ DISPLAY=r"""const mgDisplay20=(()=>{
 })()
 """
 
+def mission35(source,bulk):
+    # CN counts touchmove events even when the finger stays still. For reward
+    # controls only, measure the actual excursion and keep CN's request locks.
+    obj,common,button,event=('b','a','#allReserve','b') if bulk else ('a','b','.missionBtn','a')
+    start='events:function(){var '+obj+'={};'
+    touch="""if(COMMON.cgti==="touchend"){
+      MAP["touchstart BUTTON"]=function(e){
+        var t=e.originalEvent.touches;
+        this.claim35=t.length===1?{id:t[0].identifier,x:t[0].clientX,y:t[0].clientY}:null
+      };
+      MAP["touchmove BUTTON"]=function(e){
+        var t=e.originalEvent.touches,p=this.claim35;
+        if(!p||t.length!==1||t[0].identifier!==p.id||Math.max(Math.abs(t[0].clientX-p.x),Math.abs(t[0].clientY-p.y))>=16)this.claim35=null
+      };
+      MAP["touchcancel BUTTON"]=function(){this.claim35=null};
+    }""".replace('MAP',obj).replace('COMMON',common).replace('BUTTON',button)
+    source=once(source,start,start+touch)
+    check="""claimScrolled35:function(e){
+      var p=this.claim35,t=e.originalEvent;
+      this.claim35=null;
+      if(!t||t.type!=="touchend")return COMMON.isScrolled();
+      var end=t.changedTouches[0];
+      return !p||!end||t.touches.length>0||end.identifier!==p.id||
+        Math.max(Math.abs(end.clientX-p.x),Math.abs(end.clientY-p.y))>=16
+    },""".replace('COMMON',common)
+    fn='allReserve:function(b)' if bulk else 'missionBtn:function(a)'
+    source=once(source,fn,check+fn)
+    guard='a.isScrolled()||b.currentTarget.classList.contains("off")||0<this.tapCount' if bulk else '!b.isScrolled()&&!l'
+    return once(source,guard,guard.replace(common+'.isScrolled()','this.claimScrolled35('+event+')'))
+
 def selectable34(source):
     # Resolve the selected card before CN builds buttons, stats or the SD view.
     # Do not select a replacement character or submit a draw on a stale choice.
@@ -314,6 +344,10 @@ def stage(root,audit=False):
     previous(root,audit=audit)
     d=Path(root)/'www/magica'
     # Work only on the staging copy. Keep the CN raw scenario tree and player.
+    for bulk,name in enumerate(('MissionTopListView.js','MissionTopView.js')):
+        mission=d/'js/view/mission'/name
+        if mission.is_file():
+            mission.write_text(mission35(mission.read_text(encoding='utf8'),bulk),encoding='utf8')
     top=d/'js/view/gacha/GachaTopView2.js'
     if top.is_file():
         top.write_text(selectable34(top.read_text(encoding='utf8')),encoding='utf8')

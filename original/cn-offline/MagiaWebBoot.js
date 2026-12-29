@@ -392,7 +392,7 @@
       window.__mgStory18?.('failed',request.op==='enemyMini'?'271_enemy':'271_player_sd',Number(request.id));
     }));
   }
-  let battle=null,ending=null;
+  let battle=null,ending=null,resumed35=false;
   // Keep an identical result retry on the same session until native scene pop.
   function submit32(path,body,current){
     if(ending){
@@ -416,20 +416,32 @@
     if(!current)throw Error('no active quest');
     if(path==='/magica/api/quest/native/result/send')return submit32(path,body,current);
     if(ending)throw Error('quest ending');
-    const result=await window.iosGame.questAPI(path,body,current);
-    if(path.endsWith('/native/get')&&result.status===200){
-      const payload=questEffects32(result.body,current.questBattleId,active,hits);
-      await prepareBattle32(payload);
-      if(battle!==current)throw Error('quest closed');
-      return JSON.stringify({...result,body:payload});
+    const getting=path.endsWith('/native/get');
+    let ready=false;
+    try{
+      const result=await window.iosGame.questAPI(path,body,current);
+      if(getting&&result.status===200&&result.body&&result.body.resultCode!=='error'){
+        const payload=questEffects32(result.body,current.questBattleId,active,hits);
+        await prepareBattle32(payload);
+        if(battle!==current)throw Error('quest closed');
+        const reply=JSON.stringify({...result,body:payload});
+        ready=true;
+        return reply;
+      }
+      return JSON.stringify(result);
+    }finally{
+      if(getting&&!ready&&resumed35&&current===battle)nativeQuest32('game:272');
     }
-    return JSON.stringify(result);
   };
   function nativeQuest32(c){
     if(c==='game:272'&&battle&&cnPost){
       cnPost(c);
       battle=null;
       ending=null;
+      if(resumed35){
+        resumed35=false;
+        command('game:400,true');
+      }
       handlers().mgTrace17.postMessage({kind:'questSession',id:''});
       return true;
     }
@@ -454,16 +466,27 @@
     finally{try{handlers().mgTrace17.postMessage({kind:'display',op:271,sent})}catch(_){}}
   }
   if(window.__mgQuestWK&&cnPost){
-    window.__mgResumeQuest32=questId=>nativeQuest32('game:271,'+JSON.stringify({
-      questId,resultUrl:'/magica/index.html#/QuestResult',
-      retireUrl:'/magica/index.html#/MainQuest',questLoop:false
-    }));
+    window.__mgResumeQuest32=questId=>{
+      if(battle)return resumed35&&battle.userQuestBattleResultId===questId;
+      const accepted=nativeQuest32('game:271,'+JSON.stringify({
+        questId,resultUrl:'/magica/index.html#/QuestResult',
+        retireUrl:'/magica/index.html#/MainQuest',questLoop:false
+      }));
+      if(!accepted)return false;
+      resumed35=true;
+      command('game:400,false');
+      if(location.hash?.split('?')[0]==='#/MyPage'){
+        try{window.gameCommand('game:312')}catch(_){}
+      }
+      return true;
+    };
   }
   function attach() {
     const original=window.gameCommand;
     if (typeof original!=='function' || s.wrapped) return;
     const relay=function(c) {
       if(nativeQuest32(c))return true;
+      if(resumed35&&c==='game:400,true'&&location.hash?.split('?')[0]==='#/MyPage')return true;
       command(c);
       return original.apply(this,arguments);
     };
