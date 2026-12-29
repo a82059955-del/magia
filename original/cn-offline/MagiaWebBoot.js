@@ -214,6 +214,48 @@
     const dropped=new Set(),out={...data};
     const trace=(tag,id)=>window.__mgStory18?.(tag==='missing'?'failed':'loaded','271_'+tag,id);
     trace('quest',quest);
+    // Android QbUnit::applyBuffPower adds the matching element's attack
+    // points to ordinary attack points before scaling. Let Qb do growth,
+    // duration, dispel and rounding. Never increase a unit's base attack.
+    const players=Array.isArray(data.playerList)?data.playerList.filter(Boolean):[];
+    const enemies=Array.isArray(data.waveList)?data.waveList.flatMap(w=>w?.enemyList||[]).filter(Boolean):[];
+    const units=players.concat(enemies),mapped=new Map();
+    function nativeAttack(art,list,skill){
+      if(art.code!=='BUFF'||!suspect32.BUFF.test(art.sub)||!Number.isInteger(art.effect))return false;
+      const element=art.sub.slice(7);
+      let target=art.target,limitedValue;
+      if(target==='SELF'){
+        const field={memoriaList:'memoriaId',magiaList:'magiaId',doppelList:'doppelId',
+          formationJsonObjectList:'formationId'}[list];
+        if(!field||skill[field]==null)return false;
+        const id=String(skill[field]);
+        const owners=units.filter(u=>list==='memoriaList'?
+          Array.isArray(u.memoriaList)&&u.memoriaList.some(m=>String(m)===id):String(u[field])===id);
+        // A shared definition must be safe for every caster using it.
+        if(!owners.length||owners.some(u=>u.align!==element))return false;
+      }else if(target==='ALL'){
+        // QbArtUtility::getAlignmentFromTarget -> QbLogicTarget::getTargetAll.
+        target=element;
+      }else if(target==='CONNECT'&&list==='connectList'){
+        // LIMITED is the native Connect receiver check (e.g. art 9056).
+        // Keep CONNECT for a mono team. Never retarget the disc to all allies.
+        if(!players.length||enemies.some(u=>u.connectId!=null&&u.connectId===skill.connectId))return false;
+        if(!players.every(u=>u.align===element)){
+          const casters=players.filter(u=>u.connectId===skill.connectId);
+          const matches=players.filter(u=>u.align===element&&(casters.length!==1||u!==casters[0]));
+          if(!matches.length||matches.some(u=>!Number.isSafeInteger(u.charId)||u.charId<=0))return false;
+          const ids=new Set(matches.map(u=>String(u.charId)));
+          if(players.some(u=>ids.has(String(u.charId))&&u.align!==element))return false;
+          target='LIMITED';
+          limitedValue=Array.from(ids).join(',');
+        }
+      }else return false;
+      const row={...art,sub:'ATTACK',target};
+      if(limitedValue)row.limitedValue=limitedValue;
+      mapped.set(String(art.artId),row);
+      trace('native_attack',art.artId);
+      return true;
+    }
     for(const list of ['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList','fieldArtList']){
       if(!Array.isArray(data[list]))continue;
       out[list]=[];
@@ -226,6 +268,7 @@
             const art=arts.get(String(key));
             if(!art){trace('missing',key);return false}
             if(Object.prototype.hasOwnProperty.call(suspect32,art.code)&&suspect32[art.code].test(art.sub)){
+              if(nativeAttack(art,list,skill))return true;
               trace('isolated',key);
               return false;
             }
@@ -249,6 +292,7 @@
         out[list].push(row);
       }
     }
+    if(mapped.size)out.artList=data.artList.map(a=>mapped.get(String(a?.artId))||a);
     function owners(units){
       if(!Array.isArray(units))return units;
       return units.map(u=>{

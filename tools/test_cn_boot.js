@@ -106,3 +106,39 @@ assert(!JSON.stringify(traces).includes('private'))
  await assert.rejects(w.__mgBattleAPI(get,'{}'))
  assert.deepEqual(requests,[get,end])
 })().catch(e=>{console.error(e);process.exitCode=1})
+
+// Match Android elemental attack points while leaving combat to native Qb.
+{
+ const project=Function('window',source.slice(source.indexOf('const suspect32'),
+   source.indexOf('async function prepareEnemies32'))+'return questEffects32')({})
+ for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){
+   const other=align==='FIRE'?'WATER':'FIRE'
+   const art={artId:310421408,code:'BUFF',sub:'ATTACK_'+align,target:'CONNECT',effect:225,growPoint:25,turn:1}
+   const ally={align,charId:1002,memoriaList:[10],magiaId:50,doppelId:60}
+   const playerList=[ally,{align,charId:1003},{align:other,charId:1004,connectId:20,memoriaList:[11]}]
+   const input={playerList,artList:[art,{...art,target:'SELF',artId:2},{...art,target:'ALL',artId:3},
+     {artId:4,code:'BUFF',sub:'DAMAGE'},{artId:5,code:'CONDITION_GOOD',sub:'BARRIER'}],
+     connectList:[{connectId:20,artList:[4,art.artId]}],magiaList:[{magiaId:50,artList:[2,3,5]}],
+     doppelList:[{doppelId:60,artList:[2,3]}],
+     memoriaList:[{memoriaId:10,artList:[2]},{memoriaId:11,artList:[2,4]}]}
+   const before=JSON.stringify(input),o=project(input,1)
+   assert.equal(JSON.stringify(input),before)
+   assert.deepEqual(project(o,1),o)
+   assert.deepEqual(o.artList[0],{...art,sub:'ATTACK',target:'LIMITED',limitedValue:'1002,1003'})
+   assert.deepEqual(o.artList[1],{...art,sub:'ATTACK',target:'SELF',artId:2})
+   assert.deepEqual(o.artList[2],{...art,sub:'ATTACK',target:align,artId:3})
+   assert.deepEqual(o.memoriaList.map(m=>m.artList),[[2],[4]])
+   assert.deepEqual(o.magiaList[0].artList,[2,3])
+   assert.deepEqual(o.doppelList[0].artList,[2,3])
+   assert.deepEqual(project({...input,playerList:[ally,ally]},1).artList[0],{...art,sub:'ATTACK'})
+   const caster={...ally,connectId:20}
+   const mixed=[caster,{...playerList[2],connectId:21},playerList[1]]
+   assert.equal(project({...input,playerList:mixed},1).artList[0].limitedValue,'1003')
+   for(const team of [[playerList[2]],[ally,{...ally,align:other}],[]]){
+     assert.deepEqual(project({...input,playerList:team},1).connectList[0].artList,[4])
+   }
+   const enemy={align,memoriaList:[10]}
+   const waveList=[{enemyList:[enemy]},{enemyList:[{...enemy,align:other}]}]
+   assert.deepEqual(project({...input,waveList},1).memoriaList.map(m=>m.memoriaId),[11])
+ }
+}
