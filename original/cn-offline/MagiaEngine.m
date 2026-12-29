@@ -83,6 +83,9 @@
         NSLog(@"[MagiaEngine] JS 异常: %@", [e toString]);
     };
     // 全局桥：window.webkit.messageHandlers.magiaSaves（异步存储）
+    dispatch_queue_t engineQueue = _engineQueue;
+    __typeof__(_storage) storage = _storage;
+    __typeof__(_onEvent) onEvent = _onEvent;
     JSValue *win = [JSValue valueWithNewObjectInContext:_ctx];
     JSValue *handlers = [JSValue valueWithNewObjectInContext:_ctx];
     JSValue *saves = [JSValue valueWithNewObjectInContext:_ctx];
@@ -90,14 +93,14 @@
         NSString *op = [msg[@"op"] description];
         NSString *slot = [msg[@"slot"] description];
         NSString *value = [msg[@"value"] description];
-        NSString *r = _storage(op, slot, value);
+        NSString *r = storage(op, slot, value);
         return r ?: @"";
     };
     handlers[@"magiaSaves"] = saves;
     win[@"webkit"] = @{@"messageHandlers": handlers};
-    win[@"mg97"] = @{@"saved": ^(void) { if (_onEvent) _onEvent(@"saved"); },
-                     @"failed": ^(void) { if (_onEvent) _onEvent(@"failed"); },
-                     @"response": ^(void) { if (_onEvent) _onEvent(@"response"); }};
+    win[@"mg97"] = @{@"saved": ^(void) { if (onEvent) onEvent(@"saved"); },
+                     @"failed": ^(void) { if (onEvent) onEvent(@"failed"); },
+                     @"response": ^(void) { if (onEvent) onEvent(@"response"); }};
     _ctx[@"window"] = win;
     _ctx[@"document"] = @{@"getElementById": ^(NSString *s) { return (id)nil; },
                           @"createElement": ^(NSString *s) { return @{@"style": @{}, @"remove": ^(void) {}}; }};
@@ -106,13 +109,13 @@
     _ctx[@"setTimeout"] = ^(JSValue *fn, NSNumber *ms) {
         double d = ms ? [ms doubleValue] : 0;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_MSEC)),
-                       _engineQueue, ^{ [fn callWithArguments:@[]]; });
+                       engineQueue, ^{ [fn callWithArguments:@[]]; });
         return @0;
     };
     _ctx[@"setInterval"] = ^(JSValue *fn, NSNumber *ms) {
         double d = ms ? [ms doubleValue] : 1000;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_MSEC)),
-                       _engineQueue, ^{ [fn callWithArguments:@[]]; });
+                       engineQueue, ^{ [fn callWithArguments:@[]]; });
         return @1;
     };
     // JSC 无 Web API：补 crypto（档案 id 生成用到）
@@ -134,12 +137,12 @@
                        "if(d>=0)out[oi++]=(c<<6)|d;"
                        "}return out;})";
     JSValue *masterJS = [[_ctx evaluateScript:makeU8] callWithArguments:@[b64]];
-    _ctx[@"mg97"] = @{@"saved": ^(void) { if (_onEvent) _onEvent(@"saved"); },
-                      @"failed": ^(void) { if (_onEvent) _onEvent(@"failed"); },
-                      @"response": ^(void) { if (_onEvent) _onEvent(@"response"); }};
+    _ctx[@"mg97"] = @{@"saved": ^(void) { if (onEvent) onEvent(@"saved"); },
+                      @"failed": ^(void) { if (onEvent) onEvent(@"failed"); },
+                      @"response": ^(void) { if (onEvent) onEvent(@"response"); }};
     // 存储函数（profileStore 的 io 契约：async (op,slot,value)）
     _ctx[@"__magiaStorage"] = ^(NSString *op, NSString *slot, NSString *value) {
-        NSString *r = _storage(op, slot, value ?: @"");
+        NSString *r = storage(op, slot, value ?: @"");
         return r ?: @"";
     };
     // 提取工厂闭包里的 API：与仓库 Node 测试逐字同款（字符串含结尾的 }})(）

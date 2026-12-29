@@ -131,12 +131,15 @@ for(const unlocked of [false,true]){
 
 // Run the staged recovery UI with a delayed WebView body and a runner present.
 async function recovery22(mode){
- const handlers={},actions=[],buttons=[],timers=[],panels=[]
+ const handlers={},actions=[],timers=[],panels=[]
  let row={userQuestBattleResultId:'saved',questBattleId:123,recoveryEpoch:0,preparationOnly:true}
  if(mode==='paid')row={...row,preparationOnly:false,usedAp:8,recoveryEpoch:1}
- const document={readyState:'loading',addEventListener:(k,f)=>handlers[k]=f,getElementById:()=>null,
-  createElement:()=>({style:{},addEventListener(){},remove(){},firstChild:{firstChild:{},append:b=>buttons.push(b),querySelectorAll:()=>buttons}})}
- const m={document,addEventListener:(k,f)=>handlers[k]=f,setTimeout:f=>timers.push(f),location:{hash:'#/MyPage',replace:()=>actions.push('leave')},
+ const document={readyState:'loading',addEventListener:(k,f)=>handlers[k]=f,getElementById:k=>k==='magiaStory'?null:{}}
+ const app={isScrolled:()=>false,PopupClass:class{
+   constructor(opts,_,cb,close){this.opts=opts;this.popupModel={get:k=>opts[k]};this.close=close;panels.push(this);app.g_popup_instance=this}
+   remove(){app.g_popup_instance=null}
+ }}
+ const m={document,require:()=>app,gameCommand(){},addEventListener:(k,f)=>handlers[k]=f,setTimeout:f=>timers.push(f),location:{hash:'#/MyPage',replace:()=>actions.push('leave')},
    mgQuestRuntime:{open:async()=>actions.push('run')},mgQuestRunner:()=>({}),resolveNativeBattle(){},
    iosGame:{checkPreparation:()=>row,canCancelPreparation:r=>!!r?.preparationOnly,ordinaryPaid:r=>r&&!r.preparationOnly,
      cancelPreparation:id=>actions.push('cancel '+id),abandonPaid:(id,q,e,confirm)=>actions.push([id,q,e,confirm].join('/')),
@@ -145,16 +148,21 @@ async function recovery22(mode){
  const pos=js.indexOf('/* MG22_RECOVERY */')
  vm.runInNewContext(js.slice(js.lastIndexOf(';(()=>{',pos),js.indexOf('\n})()',pos)+5),m)
  m.mgQuest101.bind()
- assert(!actions.length&&!buttons.length)
- document.body={append:p=>panels.push(p)};document.readyState='interactive'
+ assert(!actions.length&&!panels.length)
+ document.body={};document.readyState='interactive'
  handlers.DOMContentLoaded();handlers.hashchange()
  assert.equal(panels.length,1);assert(!actions.length)
- const click=async title=>buttons.find(b=>b.textContent===title&&!b.hidden).onclick({stopPropagation(){}})
+ const click=async title=>{
+   const pop=app.g_popup_instance
+   if(title===pop.opts.closeBtnText){pop.remove();pop.close();timers.shift()();return}
+   assert.equal(pop.opts.decideBtnText,title)
+   await pop.opts.decideBtnEvent()
+ }
  if(mode==='paid'){
-   await click('退出本场');assert(!actions.length);timers.shift()()
+   await click('退出本场');assert(!actions.length)
    await click('确认退出本场');assert.deepEqual(actions,['saved/123/1/true','flush','leave'])
  }else if(mode==='cancel'){
-   await click('放弃准备');assert.deepEqual(actions,['cancel saved','flush','leave'])
+   await click('放弃准备');await click('确认放弃准备');assert.deepEqual(actions,['cancel saved','flush','leave'])
  }else if(mode==='stale'){
    row={...row,userQuestBattleResultId:'new'}
    await click('继续战斗');assert(!actions.length)

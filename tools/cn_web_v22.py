@@ -1,6 +1,7 @@
 """CN 2.2.1 web compatibility. Apply only to the staged copy."""
 from pathlib import Path
 from cn_web_v17 import once
+from cn_session32 import API, GUARD, MENU
 from cn_web_v21 import stage as previous, between, DRAW
 
 DRAW22=between(DRAW,'b.setWebView(!1);','if(!done)timer=',r'''var sent=false;
@@ -82,12 +83,15 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     # Keep session validation and the original cancellation/abandon transactions.
     p=base/'entry.js'
     s=once(p.read_text(encoding='utf8'),' function present(request,home=false){',
-        ' /* MG22_RECOVERY */\n function present(request,home=false,resume=false){')
+        ' /* MG22_RECOVERY */\n'+MENU+' function present(request,home=false,resume=false){')
     s=once(s,"   if(home&&(!row||page()!=='MyPage'))return",
         """   if(home&&((!row&&!issue)||page()!=='MyPage'))return""")
     s=once(s," if(!issue&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&window.mgQuestRunner&&typeof window.resolveNativeBattle==='function'){",
-        """ const runnable=!issue&&match&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
+        """ const runnable=!issue&&match&&row&&(cancel||paid)&&!row.recoveryKind&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
    typeof window.mgQuestRunner==='function'&&typeof window.resolveNativeBattle==='function'
+ const mirror=window.iosGame.mirror32?.(row)
+ if(home&&!resume&&!issue&&!scene&&(cancel||paid||mirror))
+   return recoveryMenu32(row,mirror,runnable)
  const launch32=!!(runnable&&(!home||resume))
  const trace32=phase=>window.__mgStory18?.(phase,'271_battle',Number(row?.questBattleId)||0)
  // The quest web runtime and its recovery UI share the WKWebView hidden by the native handoff.
@@ -104,33 +108,6 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
        present(null,true)
        window.iosGame.notice?.('恢复未完成，请重新选择')
      }else showBlocked('战斗未完成，已保留存档。'+String(err&&err.message||''))""")
-    s=once(s,"   const keep=button(home?'暂时保留':'返回主页',async()=>{",
-        """   const ordinary=home&&!scene&&(cancel||paid)
-   if(ordinary){
-     msg.textContent='关卡 '+row.questBattleId+(cancel?' · 尚未扣除 AP。可放弃准备后重新选关。':
-       ' · 已消耗 '+row.usedAp+' AP。退出不返还 AP 和活动道具，不发放奖励。')
-     if(runnable)button('继续战斗',async()=>{
-       const current=window.iosGame.checkPreparation()
-       if(!current||current.userQuestBattleResultId!==id||current.questBattleId!==row.questBattleId||
-          current.recoveryEpoch!==row.recoveryEpoch||current.preparationOnly!==row.preparationOnly)
-         throw Error('出击记录已变更')
-       close();present(null,true,true)
-     })
-   }
-   let armed=false,allowConfirm=false
-   const keep=button(home?'暂时保留':'返回主页',async()=>{
-     if(ordinary){
-       if(armed){close();present(null,true);return}
-       return
-     }""")
-    s=once(s,'   if(cancel&&!scene&&window.webkit?.messageHandlers?.magiaPacks){',
-        """   if(ordinary)keep.hidden=true
-   if(!home&&cancel&&!scene&&window.webkit?.messageHandlers?.magiaPacks){""")
-    s=once(s,'     let armed=false,allowConfirm=false\n     const exit=', '     const exit=')
-    s=once(s,"         exit.textContent='确认退出本场'",
-        """         for(const other of box.querySelectorAll('button'))if(other!==exit&&other!==keep)other.disabled=true
-         keep.textContent='保留战斗';keep.hidden=false
-         exit.textContent='确认退出本场'""")
     s=once(s,"   const check=()=>{if(page()==='MyPage')present(null,true)}",
         """   const check=()=>{
      if(page()!=='MyPage')return
@@ -146,7 +123,8 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     patch('engine.js','document.close();window.mg97.bind();window.mgQuest101.bind()',
           'document.close();window.mgQuest101.bind();window.mg97.bind()')
 
-    patch('engine.js','window.iosGame={',r"""window.iosGame={
+    patch('engine.js','function mgAnswer17(info,method,body){',GUARD)
+    patch('engine.js','window.iosGame={',API+r"""
    async questAPI(path,body,row){
      if(!['/magica/api/quest/native/get','/magica/api/quest/native/result/send'].includes(path))
        throw Error('invalid quest path')

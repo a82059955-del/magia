@@ -346,17 +346,11 @@ def stage(root,audit=False):
     p=d/'js/_common/backboneCommon.js'
     p.write_text(once(p.read_text(),'FormationTop MainQuest ArenaTop CollectionTop',
                      'FormationTop MainQuest SubQuest CharaQuest EventQuest Scene0Top ArenaTop CollectionTop'))
-    # Side tabs share a parent. Only replace a sibling immediately above
-    # CharaListTop, preserving the original card ID and unrelated deep links.
-    # CharaEnhancementTree already constructs its own parent stack.
+    # Normalize sibling routes before the original router pushes a new entry.
+    from cn_session32 import HISTORY
     p=d/'js/_common/router.js'
     anchor='else if(c){c=location.hash.split("/");if(2>=c.length)'
-    p.write_text(once(p.read_text(),anchor,r"""else if(c){
-var trainingTab31=/^CharaList(?:Compose|ComposeMagia|Customize|Equip|ComposeAttribute)(?:[/?]|$)/;
-var history31=a.historyArr, depth31=history31.length;
-if(depth31>=2&&trainingTab31.test(b)&&trainingTab31.test(history31[depth31-1])&&
-   /^CharaListTop(?:[/?]|$)/.test(history31[depth31-2]))history31.pop();
-c=location.hash.split("/");if(2>=c.length)"""))
+    p.write_text(once(p.read_text(),anchor,anchor.replace('c=location',HISTORY+'c=location')))
     p=d/'js/view/item/ItemImgPartsView.js'
     if p.exists():
         items=p.read_text()

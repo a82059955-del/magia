@@ -453,6 +453,12 @@
     }catch(_){return false}
     finally{try{handlers().mgTrace17.postMessage({kind:'display',op:271,sent})}catch(_){}}
   }
+  if(window.__mgQuestWK&&cnPost){
+    window.__mgResumeQuest32=questId=>nativeQuest32('game:271,'+JSON.stringify({
+      questId,resultUrl:'/magica/index.html#/QuestResult',
+      retireUrl:'/magica/index.html#/MainQuest',questLoop:false
+    }));
+  }
   function attach() {
     const original=window.gameCommand;
     if (typeof original!=='function' || s.wrapped) return;

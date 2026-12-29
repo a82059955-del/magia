@@ -80,6 +80,11 @@ assert(!JSON.stringify(traces).includes('private'))
  const req={questId:row.userQuestBattleResultId,resultUrl:'/magica/index.html#/QuestResult',retireUrl:'/magica/index.html#/MainQuest',questLoop:false}
  const c='game:271,'+JSON.stringify(req)
  w.gameCommand(c.replace('progress','wrong'))
+ assert.equal(w.__mgResumeQuest32('wrong'),false)
+ row.recoveryKind='ARENA'
+ assert.equal(w.__mgResumeQuest32(req.questId),false)
+ delete row.recoveryKind
+ assert.equal(w.__mgResumeQuest32(req.questId),true)
  w.gameCommand(c);w.gameCommand(c)
  assert.deepEqual(original,[c.replace('progress','wrong')])
  assert.deepEqual(native,[c])

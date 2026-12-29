@@ -25,20 +25,33 @@ for path in ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative2
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
 echo "Building $BUILD"
-tmp=$(mktemp -d ./v31-build.XXXXXX)
+tmp=$(mktemp -d "$PWD"/v31-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 pathlib.Path(sys.argv[2]).write_text(
-    "static const char magiaWebBootSource[] = " + json.dumps(script) + ";\n")
+    "static const char magiaWebBootSource[] = " + json.dumps(script, ensure_ascii=False).replace("?", r"\?") + ";\n")
 PYBOOT
-xcrun -sdk iphoneos clang -I "$tmp" "-DMG_RESOURCE_AUDIT24=$AUDIT" -dynamiclib -arch arm64 -fobjc-arc -mios-version-min=12.0 -fblocks \
-  -framework UIKit -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 -lc++ \
-  -I nghttp2-1.72.0/lib/includes "-DMAGIA_BUILD_ID=\"$BUILD\"" \
+[[ -s "$tmp/MagiaBootSource.h" ]] || { echo "Boot header generation failed" >&2; exit 1; }
+objects=()
+for source in "${sources[@]}"; do
+  object="$tmp/${source##*/}.o"
+  flags=(-fblocks)
+  case "$source" in
+    *.mm) flags+=(-fobjc-arc -std=c++17) ;;
+    *.m) flags+=(-fobjc-arc) ;;
+  esac
+  xcrun -sdk iphoneos clang -arch arm64 -mios-version-min=12.0 "${flags[@]}" \
+    -I "$tmp" -I nghttp2-1.72.0/lib/includes "-DMG_RESOURCE_AUDIT24=$AUDIT" \
+    "-DMAGIA_BUILD_ID=\"$BUILD\"" -c "$source" -o "$object"
+  objects+=("$object")
+done
+xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobjc-arc \
+  -framework UIKit -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
-  "${sources[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
+  "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
 "$PY" ../../tools/repack_cn_ipa.py "$BIN" "$GAME" "$lib" "$tmp/new.ipa" offline-web --web-v31
 "$PY" - "$tmp/new.ipa" "$lib" "$BUILD" <<'PY'
@@ -82,6 +95,9 @@ with zipfile.ZipFile(ipa) as z:
             if not chunk:
                 break
     engine=z.read(prefix+"engine.js")
+    if (b"function recoveryMenu32(" not in entry or b"offline_arena_unavailable" not in engine or
+        b"function tabGroup32(" not in z.read(prefix+"js/_common/router.js")):
+        sys.exit("Missing recovery, arena guard or navigation changes")
     if os.environ["MG_RESOURCE_AUDIT24"]=="1" and not z.read(prefix.split("www/magica/")[0]+"required24.tsv"):
         sys.exit("Missing V31 reference index")
     if (b"mgSpeech30" in entry or b"patrolSerial29" not in entry or b"MG28_NATIVE" not in entry or b"portrait99" in entry or b"caption27" in entry or b"sectionVoice28(" in entry or b"voiceCallback261" not in entry or b"MG26_NATIVE" not in entry or b"section25(" in entry or b"shopCommand(" in entry or b"mountMini25" in entry or b"MG25_DISPLAY" not in entry or b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG21_GACHA_CLOCK" not in engine or b"ios-probe-menu" in engine or
