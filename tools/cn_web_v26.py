@@ -486,6 +486,64 @@ var img=this.el.querySelector('img[data-nativeimgkey]');
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     finish_story(d)
     character38(d)
+    optimize39(d)
+
+def optimize39(d):
+    p=d/'engine.js'
+    s=p.read_text(encoding='utf8')
+    # Count UTF-8 bytes directly. Keep encodeURIComponent's rejection of lone
+    # surrogates and the original chunk boundaries, including astral characters.
+    s=between(s,'  function bytes(s) {','  // Lossless storage representation',r"""  function bytes(s) {
+    s=String(s);
+    if(typeof s.isWellFormed==='function' && s.isWellFormed() && typeof TextEncoder==='function')
+      return new TextEncoder().encode(s).byteLength;
+    var n=s.length;
+    for(var i=0;i<s.length;i++){
+      var c=s.charCodeAt(i);
+      if(c<128)continue;
+      if(c<2048){n++;continue;}
+      if(c>=0xD800&&c<=0xDFFF){
+        var low=s.charCodeAt(++i);
+        if(c>0xDBFF||!(low>=0xDC00&&low<=0xDFFF))throw new URIError('URI malformed');
+      }
+      n+=2;
+    }
+    return n;
+  }
+""")
+    # Include the clock footer and archived friend adapter in the same synchronous read.
+    s=once(s,'const result=friends.dispatch({dispatch},','const result=store.withReadScope(()=>friends.dispatch({dispatch},')
+    s=once(s,'saveRelation,S.peerProfiles);window.mg97.response','saveRelation,S.peerProfiles));window.mg97.response')
+    # Only setupGame's private in-memory Map owns this memo. All writes pass
+    # through set. Import/restore validation and other bridges stay uncached.
+    s=once(s,' const open=map=>P.createStore({get:k=>map.get(k)??null,set(k,v){map.set(k,v);return true},list:()=>JSON.stringify([...map.keys()])})',""" const open=(map,live=false)=>{
+   const memo39=live?{}:null
+   return P.createStore({memo39,get:k=>map.get(k)??null,set(k,v){
+     if(memo39)memo39.entry=null
+     map.set(k,v);return true
+   },list:()=>JSON.stringify([...map.keys()])})
+ }""")
+    s=once(s,' const store=open(data)\n if(!saved)', ' const store=open(data,true)\n if(!saved)')
+    s=once(s,'      var raw = \'\', i, p;',"""      // Never cache a mutable model, a page response or a clock. Limit
+      // retained text to one ordinary bank. Writes still re-read live parts.
+      var memo39=bridge.memo39, hit39=memo39 && memo39.entry;
+      var simple39=memo39 && !savingHead && !verified && !startup && !receipt &&
+        !seed && !describing && !own(h,'encoding') && h.bytes<=12*1024*1024;
+      if(simple39 && hit39 && hit39.id===id && hit39.head===key){
+        if(readScope)readScope[id]={head:key,revision:h.revision,multiPart:h.parts>1,
+          raw:hit39.raw,storedRaw:hit39.raw,unclaimed:null};
+        return materialize?{revision:h.revision,profile:JSON.parse(hit39.raw)}:true;
+      }
+      var raw = '', i, p;""")
+    s=once(s,'      validate(value);checkHistoryEncoding(value,h.encoding);',"""      validate(value);checkHistoryEncoding(value,h.encoding);
+      if(simple39)memo39.entry={id:id,head:key,raw:raw};""")
+    # These views own a fresh parse and retain no pre-projection transaction.
+    # Keep home, shops, battle and all action routes on the isolated path.
+    s=once(s,'        saved.profile=copyPiece(saved.profile);',r"""        var disposable39=/^(GET|POST)$/.test(method)&&
+          /^\/magica\/api\/page\/(ConfigTop|CollectionTop|CharaListTop|CharaListCompose|CharaListComposeMagia|CharaListCustomize|CharaListEquip|ItemListTop|MemoriaTop|MemoriaList|PieceArchive|Help)$/.test(path);
+        if(!disposable39)saved.profile=copyPiece(saved.profile);""")
+    p.write_text(s,encoding='utf8')
+
 
 def character38(d):
     helper=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaCharacter38.js').read_text(encoding='utf8')
