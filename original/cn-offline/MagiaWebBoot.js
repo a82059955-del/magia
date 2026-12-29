@@ -196,11 +196,48 @@
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
   }
+  // Validate references only on the outgoing copy. Keep the saved encounter intact.
+  function questStartup32(data,quest){
+    if(!Array.isArray(data?.memoriaList)||!Array.isArray(data.artList))return data;
+    const arts=new Map(data.artList.filter(Boolean).map(a=>[String(a.artId),a]));
+    const dropped=new Set(),skills=[];
+    const trace=(tag,id)=>window.__mgStory18?.(tag==='missing'?'failed':'loaded','271_'+tag,id);
+    trace('quest',quest);
+    for(const skill of data.memoriaList){
+      if(!skill||!['STARTUP','ABILITY'].includes(skill.type)){skills.push(skill);continue}
+      const id=skill.memoriaId;
+      trace(skill.type,id);
+      if(!Array.isArray(skill.artList)||!skill.artList.length){skills.push(skill);continue}
+      const keep=skill.artList.filter(key=>{
+        const art=arts.get(String(key));
+        if(!art){trace('missing',key);return false}
+        trace('art',key);
+        const token=v=>String(v??'').replace(/[^A-Za-z0-9_]/g,'').slice(0,27);
+        trace('code_'+token(art.code),key);
+        trace('sub_'+token(art.sub),key);
+        trace('target_'+token(art.target),key);
+        return true;
+      });
+      if(!keep.length)dropped.add(String(id));
+      else skills.push(keep.length===skill.artList.length?skill:{...skill,artList:keep});
+    }
+    const owners=(units,side)=>Array.isArray(units)?units.map(u=>{
+      if(!Array.isArray(u?.memoriaList))return u;
+      for(const id of u.memoriaList)trace(side+'_'+Number(u.pos||0),id);
+      return dropped.size?{...u,memoriaList:u.memoriaList.filter(id=>!dropped.has(String(id)))}:u;
+    }):units;
+    const out={...data,memoriaList:skills,playerList:owners(data.playerList,'player')};
+    if(Array.isArray(data.waveList))out.waveList=data.waveList.map((wave,i)=>
+      wave?{...wave,enemyList:owners(wave.enemyList,'wave'+i)}:wave);
+    return out;
+  }
   let battle=null;
   window.__mgBattleAPI=async function(path,body){
     const current=battle;
     if(!current)throw Error('no active quest');
     const result=await window.iosGame.questAPI(path,body,current);
+    if(path.endsWith('/native/get')&&result.status===200)
+      return JSON.stringify({...result,body:questStartup32(result.body,current.questBattleId)});
     if(path.endsWith('/result/send')&&result.status===200&&result.body?.resultCode==='success'&&battle===current)
       { battle=null; handlers().mgTrace17.postMessage({kind:'questSession',id:''}); }
     return JSON.stringify(result);
