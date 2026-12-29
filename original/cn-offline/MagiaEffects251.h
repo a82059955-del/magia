@@ -10,7 +10,7 @@ static NSData *part251(int dir,NSString *name,off_t max){
 static BOOL alias251(int dir,int src,NSString *name,NSData *bytes){
     return mg261alias(dir,src,name.UTF8String,bytes.bytes,bytes.length,NULL);
 }
-static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *changes,size_t *count){
+static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *changes,size_t *count,BOOL battle){
     NSData *native=part251(bundle,name,67108864);
     NSData *legacy=part251(dir,name,67108864);
     NSString *mode=@"bundle";
@@ -40,7 +40,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
                 mode=legacy?@"legacy":@"v2";
                 ok=legacy!=nil||alias251(dir,src,name,raw);
             }
-        }else if(mg26container(file)){
+        }else if(!battle&&mg26container(file)){
             // Never convert an unfamiliar stream. The mandatory CN load and
             // instance check still runs before either display command.
             mode=@"native_probe";
@@ -72,14 +72,14 @@ static BOOL config251(int dir,int bundle,NSString *name,NSMutableOrderedSet *eff
     }
     return YES;
 }
-static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy){
+static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle){
     BOOL mini=ident!=nil;
-    BOOL packaged=mini&&!enemy&&mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])&&
+    BOOL packaged=mini&&!battle&&mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])&&
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.png",ident] UTF8String])&&
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]);
-    if(enemy){
-        BOOL ready=mg32enemy(parent,bundle,ident.UTF8String);
-        magiaStage(@"resource",@"enemy_sd32",ready,ident);
+    if(battle){
+        BOOL ready=mg32battle(parent,bundle,ident.UTF8String,enemy);
+        magiaStage(@"resource",enemy?@"enemy_sd32":@"player_sd32",ready,ident);
         if(!ready)return nil;
     }else if(!packaged&&(parent<0||!mg22prepare(parent,ident.UTF8String,bundle)||(!mini&&!mg22backImage(parent))))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
@@ -108,11 +108,13 @@ static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy){
     size_t count=0;
     if(ok)for(NSString *file in effects){
         @autoreleasepool {
-            if(!effect251(dir,src,bundle,file,changes,&count)){ok=NO;break;}
+            if(!effect251(dir,src,bundle,file,changes,&count,battle)){ok=NO;break;}
             [paths addObject:[prefix stringByAppendingString:file]];
         }
     }
-    if(ok&&paths.count){
+    // Battle owns the live SparkGear lifecycle. Stage files only, without
+    // creating temporary renderer instances during /native/get.
+    if(ok&&paths.count&&!battle){
         // Only this background queue writes compatibility files. Finish the
         // main-thread engine check before another request can reuse them.
         __block BOOL passed=NO;

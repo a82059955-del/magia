@@ -79,7 +79,7 @@ static inline int mg27sibling(int dst,int bundle,const char *file){
     unlinkat(dst,temp,0);
     return ok||mg221has(dst,file);
 }
-// Cocos resolves an enemy atlas relative to its left-facing skeleton.
+// Cocos resolves each battle atlas relative to its skeleton.
 // Stage only the requested model, preserving all existing files.
 static inline int mg32part(int dst,int src,int bundle,const char *name){
     if(!mg221has(dst,name)&&!mg27sibling(dst,bundle,name)&&src>=0){
@@ -92,13 +92,14 @@ static inline int mg32part(int dst,int src,int bundle,const char *name){
     close(fd);
     return ok;
 }
-static inline int mg32enemy(int parent,int bundle,const char *id6){
+static inline int mg32battle(int parent,int bundle,const char *id6,int enemy){
+    const char side=enemy?'l':'r';
     if(parent<0||!id6||strlen(id6)!=6||strspn(id6,"0123456789")!=6)return 0;
     int dst=mg221dir(parent,"anime");
     if(dst<0)return 0;
     int src=mg221child(parent,"anime_v2");
     char json[64],name[72];
-    snprintf(json,sizeof json,"mini_%s_l.ExportJson",id6);
+    snprintf(json,sizeof json,"mini_%s_%c.ExportJson",id6,side);
     int ok=mg32part(dst,src,bundle,json);
     if(!ok){
         snprintf(name,sizeof name,"%s.gz",json);
@@ -106,12 +107,12 @@ static inline int mg32enemy(int parent,int bundle,const char *id6){
     }
     for(int i=0;ok&&i<32;i++){
         char atlas[64],png[64];
-        snprintf(atlas,sizeof atlas,"mini_%s_l%d.plist",id6,i);
-        snprintf(png,sizeof png,"mini_%s_l%d.png",id6,i);
+        snprintf(atlas,sizeof atlas,"mini_%s_%c%d.plist",id6,side,i);
+        snprintf(png,sizeof png,"mini_%s_%c%d.png",id6,side,i);
         if(i&&!mg221has(dst,atlas)&&!mg221has(bundle,atlas)&&!mg221has(src,atlas))break;
         ok=mg32part(dst,src,bundle,atlas)&&mg32part(dst,src,bundle,png);
     }
-    snprintf(name,sizeof name,"mini_%s_l.vfxj",id6);
+    snprintf(name,sizeof name,"mini_%s_%c.vfxj",id6,side);
     if(ok)mg32part(dst,src,bundle,name);
     if(src>=0)close(src);
     close(dst);

@@ -26,7 +26,8 @@ with TemporaryDirectory() as td:
     (tmp/'wrap.c').write_text('''
 #include "MagiaResources.h"
 #include "MagiaNative22.h"
-int stage(int d,int b,const char *id){return mg32enemy(d,b,id);}
+int stage(int d,int b,const char *id){return mg32battle(d,b,id,1);}
+int player(int d,int b,const char *id){return mg32battle(d,b,id,0);}
 int run(const char *root,int i,const char *prefix){
     MG221Stats r={0};
     return mg221install(root,prefix,"bundle",i,&r)&&!r.failed;
@@ -109,6 +110,18 @@ int check(const char *root,const char *name){
     assert f(a,b,b'710201')==1
     assert (dst/'mini_710201_l.ExportJson').read_bytes()==b'{"ok":true}'
     assert f(a,b,b'710202')==0 and f(a,b,b'../123')==0
+    # Imported support and Doppel resources may exist only in anime_v2.
+    for ident in ('150200','150209'):
+        stem='mini_'+ident+'_r'
+        (src/(stem+'.ExportJson.gz')).write_bytes(gzip.compress(b'{"player":1}'))
+        for suffix in ('0.plist','0.png','1.plist','1.png','.vfxj'):
+            (src/(stem+suffix)).write_bytes(content(suffix))
+        for _ in range(2):
+            assert lib.player(a,b,ident.encode())
+            assert (dst/(stem+'.ExportJson')).read_bytes()==b'{"player":1}'
+            assert (dst/(stem+'1.png')).samefile(src/(stem+'1.png'))
+            assert (dst/(stem+'.vfxj')).exists()
+            assert not f(a,b,ident.encode())
     os.close(a);os.close(b)
     os.chdir(original)
     print('V22.1 paths passed:',len(pairs),'synthetic aliases')

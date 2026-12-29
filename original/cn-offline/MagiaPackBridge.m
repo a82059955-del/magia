@@ -148,9 +148,10 @@ static id packRequest(NSDictionary *body) {
         if(fd>=0)close(fd);
         return @(ms);
     }
-    if ([key isEqual:@"22"] && ([op isEqual:@"gacha"] || [op isEqual:@"mini"] || [op isEqual:@"enemyMini"])) {
+    if ([key isEqual:@"22"] && ([op isEqual:@"gacha"] || [op isEqual:@"mini"] || [op isEqual:@"enemyMini"] || [op isEqual:@"playerMini"])) {
         BOOL enemy=[op isEqual:@"enemyMini"];
-        BOOL mini=enemy||[op isEqual:@"mini"];
+        BOOL battle=enemy||[op isEqual:@"playerMini"];
+        BOOL mini=battle||[op isEqual:@"mini"];
         NSString *ident=mini?body[@"id"]:nil;
         if(mini&&(![ident isKindOfClass:NSString.class]||ident.length!=6||
            [ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound))return @0;
@@ -162,13 +163,13 @@ static id packRequest(NSDictionary *body) {
                 NSString *path=[prefix stringByAppendingString:mini?@"mini":@"scene"];
                 int parent=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
                 if(parent<0)continue;
-                paths=prepare251(parent,bundle,ident,enemy);
+                paths=prepare251(parent,bundle,ident,enemy,battle);
                 close(parent);
                 if(paths)break;
             }
             if(paths)break;
         }
-        if(!paths&&mini&&!enemy&&bundle>=0)paths=prepare251(-1,bundle,ident,NO);
+        if(!paths&&mini&&!battle&&bundle>=0)paths=prepare251(-1,bundle,ident,NO,NO);
         if(bundle>=0)close(bundle);
         magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
         return @(paths!=nil);

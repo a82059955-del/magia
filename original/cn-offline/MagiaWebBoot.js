@@ -305,19 +305,23 @@
       w?.enemyList?{...w,enemyList:owners(w.enemyList)}:w);
     return out;
   }
-  async function prepareEnemies32(data){
+  async function prepareBattle32(data){
     const packs=handlers().magiaPacks;
-    if(!packs?.postMessage||!Array.isArray(data?.waveList))return;
-    const ids=new Set();
-    for(const wave of data.waveList)for(const enemy of wave?.enemyList||[]){
-      const id=String(enemy?.miniCharId);
-      if(/^[0-9]{6}$/.test(id))ids.add(id);
+    if(!packs?.postMessage)return;
+    const requests=new Map();
+    function collect(unit,op){
+      for(const key of ['miniCharId','miniMagiaId','miniDoppelId']){
+        const id=String(unit?.[key]);
+        if(/^[1-9][0-9]{5}$/.test(id))requests.set(op+id,{key:'22',op,id});
+      }
     }
-    await Promise.all(Array.from(ids,async id=>{
+    for(const player of data.playerList||[])collect(player,'playerMini');
+    for(const wave of data.waveList||[])for(const enemy of wave?.enemyList||[])collect(enemy,'enemyMini');
+    await Promise.all(Array.from(requests.values(),async request=>{
       try{
-        if(await packs.postMessage({key:'22',op:'enemyMini',id}))return;
+        if(await packs.postMessage(request))return;
       }catch(_){}
-      window.__mgStory18?.('failed','271_enemy',Number(id));
+      window.__mgStory18?.('failed',request.op==='enemyMini'?'271_enemy':'271_player_sd',Number(request.id));
     }));
   }
   let battle=null,ending=null;
@@ -347,7 +351,7 @@
     const result=await window.iosGame.questAPI(path,body,current);
     if(path.endsWith('/native/get')&&result.status===200){
       const payload=questEffects32(result.body,current.questBattleId);
-      await prepareEnemies32(payload);
+      await prepareBattle32(payload);
       if(battle!==current)throw Error('quest closed');
       return JSON.stringify({...result,body:payload});
     }
