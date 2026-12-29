@@ -196,39 +196,61 @@
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
   }
-  // Validate references only on the outgoing copy. Keep the saved encounter intact.
+  // Diagnostic build only. These pairs have no matching dedicated CN export.
+  // Match both fields: e.g. WEAK_WATER and MP_PLUS_BLAST exist on CN.
+  const suspect32={
+    BUFF:/^ATTACK_(FIRE|WATER|TIMBER|LIGHT|DARK)$/,
+    DEBUFF:/^(WEAK_(FIRE|TIMBER|LIGHT|DARK|VOID)|ADD_DAMAGE)$/,
+    CONDITION_GOOD:/^(BARRIER|NO_COST_CHARGE|MP_PLUS_DAMAGED|IMITATE_ATTRIBUTE|REFLECT_DEBUFF)$/,
+    CONDITION_BAD:/^DAMAGE_UP_BAD_NUM$/,
+    BUFF_DYING:/^(ATTACK|DEFENSE)$/,
+    DAMAGE:/^ALLY$/,
+    TURN_ALLY:/^BUFF$/,
+    TURN_ENEMY:/^DEBUFF$/
+  };
   function questStartup32(data,quest){
-    if(!Array.isArray(data?.memoriaList)||!Array.isArray(data.artList))return data;
+    if(!Array.isArray(data?.artList))return data;
     const arts=new Map(data.artList.filter(Boolean).map(a=>[String(a.artId),a]));
-    const dropped=new Set(),skills=[];
+    const dropped=new Set(),out={...data};
     const trace=(tag,id)=>window.__mgStory18?.(tag==='missing'?'failed':'loaded','271_'+tag,id);
     trace('quest',quest);
-    for(const skill of data.memoriaList){
-      if(!skill||!['STARTUP','ABILITY'].includes(skill.type)){skills.push(skill);continue}
-      const id=skill.memoriaId;
-      trace(skill.type,id);
-      if(!Array.isArray(skill.artList)||!skill.artList.length){skills.push(skill);continue}
-      const keep=skill.artList.filter(key=>{
-        const art=arts.get(String(key));
-        if(!art){trace('missing',key);return false}
-        trace('art',key);
-        const token=v=>String(v??'').replace(/[^A-Za-z0-9_]/g,'').slice(0,27);
-        trace('code_'+token(art.code),key);
-        trace('sub_'+token(art.sub),key);
-        trace('target_'+token(art.target),key);
-        return true;
-      });
-      if(!keep.length)dropped.add(String(id));
-      else skills.push(keep.length===skill.artList.length?skill:{...skill,artList:keep});
+    for(const list of ['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList']){
+      if(!Array.isArray(data[list]))continue;
+      out[list]=[];
+      for(const skill of data[list]){
+        if(!skill)continue;
+        const memoria=list==='memoriaList';
+        let row=skill;
+        if(Array.isArray(skill.artList)&&skill.artList.length){
+          const keep=skill.artList.filter(key=>{
+            const art=arts.get(String(key));
+            if(!art){trace('missing',key);return false}
+            if(Object.prototype.hasOwnProperty.call(suspect32,art.code)&&suspect32[art.code].test(art.sub)){
+              trace('isolated',key);
+              return false;
+            }
+            return true;
+          });
+          if(!keep.length){
+            if(memoria){dropped.add(String(skill.memoriaId));trace('inactive',skill.memoriaId);continue}
+            // A mandatory command may not be removed or passed to CN empty.
+            trace('unresolved',skill.connectId||skill.magiaId||skill.doppelId||skill.formationId);
+          }else if(keep.length!==skill.artList.length)row={...skill,artList:keep};
+        }
+        if(memoria&&skill.type==='STARTUP')trace('STARTUP',skill.memoriaId);
+        out[list].push(row);
+      }
     }
-    const owners=(units,side)=>Array.isArray(units)?units.map(u=>{
-      if(!Array.isArray(u?.memoriaList))return u;
-      for(const id of u.memoriaList)trace(side+'_'+Number(u.pos||0),id);
-      return dropped.size?{...u,memoriaList:u.memoriaList.filter(id=>!dropped.has(String(id)))}:u;
-    }):units;
-    const out={...data,memoriaList:skills,playerList:owners(data.playerList,'player')};
-    if(Array.isArray(data.waveList))out.waveList=data.waveList.map((wave,i)=>
-      wave?{...wave,enemyList:owners(wave.enemyList,'wave'+i)}:wave);
+    function owners(units){
+      if(!Array.isArray(units))return units;
+      return units.map(u=>{
+        if(!Array.isArray(u?.memoriaList)||!Array.isArray(data.memoriaList))return u;
+        return {...u,memoriaList:u.memoriaList.filter(id=>!dropped.has(String(id)))};
+      });
+    }
+    if(data.playerList)out.playerList=owners(data.playerList);
+    if(Array.isArray(data.waveList))out.waveList=data.waveList.map(w=>
+      w?.enemyList?{...w,enemyList:owners(w.enemyList)}:w);
     return out;
   }
   let battle=null,ending=null;
