@@ -208,7 +208,7 @@
     TURN_ALLY:/^BUFF$/,
     TURN_ENEMY:/^DEBUFF$/
   };
-  function questEffects32(data,quest,active=false){
+  function questEffects32(data,quest,active=false,hits={}){
     if(!Array.isArray(data?.artList))return data;
     const arts=new Map(data.artList.filter(Boolean).map(a=>[String(a.artId),a]));
     const dropped=new Set(),out={...data};
@@ -220,6 +220,12 @@
     const players=Array.isArray(data.playerList)?data.playerList.filter(Boolean):[];
     const enemies=Array.isArray(data.waveList)?data.waveList.flatMap(w=>w?.enemyList||[]).filter(Boolean):[];
     const units=players.concat(enemies),mapped=new Map();
+    function nativeHit(a){
+      return active===true && a?.code==='CONDITION_GOOD' && hits?.[a.artId]===a.sub &&
+        (a.sub==='BARRIER'||a.sub==='MP_PLUS_DAMAGED') && a.rate===1000 &&
+        Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000 &&
+        ['SELF','ALL','CONNECT'].includes(a.target);
+    }
     function nativeAttack(art,list,skill){
       if(art.code!=='BUFF'||!suspect32.BUFF.test(art.sub)||!Number.isInteger(art.effect))return false;
       const element=art.sub.slice(7);
@@ -271,8 +277,11 @@
             Number.isInteger(u.hp)&&u.hp>0&&u.hp<=1000000&&Number.isInteger(u.charId)&&u.charId>0&&
             players.filter(p=>p.charId===u.charId).length===1) &&
           !enemies.some(u=>u.memoriaList?.includes(skill.memoriaId));
-        const hpCost=special && [201600,201601,1113113,3902113].includes(skill.memoriaId) &&
-          skill.artList.includes(100022215) && skill.artList.every(id=>arts.has(String(id))&&arts.get(String(id)).sub!=='BARRIER') &&
+        const hpCost=special && [201600,201601,1113113,3902113,1021113,1121113,1216113].includes(skill.memoriaId) &&
+          skill.artList.includes(100022215) && skill.artList.every(id=>{
+            const a=arts.get(String(id));
+            return a&&(a.sub!=='BARRIER'||nativeHit(a));
+          }) &&
           !skill.artList.slice(0,skill.artList.indexOf(100022215)).some(id=>arts.get(String(id)).code==='OTHER');
         const enemyTurn=skill.memoriaId===2203113?410322701:410022701;
         const enemyArt=arts.get(String(enemyTurn));
@@ -285,6 +294,12 @@
             if(!art){trace('missing',key);return false}
             if(Object.prototype.hasOwnProperty.call(suspect32,art.code)&&suspect32[art.code].test(art.sub)){
               if(nativeAttack(art,list,skill))return true;
+              if(nativeHit(art)){
+                // CN supplies targeting, growth and lifetime. Its Blast trigger
+                // is replaced at construction only for these exact art IDs.
+                mapped.set(String(key),{...art,sub:'MP_PLUS_BLAST'});
+                return true;
+              }
               if((hpCost&&art.artId===100022215&&art.code==='DAMAGE'&&art.effect===801&&art.target==='SELF')||
                  (extend&&art.artId===310322601&&art.code==='TURN_ALLY'&&art.target==='ALL'&&art.effect===1)){
                 mapped.set(String(key),{artId:art.artId,code:'OTHER',target:'SELF',effect:0});
@@ -365,14 +380,14 @@
     }).catch(e=>{if(ending===pending)ending=null;throw e});
     return pending.promise;
   }
-  window.__mgBattleAPI=async function(path,body,active=false){
+  window.__mgBattleAPI=async function(path,body,active=false,hits={}){
     const current=battle;
     if(!current)throw Error('no active quest');
     if(path==='/magica/api/quest/native/result/send')return submit32(path,body,current);
     if(ending)throw Error('quest ending');
     const result=await window.iosGame.questAPI(path,body,current);
     if(path.endsWith('/native/get')&&result.status===200){
-      const payload=questEffects32(result.body,current.questBattleId,active);
+      const payload=questEffects32(result.body,current.questBattleId,active,hits);
       await prepareBattle32(payload);
       if(battle!==current)throw Error('quest closed');
       return JSON.stringify({...result,body:payload});

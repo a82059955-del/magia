@@ -140,6 +140,25 @@ assert(!JSON.stringify(traces).includes('private'))
      assert.deepEqual(fallback.artList,arts)
    }
  }
+ const hits={650222119:'BARRIER',690220504:'MP_PLUS_DAMAGED'}
+ const shield={artId:650222119,code:'CONDITION_GOOD',sub:'BARRIER',target:'SELF',rate:1000,turn:5,effect:10000,param:1}
+ const mp={artId:690220504,code:'CONDITION_GOOD',sub:'MP_PLUS_DAMAGED',target:'SELF',rate:1000,effect:40,growPoint:100}
+ const blast={...mp,artId:123,sub:'MP_PLUS_BLAST'}
+ const cost={artId:100022215,code:'DAMAGE',sub:'ALLY',effect:801,target:'SELF'}
+ const combo={artList:[shield,mp,blast,cost],playerList:[{charId:1121,hp:19000,memoriaList:[1121113,1144109]}],
+   memoriaList:[{memoriaId:1121113,type:'SKILL',artList:[650222119,100022215]},
+     {memoriaId:1144109,type:'ABILITY',artList:[690220504,123]}]}
+ const bound=project(combo,1,true,hits)
+ assert.deepEqual(bound.memoriaList,combo.memoriaList)
+ assert.deepEqual(bound.artList.slice(0,3),[{...shield,sub:'MP_PLUS_BLAST'},{...mp,sub:'MP_PLUS_BLAST'},blast])
+ assert.equal(bound.artList[3].code,'OTHER')
+ assert.equal(combo.artList[0].sub,'BARRIER')
+ assert.deepEqual(project(combo,1,true,{}).memoriaList,[{...combo.memoriaList[1],artList:[123]}])
+ assert.deepEqual(project(combo,1,false,hits),project(combo,1))
+ for(const list of ['connectList','magiaList','doppelList']){
+   const input={artList:[shield,mp], [list]:[{artList:[650222119,690220504]}]}
+   assert.deepEqual(project(input,1,true,hits)[list],input[list])
+ }
  for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){
    const other=align==='FIRE'?'WATER':'FIRE'
    const art={artId:310421408,code:'BUFF',sub:'ATTACK_'+align,target:'CONNECT',effect:225,growPoint:25,turn:1}

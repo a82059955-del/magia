@@ -82,6 +82,7 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 static __weak WKWebView *questView;
 static NSString *questID32;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
+extern "C" NSDictionary *magiaHitSkills(void);
 extern "C" void magiaActiveSkills(NSString *);
 extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *)) {
     if (![method isEqual:@"POST"] || (![path isEqual:@"/magica/api/quest/native/get"] &&
@@ -100,8 +101,8 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
             NSString *failure=@"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"quest_session_unavailable\"}}";
             if (!watch || !activeIndex(view,watch,token)) { reply(failure); return; }
             BOOL active=[path hasSuffix:@"/native/get"] && magiaActiveSkillsAvailable();
-            [view callAsyncJavaScript:@"return await window.__mgBattleAPI(path,body,active)"
-                arguments:@{@"path":path,@"body":body ?: @"",@"active":@(active)} inFrame:nil
+            [view callAsyncJavaScript:@"return await window.__mgBattleAPI(path,body,active,hits)"
+                arguments:@{@"path":path,@"body":body ?: @"",@"active":@(active),@"hits":active?magiaHitSkills():@{}} inFrame:nil
                 inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
                     BOOL ok=!error && [value isKindOfClass:NSString.class] && activeIndex(view,watch,token);
                     magiaStage(@"web",@"quest_dispatch",ok,path);

@@ -323,7 +323,55 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
     return YES;
 }
 
-#include "MagiaActiveSkills.hpp"
+#include "MagiaHitSkills.hpp"
+void mgactive::reportHit(bool shield,int amount) {
+    magiaStage(@"battle",shield?@"barrier_absorb":@"mp_damaged",YES,
+               [NSString stringWithFormat:@"amount=%d",amount]);
+}
+
+// The CN92 game stores these three dispatch entries in writable __DATA.
+// Never change page permissions or executable instructions.
+extern "C" NSDictionary *magiaHitSkills(void) {
+    using namespace mgactive;
+    if(!image||![NSThread isMainThread])return @{};
+    static NSDictionary *available;
+    if(available)return available;
+    available=@{};
+    const unsigned calls[]={0x195fcc,0x196028,0x2bd610,0x2c1154,0x2bdd70};
+    for(unsigned call:calls){
+        unsigned op=0;
+        if(!field((uintptr_t)image,call,op)||op!=0xd63f0100)return available;
+    }
+    const unsigned slots[]={0xf75098,0xf87ba0,0xf87bc0};
+    const unsigned original[]={0x11ded0,0x1bbdcc,0x1bbdec};
+    Setter handlers[]={mgactive::setTrigger,mgactive::setDamage,mgactive::setGaugeMp};
+    for(unsigned i=0;i<3;++i){
+        vm_address_t address=(vm_address_t)(image+slots[i]),start=address;
+        vm_size_t size=0;
+        vm_region_basic_info_data_64_t info={};
+        mach_msg_type_number_t n=VM_REGION_BASIC_INFO_COUNT_64;
+        mach_port_t object=MACH_PORT_NULL;
+        kern_return_t ok=vm_region_64(mach_task_self(),&start,&size,VM_REGION_BASIC_INFO_64,
+                                     (vm_region_info_t)&info,&n,&object);
+        if(object!=MACH_PORT_NULL)mach_port_deallocate(mach_task_self(),object);
+        Setter current=nullptr;
+        if(ok!=KERN_SUCCESS||start>address||size<address-start+sizeof current||
+           !(info.protection&VM_PROT_WRITE)||(info.protection&VM_PROT_EXECUTE)||
+           !field((uintptr_t)image,slots[i],current)||current!=entry<Setter>(original[i])){
+            magiaStage(@"battle",@"hit_bind",NO,@"CN92 dispatch mismatch");
+            return available;
+        }
+    }
+    NSMutableDictionary *ids=[NSMutableDictionary dictionary];
+    for(int key:shieldIds)ids[@(key).stringValue]=@"BARRIER";
+    for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
+    for(unsigned i=0;i<3;++i)
+        std::memcpy(const_cast<unsigned char*>(image)+slots[i],&handlers[i],sizeof(Setter));
+    available=[ids copy];
+    magiaStage(@"battle",@"hit_bind",YES,@"CN92");
+    return available;
+}
+
 
 void mgactive::Active::report(int skillId,int amount) {
     magiaStage(@"battle",@"active_resolve",YES,[NSString stringWithFormat:@"skill=%d applied=%d",skillId,amount]);
@@ -369,6 +417,7 @@ extern "C" void magiaActiveSkills(NSString *response) {
         return;
     }
     unsigned token=++activeGeneration;
+    mgactive::resetHits();
     if(!response||!mgactive::image||
        (![response containsString:@"100022215"]&&![response containsString:@"310322601"]))return;
     NSDictionary *root=[NSJSONSerialization JSONObjectWithData:[response dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
@@ -386,7 +435,7 @@ extern "C" void magiaActiveSkills(NSString *response) {
            ![skill[@"artList"] isKindOfClass:NSArray.class])continue;
         NSNumber *key=skill[@"memoriaId"];
         NSNumber *marker=[@[@197700,@197701,@2203113] containsObject:key]?@310322601:
-            [@[@201600,@201601,@1113113,@3902113] containsObject:key]?@100022215:nil;
+            [@[@201600,@201601,@1113113,@3902113,@1021113,@1121113,@1216113] containsObject:key]?@100022215:nil;
         if(!marker||![markers containsObject:marker]||![skill[@"artList"] containsObject:marker])continue;
         for(NSDictionary *p in body[@"playerList"]){
             if(![p isKindOfClass:NSDictionary.class]||![p[@"memoriaList"] isKindOfClass:NSArray.class]||
