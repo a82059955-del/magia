@@ -143,7 +143,7 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
           'async function connectStorage(){\n if(window.__mgIO33)return window.__mgIO33')
     source=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaSlots.js').read_text(encoding='utf8')
     patch('engine.js','async function run(){',source+'\nasync function run(){')
-    patch('engine.js','const session=await setupGame(P,S,catalog)',
-          'await launchSlots33(P,catalog)\n const session=await setupGame(P,S,catalog)\n bindSession33(session)')
+    patch('engine.js','const session=await setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})',
+          'await launchSlots33(P,catalog)\n const session=await setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})\n bindSession33(session)')
     patch('engine.js','document.close();window.mgQuest101.bind();window.mg97.bind()',
           'document.close();window.mgQuest101.bind();window.mg97.bind();slotEntry33()')
