@@ -159,6 +159,34 @@ assert(!JSON.stringify(traces).includes('private'))
    const input={artList:[shield,mp], [list]:[{artList:[650222119,690220504]}]}
    assert.deepEqual(project(input,1,true,hits)[list],input[list])
  }
+ const guard={artId:630320800,code:'IGNORE',sub:'CONDITION_BAD',genericValue:'NONE',rate:1000,target:'ALL',turn:3}
+ const protectedTeam={artList:[guard,blast],memoriaList:[{memoriaId:42,artList:[630320800,123]}]}
+ const immune=project(protectedTeam,1,true,hits)
+ const expanded=immune.memoriaList[0].artList.map(k=>immune.artList.find(a=>a.artId===k))
+ assert.equal(expanded.length,12)
+ assert.equal(new Set(expanded.slice(0,-1).map(a=>a.sub)).size,11)
+ assert(expanded.slice(0,-1).every(a=>a.code==='IGNORE'&&a.turn===3&&a.target==='ALL'&&a.rate===1000))
+ assert.deepEqual(expanded.at(-1),blast)
+ assert.deepEqual(project(protectedTeam,1).memoriaList[0].artList,[123])
+ const more={610220900:'NO_COST_CHARGE',610220700:'IMITATE_ATTRIBUTE',630222502:'REFLECT_DEBUFF',
+   8038:'WEAK_FIRE',9901:'WEAK_TIMBER',8161:'WEAK_LIGHT',8172:'WEAK_DARK',430322805:'ADD_DAMAGE',9928:'DAMAGE_UP_BAD_NUM'}
+ for(const [key,sub] of Object.entries(more)){
+   const good=['NO_COST_CHARGE','IMITATE_ATTRIBUTE','REFLECT_DEBUFF'].includes(sub)
+   const art={artId:Number(key),code:good?'CONDITION_GOOD':sub==='DAMAGE_UP_BAD_NUM'?'CONDITION_BAD':'DEBUFF',
+     sub,target:good?'SELF':'ALL',rate:sub==='DAMAGE_UP_BAD_NUM'?450:1000,turn:2}
+   if(sub==='REFLECT_DEBUFF')art.effect=2
+   if(!good){
+     art.effect={8038:30,9901:50,8161:30,8172:80,430322805:3000,9928:40}[key]
+     more[key]={sub,effect:art.effect}
+   }
+   const input={artList:[art],memoriaList:[{memoriaId:10,artList:[art.artId]}]}
+   const out=project(input,1,true,more)
+   assert.deepEqual(out.memoriaList,input.memoriaList)
+   assert.equal(out.artList[0].sub,good?'MP_PLUS_BLAST':'WEAK_WATER')
+   assert.equal(out.artList[0].rate,art.rate)
+   assert.equal(out.artList[0].effect,good?art.effect:0)
+   assert.equal(project(input,1,true,{}).memoriaList.length,0)
+ }
  for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){
    const other=align==='FIRE'?'WATER':'FIRE'
    const art={artId:310421408,code:'BUFF',sub:'ATTACK_'+align,target:'CONNECT',effect:225,growPoint:25,turn:1}

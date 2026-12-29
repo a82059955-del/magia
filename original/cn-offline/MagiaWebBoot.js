@@ -222,9 +222,28 @@
     const units=players.concat(enemies),mapped=new Map();
     function nativeHit(a){
       return active===true && a?.code==='CONDITION_GOOD' && hits?.[a.artId]===a.sub &&
-        (a.sub==='BARRIER'||a.sub==='MP_PLUS_DAMAGED') && a.rate===1000 &&
-        Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000 &&
+        a.rate===1000 && (['NO_COST_CHARGE','IMITATE_ATTRIBUTE'].includes(a.sub)||
+          (Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000)) &&
         ['SELF','ALL','CONNECT'].includes(a.target);
+    }
+    // CN has separate immunity handlers for every supported ailment. Reuse
+    // those handlers for the unlimited, guaranteed offline blanket guard.
+    const guards=new Map(),added=[];
+    function nativeGuard(a){
+      if(active!==true||a?.code!=='IGNORE'||a.sub!=='CONDITION_BAD'||a.rate!==1000||
+         ![600320800,610420800,630220800,630320800,650220800,650320800,690220800].includes(a.artId)||
+         a.genericValue!=='NONE'||a.effect||a.param||!['ALL','SELF','CONNECT'].includes(a.target))return;
+      if(guards.has(a.artId))return guards.get(a.artId);
+      const types=['POISON','CHARM','STUN','RESTRAINT','BURN','CURSE','FOG','DARKNESS','BLINDNESS','BAN_MAGIA','BAN_SKILL'];
+      const keys=types.map((_,i)=>1800000000+added.length+i);
+      if(keys.some(k=>arts.has(String(k))))return;
+      types.forEach((sub,i)=>{
+        const row={...a,artId:keys[i],sub};
+        delete row.genericValue;
+        added.push(row);
+      });
+      guards.set(a.artId,keys);
+      return keys;
     }
     function nativeAttack(art,list,skill){
       if(art.code!=='BUFF'||!suspect32.BUFF.test(art.sub)||!Number.isInteger(art.effect))return false;
@@ -289,11 +308,23 @@
           skill.artList.join(',')==='310322601,'+enemyTurn && enemyArt?.code==='TURN_ENEMY' &&
           enemyArt.sub==='DEBUFF' && enemyArt.effect===1 && enemyArt.target===(skill.memoriaId===2203113?'ALL':'TARGET');
         if(Array.isArray(skill.artList)&&skill.artList.length){
-          const keep=skill.artList.filter(key=>{
+          const keep=skill.artList.flatMap(key=>{
+            const guard=list!=='fieldArtList'&&nativeGuard(arts.get(String(key)));
+            return guard||[key];
+          }).filter(key=>{
+            if(added.some(a=>a.artId===key))return true;
             const art=arts.get(String(key));
             if(!art){trace('missing',key);return false}
             if(Object.prototype.hasOwnProperty.call(suspect32,art.code)&&suspect32[art.code].test(art.sub)){
               if(nativeAttack(art,list,skill))return true;
+              const modifier=hits?.[art.artId];
+              if(active===true&&modifier?.sub===art.sub&&modifier?.effect===art.effect&&
+                 (art.code==='DEBUFF'||art.code==='CONDITION_BAD')&&!art.growPoint){
+                // An inert native debuff owns targeting, duration and expiry.
+                // Its original ID selects the modifier. Never add water weakness.
+                mapped.set(String(key),{...art,code:'DEBUFF',sub:'WEAK_WATER',effect:0});
+                return true;
+              }
               if(nativeHit(art)){
                 // CN supplies targeting, growth and lifetime. Its Blast trigger
                 // is replaced at construction only for these exact art IDs.
@@ -317,7 +348,7 @@
             // Never send a dangling or empty mandatory command to the renderer.
             trace('unresolved',skill.connectId||skill.magiaId||skill.doppelId);
             throw Error('unsupported native command');
-          }else if(keep.length!==skill.artList.length){
+          }else if(keep.length!==skill.artList.length||keep.some((key,i)=>key!==skill.artList[i])){
             row={...skill,artList:keep};
             if(list==='fieldArtList'){
               for(let i=1;i<=10;i++)delete row['artId'+i];
@@ -329,7 +360,7 @@
         out[list].push(row);
       }
     }
-    if(mapped.size)out.artList=data.artList.map(a=>mapped.get(String(a?.artId))||a);
+    if(mapped.size||added.length)out.artList=data.artList.map(a=>mapped.get(String(a?.artId))||a).concat(added);
     function owners(units){
       if(!Array.isArray(units))return units;
       return units.map(u=>{

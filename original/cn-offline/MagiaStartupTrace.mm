@@ -329,7 +329,7 @@ void mgactive::reportHit(bool shield,int amount) {
                [NSString stringWithFormat:@"amount=%d",amount]);
 }
 
-// The CN92 game stores these three dispatch entries in writable __DATA.
+// The CN92 game stores these battle dispatch entries in writable __DATA.
 // Never change page permissions or executable instructions.
 extern "C" NSDictionary *magiaHitSkills(void) {
     using namespace mgactive;
@@ -337,16 +337,47 @@ extern "C" NSDictionary *magiaHitSkills(void) {
     static NSDictionary *available;
     if(available)return available;
     available=@{};
-    const unsigned calls[]={0x195fcc,0x196028,0x2bd610,0x2c1154,0x2bdd70};
+    const unsigned calls[]={0x195fcc,0x196028,0x2bd610,0x2c1154,0x2bdd70,0x2bd4d8,0x2bd5c4,0x2be450,0x2be650,0x2beae8,0x2beafc};
     for(unsigned call:calls){
         unsigned op=0;
         if(!field((uintptr_t)image,call,op)||op!=0xd63f0100)return available;
     }
-    const unsigned slots[]={0xf75098,0xf87ba0,0xf87bc0};
-    const unsigned original[]={0x11ded0,0x1bbdcc,0x1bbdec};
-    Setter handlers[]={mgactive::setTrigger,mgactive::setDamage,mgactive::setGaugeMp};
-    for(unsigned i=0;i<3;++i){
-        vm_address_t address=(vm_address_t)(image+slots[i]),start=address;
+    struct Dispatch { unsigned slot,original; uintptr_t handler; };
+    Dispatch slots[]={
+        {0xf75098,0x11ded0,(uintptr_t)mgactive::setTrigger},
+        {0xf87ba0,0x1bbdcc,(uintptr_t)mgactive::setDamage},
+        {0xf87bc0,0x1bbdec,(uintptr_t)mgactive::setGaugeMp},
+        {0xf87b80,0x1bbd8c,(uintptr_t)mgactive::resultUnit},
+        {0xf61d80+104,0x23d84,(uintptr_t)mgactive::discType},
+        {0xf67750+96,0xbc9c0,(uintptr_t)mgactive::combatAlignment},
+        {0xf7f738+96,0xbc9c0,(uintptr_t)mgactive::combatAlignment},
+        {0xf9be80+96,0xbc9c0,(uintptr_t)mgactive::combatAlignment},
+        // Attack, Magia, Doppel, skill, pursuit and counter tickets.
+        {0xf61d80+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        {0xf5c020+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        {0xf57498+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        {0xfa0bb0+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        {0xf6b0f0+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        {0xf92d20+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        {0xf88ce0+40,0x23d24,(uintptr_t)mgactive::ticketUnit},
+        // CN debuff classes sharing the same native resolve implementation.
+        {0xfabeb0+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf588b0+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf73128+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf6e4e8+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf5cfc8+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf6cf80+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf6e828+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf57730+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf9e660+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf80b48+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf95da8+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf9ac28+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf8b738+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff},
+        {0xf95e48+32,0x2b634c,(uintptr_t)mgactive::resolveDebuff}
+    };
+    for(const auto &d:slots){
+        vm_address_t address=(vm_address_t)(image+d.slot),start=address;
         vm_size_t size=0;
         vm_region_basic_info_data_64_t info={};
         mach_msg_type_number_t n=VM_REGION_BASIC_INFO_COUNT_64;
@@ -354,10 +385,10 @@ extern "C" NSDictionary *magiaHitSkills(void) {
         kern_return_t ok=vm_region_64(mach_task_self(),&start,&size,VM_REGION_BASIC_INFO_64,
                                      (vm_region_info_t)&info,&n,&object);
         if(object!=MACH_PORT_NULL)mach_port_deallocate(mach_task_self(),object);
-        Setter current=nullptr;
+        uintptr_t current=0;
         if(ok!=KERN_SUCCESS||start>address||size<address-start+sizeof current||
            !(info.protection&VM_PROT_WRITE)||(info.protection&VM_PROT_EXECUTE)||
-           !field((uintptr_t)image,slots[i],current)||current!=entry<Setter>(original[i])){
+           !field((uintptr_t)image,d.slot,current)||current!=(uintptr_t)(image+d.original)){
             magiaStage(@"battle",@"hit_bind",NO,@"CN92 dispatch mismatch");
             return available;
         }
@@ -365,8 +396,13 @@ extern "C" NSDictionary *magiaHitSkills(void) {
     NSMutableDictionary *ids=[NSMutableDictionary dictionary];
     for(int key:shieldIds)ids[@(key).stringValue]=@"BARRIER";
     for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
-    for(unsigned i=0;i<3;++i)
-        std::memcpy(const_cast<unsigned char*>(image)+slots[i],&handlers[i],sizeof(Setter));
+    for(int key:keepIds)ids[@(key).stringValue]=@"NO_COST_CHARGE";
+    for(int key:superiorIds)ids[@(key).stringValue]=@"IMITATE_ATTRIBUTE";
+    for(int key:reflectIds)ids[@(key).stringValue]=@"REFLECT_DEBUFF";
+    for(const auto &m:modifiers)
+        ids[@(m.key).stringValue]=@{@"sub":[NSString stringWithUTF8String:m.sub],@"effect":@(m.amount)};
+    for(const auto &d:slots)
+        std::memcpy(const_cast<unsigned char*>(image)+d.slot,&d.handler,sizeof d.handler);
     available=[ids copy];
     magiaStage(@"battle",@"hit_bind",YES,@"CN92");
     return available;
