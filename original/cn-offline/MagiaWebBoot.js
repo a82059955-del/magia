@@ -196,14 +196,14 @@
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
   }
-  // Conservative CN fallback for effect families lacking dedicated exports.
+  // CN 2.2.1 fallback based on SkillDataPackTable and the native sub tables.
   // Match both fields: e.g. WEAK_WATER and MP_PLUS_BLAST exist on CN.
   const suspect32={
     BUFF:/^ATTACK_(FIRE|WATER|TIMBER|LIGHT|DARK)$/,
     DEBUFF:/^(WEAK_(FIRE|TIMBER|LIGHT|DARK|VOID)|ADD_DAMAGE)$/,
     CONDITION_GOOD:/^(BARRIER|NO_COST_CHARGE|MP_PLUS_DAMAGED|IMITATE_ATTRIBUTE|REFLECT_DEBUFF)$/,
     CONDITION_BAD:/^DAMAGE_UP_BAD_NUM$/,
-    BUFF_DYING:/^(ATTACK|DEFENSE)$/,
+    IGNORE:/^CONDITION_BAD$/,
     DAMAGE:/^ALLY$/,
     TURN_ALLY:/^BUFF$/,
     TURN_ENEMY:/^DEBUFF$/

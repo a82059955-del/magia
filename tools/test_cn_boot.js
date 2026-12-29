@@ -111,6 +111,18 @@ assert(!JSON.stringify(traces).includes('private'))
 {
  const project=Function('window',source.slice(source.indexOf('const suspect32'),
    source.indexOf('async function prepareEnemies32'))+'return questEffects32')({})
+ // CN SkillDataPackTable[9] selects the standard buff handler with
+ // trigger 2. Keep BUFF_DYING intact for QbUnit::resetParameter.
+ const lowHp={artId:330202905,code:'BUFF_DYING',sub:'ATTACK',target:'SELF',
+   effect:300,growPoint:20,rate:1000,turn:3}
+ const pass={artList:[lowHp,{...lowHp,artId:330203005,sub:'DEFENSE',effect:600}],
+   memoriaList:[{memoriaId:1,artList:[330202905,330203005]}],
+   playerList:[{memoriaList:[1]}]}
+ assert.deepEqual(project(pass,1),pass)
+ const cleanse={artList:[{artId:630320800,code:'IGNORE',sub:'CONDITION_BAD'},
+   {artId:200301000,code:'REVOKE',sub:'BAD'},{artId:7,code:'IGNORE',sub:'POISON'}],
+   memoriaList:[{memoriaId:170000,artList:[630320800,200301000,7]}]}
+ assert.deepEqual(project(cleanse,1).memoriaList[0].artList,[200301000,7])
  for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){
    const other=align==='FIRE'?'WATER':'FIRE'
    const art={artId:310421408,code:'BUFF',sub:'ATTACK_'+align,target:'CONNECT',effect:225,growPoint:25,turn:1}
