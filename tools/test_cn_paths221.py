@@ -26,6 +26,13 @@ with TemporaryDirectory() as td:
     (tmp/'wrap.c').write_text('''
 #include "MagiaResources.h"
 #include "MagiaNative22.h"
+int movies(const char *root){
+    MG221Stats r={0};
+    mg34movies(root,"","bundle","char",&r);
+    mg34movies(root,"magica/","bundle","other",&r);
+    return r.failed?-1:(int)r.linked;
+}
+int form(int d,int b,int side,int kind){return mg34battle(d,b,"150200",side,kind);}
 int stage(int d,int b,const char *id){return mg32battle(d,b,id,1);}
 int player(int d,int b,const char *id){return mg32battle(d,b,id,0);}
 int run(const char *root,int i,const char *prefix){
@@ -122,6 +129,34 @@ int check(const char *root,const char *name){
             assert (dst/(stem+'1.png')).samefile(src/(stem+'1.png'))
             assert (dst/(stem+'.vfxj')).exists()
             assert not f(a,b,ident.encode())
+    for side,tag,kind in [(0,'m_r',1),(0,'d_r',2),(1,'m_l',1)]:
+        stem='mini_150200_'+tag
+        assert lib.form(a,b,side,kind)==-1
+        (src/(stem+'.ExportJson.gz')).write_bytes(gzip.compress(b'{"form":1}'))
+        for suffix in ('0.plist','0.png','1.plist','.vfxj'):
+            (src/(stem+suffix)).write_bytes(content(suffix))
+        assert lib.form(a,b,side,kind)==0
+        (src/(stem+'1.png')).write_bytes(content('1.png'))
+        assert lib.form(a,b,side,kind)==1
+        assert (dst/(stem+'.ExportJson')).read_bytes()==b'{"form":1}'
+        assert (dst/(stem+'1.png')).samefile(src/(stem+'1.png'))
     os.close(a);os.close(b)
+    char=tmp/'resource/movie/char'
+    story=tmp/'magica/resource/movie/other'
+    (char/'low').mkdir(parents=True)
+    (story/'high').mkdir(parents=True)
+    payload=b'CRID'+bytes(60)
+    (char/'movie_1502.usm').write_bytes(payload)
+    (char/'low/movie_1502.usm').write_bytes(payload+b'low')
+    (story/'high/story.usm').write_bytes(payload)
+    (story/'high/bad.usm').write_bytes(b'invalid')
+    (story/'high/part.usm.aaa').write_bytes(payload)
+    (story/'high/link.usm').symlink_to(story/'high/story.usm')
+    assert lib.movies(os.fsencode(tmp))==3
+    assert lib.movies(os.fsencode(tmp))==0
+    assert (char/'high/movie_1502.usm').samefile(char/'movie_1502.usm')
+    assert (char/'low/movie_1502.usm').read_bytes()==payload+b'low'
+    assert (story/'story.usm').samefile(story/'high/story.usm')
+    assert not any((story/x).exists() for x in ('bad.usm','link.usm','part.usm.aaa'))
     os.chdir(original)
     print('V22.1 paths passed:',len(pairs),'synthetic aliases')

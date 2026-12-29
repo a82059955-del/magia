@@ -331,12 +331,14 @@ void mgactive::reportHit(bool shield,int amount) {
 
 // The CN92 game stores these battle dispatch entries in writable __DATA.
 // Never change page permissions or executable instructions.
-extern "C" NSDictionary *magiaHitSkills(void) {
+// Discovery must not modify the dispatch table. Revalidate ownership before
+// each transition, including restoration when the native battle closes.
+static NSDictionary *hitDispatch34(int enable) {
     using namespace mgactive;
     if(!image||![NSThread isMainThread])return @{};
-    static NSDictionary *available;
-    if(available)return available;
-    available=@{};
+    static BOOL installed=NO;
+    if(!installed&&enable==0)return @{};
+    NSDictionary *available=@{};
     const unsigned calls[]={0x195fcc,0x196028,0x2bd610,0x2c1154,0x2bdd70,0x2bd4d8,0x2bd5c4,0x2be450,0x2be650,0x2beae8,0x2beafc};
     for(unsigned call:calls){
         unsigned op=0;
@@ -388,7 +390,7 @@ extern "C" NSDictionary *magiaHitSkills(void) {
         uintptr_t current=0;
         if(ok!=KERN_SUCCESS||start>address||size<address-start+sizeof current||
            !(info.protection&VM_PROT_WRITE)||(info.protection&VM_PROT_EXECUTE)||
-           !field((uintptr_t)image,d.slot,current)||current!=(uintptr_t)(image+d.original)){
+           !field((uintptr_t)image,d.slot,current)||current!=(installed?d.handler:(uintptr_t)(image+d.original))){
             magiaStage(@"battle",@"hit_bind",NO,@"CN92 dispatch mismatch");
             return available;
         }
@@ -401,13 +403,19 @@ extern "C" NSDictionary *magiaHitSkills(void) {
     for(int key:reflectIds)ids[@(key).stringValue]=@"REFLECT_DEBUFF";
     for(const auto &m:modifiers)
         ids[@(m.key).stringValue]=@{@"sub":[NSString stringWithUTF8String:m.sub],@"effect":@(m.amount)};
-    for(const auto &d:slots)
-        std::memcpy(const_cast<unsigned char*>(image)+d.slot,&d.handler,sizeof d.handler);
-    available=[ids copy];
-    magiaStage(@"battle",@"hit_bind",YES,@"CN92");
-    return available;
+    if(enable>=0&&installed!=(enable!=0)){
+        for(const auto &d:slots){
+            uintptr_t value=enable?d.handler:(uintptr_t)(image+d.original);
+            std::memcpy(const_cast<unsigned char*>(image)+d.slot,&value,sizeof value);
+        }
+        installed=enable!=0;
+        magiaStage(@"battle",@"hit_bind",YES,installed?@"CN92":@"restored");
+    }
+    return [ids copy];
 }
-
+extern "C" NSDictionary *magiaHitSkills(void) {
+    return hitDispatch34(-1);
+}
 
 void mgactive::Active::report(int skillId,int amount) {
     magiaStage(@"battle",@"active_resolve",YES,[NSString stringWithFormat:@"skill=%d applied=%d",skillId,amount]);
@@ -454,13 +462,28 @@ extern "C" void magiaActiveSkills(NSString *response) {
     }
     unsigned token=++activeGeneration;
     mgactive::resetHits();
-    if(!response||!mgactive::image||
-       (![response containsString:@"100022215"]&&![response containsString:@"310322601"]))return;
+    if(!mgactive::image)return;
+    if(!response){hitDispatch34(0);return;}
     NSDictionary *root=[NSJSONSerialization JSONObjectWithData:[response dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
     if(![root isKindOfClass:NSDictionary.class]||![root[@"body"] isKindOfClass:NSDictionary.class])return;
     NSDictionary *body=root[@"body"];
     for(NSString *key in @[@"playerList",@"memoriaList",@"artList"])
         if(![body[key] isKindOfClass:NSArray.class])return;
+    NSDictionary *ids=magiaHitSkills();
+    BOOL needHits=NO;
+    for(NSDictionary *art in body[@"artList"]){
+        if(![art isKindOfClass:NSDictionary.class]||![art[@"artId"] isKindOfClass:NSNumber.class])continue;
+        id mapping=ids[[art[@"artId"] stringValue]];
+        if(!mapping)continue;
+        if(([mapping isKindOfClass:NSString.class]&&[art[@"code"] isEqual:@"CONDITION_GOOD"]&&
+            [art[@"sub"] isEqual:@"MP_PLUS_BLAST"])||
+           ([mapping isKindOfClass:NSDictionary.class]&&[art[@"code"] isEqual:@"DEBUFF"]&&
+            [art[@"sub"] isEqual:@"WEAK_WATER"]&&[art[@"effect"] isEqual:@0])){
+            needHits=YES;break;
+        }
+    }
+    hitDispatch34(needHits?1:0);
+    magiaStage(@"battle",@"dispatch34",YES,needHits?@"adapted":@"native");
     NSMutableSet *markers=[NSMutableSet set];
     for(NSDictionary *art in body[@"artList"])
         if([art isKindOfClass:NSDictionary.class]&&[art[@"code"] isEqual:@"OTHER"]&&art[@"artId"])

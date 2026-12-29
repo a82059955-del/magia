@@ -4,6 +4,54 @@
 #include <strings.h>
 #include <stdio.h>
 
+// CRI opens files directly. Resolve only quality variants of the same USM
+// within one category. Never treat archive fragments as a playable movie.
+static inline int mg34usm(int fd){
+    struct stat st;
+    char sig[4];
+    return fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>32&&
+        pread(fd,sig,4,0)==4&&!memcmp(sig,"CRID",4);
+}
+static inline void mg34movies(const char *base,const char *prefix,const char *bundle,
+                              const char *group,MG221Stats *stats){
+    char path[96];
+    snprintf(path,sizeof path,"%sresource/movie/%s",prefix,group);
+    int dirs[3]={mgOpen(base,path,1),-1,-1};
+    if(dirs[0]<0)return;
+    int orig[3]={mgOpen(bundle,path+strlen(prefix),1),-1,-1};
+    const char *quality[]={"","high","low"};
+    for(int i=1;i<3;i++){
+        dirs[i]=mg221dir(dirs[0],quality[i]);
+        orig[i]=mg221child(orig[0],quality[i]);
+    }
+    for(int i=0;i<3;i++){
+        if(dirs[i]<0)continue;
+        int copy=dup(dirs[i]);
+        if(copy<0){stats->failed++;continue;}
+        DIR *list=fdopendir(copy);
+        if(!list){close(copy);stats->failed++;continue;}
+        struct dirent *e;
+        while((e=readdir(list))){
+            const char *name=e->d_name;
+            if(!mg221safe(name)||!mg221suffix(name,".usm"))continue;
+            int fd=openat(dirs[i],name,O_RDONLY|O_NONBLOCK|O_NOFOLLOW);
+            int valid=mg34usm(fd);
+            if(fd>=0)close(fd);
+            if(!valid){stats->rejected++;continue;}
+            for(int j=0;j<3;j++){
+                if(i==j||dirs[j]<0||mg221has(orig[j],name)||mg221has(dirs[j],name))continue;
+                if(!linkat(dirs[i],name,dirs[j],name,0))stats->linked++;
+                else if(errno!=EEXIST)stats->failed++;
+            }
+        }
+        closedir(list);
+    }
+    for(int i=0;i<3;i++){
+        if(dirs[i]>=0)close(dirs[i]);
+        if(orig[i]>=0)close(orig[i]);
+    }
+}
+
 // Only non-executable game data may shadow a bundled asset. Never expose
 // arbitrary Documents paths, databases, symlinks, scripts, HTML or saves.
 static inline int mgResourceAllowed(const char *path) {
@@ -15,6 +63,9 @@ static inline int mgResourceAllowed(const char *path) {
     }
     static const char *const groups[]={"image_native/","sound_native/","scenario/","movie/",
         "live2d/","image/","model/","effect/","chara/","sound/"};
+    if(mg221suffix(path,".usm"))return mg221safe(path)&&
+        (!strncmp(path,"resource/movie/char/",20)||!strncmp(path,"resource/movie/other/",21)||
+         !strncmp(path,"resource/image_native/mini/movie/",33));
     int found=0;
     for (size_t i=0;i<sizeof groups/sizeof *groups;i++)
         if (!strncmp(path+9,groups[i],strlen(groups[i]))) found=1;
@@ -57,6 +108,7 @@ static inline int mgResourceAt(const char *base,const char *path) {
         int image=!strcasecmp(dot,".jpg") || !strcasecmp(dot,".jpeg") || !strcasecmp(dot,".png");
         off_t size=0;
         if (!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>0 &&
+            (!mg221suffix(path,".usm")||mg34usm(fd)) &&
             (!image || mgCheckFile(fd,NULL,&size))) return fd;
         close(fd);
     }

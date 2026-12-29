@@ -282,10 +282,41 @@ DISPLAY=r"""const mgDisplay20=(()=>{
 })()
 """
 
+def selectable34(source):
+    # Resolve the selected card before CN builds buttons, stats or the SD view.
+    # Do not select a replacement character or submit a draw on a stale choice.
+    anchor='this.selectablePieceIdList=this.selectableCardId=null;'
+    normalize=r"""if(a.gachaType.indexOf("SELECTABLE")>=0&&a.gachaType.indexOf("MEMORIA")<0){
+      this.dispCharaIndex=0;
+      var pick34=b.selectableChara&&b.selectableChara[a.id];
+      var card34=pick34?pick34.cardId:a.gachaGroup&&a.gachaGroup.cardId;
+      var match34=Array.isArray(a.selectableCharaList)&&a.selectableCharaList.find(function(row){
+        return row&&row.defaultCard&&/^[1-9][0-9]*$/.test(String(card34))&&String(row.defaultCardId)===String(card34)
+      });
+      b.selectableCharaData=b.selectableCharaData||{};
+      delete b.selectableCharaData[a.id];
+      if(match34&&(!pick34||String(pick34.gachaId)===String(a.id))){
+        b.selectableCharaData[a.id]={cardName:match34.name,title:match34.title,cardId:Number(match34.defaultCardId)};
+        b.selectableChara=b.selectableChara||{};
+        b.selectableChara[a.id]=Object.assign({},pick34,{gachaId:a.id,cardId:Number(match34.defaultCardId)});
+      }else{
+        if(pick34)delete b.selectableChara[a.id];
+        if(a.gachaGroup)a.gachaGroup=Object.assign({},a.gachaGroup,{cardId:null});
+      }
+    }"""
+    source=once(source,anchor,anchor+normalize)
+    return once(source,'var c=d.findWhere(a.selectableCharaList,{defaultCardId:this.selectableCardId}),c={attack:',
+        'var c=(a.selectableCharaList||[]).find(row=>row&&String(row.defaultCardId)===String(this.selectableCardId));'
+        'if(!c||!c.defaultCard){this.selectableCardId=null;return}c={attack:')
+
+
 def stage(root,audit=False):
     previous(root,audit=audit)
     d=Path(root)/'www/magica'
     # Work only on the staging copy. Keep the CN raw scenario tree and player.
+    top=d/'js/view/gacha/GachaTopView2.js'
+    if top.is_file():
+        top.write_text(selectable34(top.read_text(encoding='utf8')),encoding='utf8')
     collection=d/'js/collection/CharaCollection.js'
     collection.write_text(collection.read_text().replace('window.mg97.character(this.model.charaId),',''))
     archive=d/'js/collection/StoryCollection.js'

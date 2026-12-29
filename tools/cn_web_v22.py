@@ -22,8 +22,8 @@ try{
 DRAW22=DRAW22.replace('mg21_draw','mg22_draw').replace('if(fallback)b.', 'if(fallback&&sent)b.').replace('cleanup();b.end','cleanup();if(sent)b.end')
 
 MOVIE=r""" // CN registers pushSceneMovie (351) but no 353.
- const opening=c==='game:353,resource/movie/other/op_movie3.usm'||c==='game:351,resource/movie/other/op_movie3.usm'
- if(opening)c='game:351,resource/movie/other/op_movie3.usm'
+ if(c.startsWith('game:353,'))c='game:351,'+c.slice(9)
+ const opening=c==='game:351,resource/movie/other/op_movie3.usm'
  const sent=window.__mgDisplay20?.(c)===true
  if(!done)timer=setTimeout(recover,sent?240000:0)
  if(opening&&sent&&!done){
@@ -143,7 +143,18 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
           'async function connectStorage(){\n if(window.__mgIO33)return window.__mgIO33')
     source=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaSlots.js').read_text(encoding='utf8')
     patch('engine.js','async function run(){',source+'\nasync function run(){')
-    patch('engine.js','const session=await setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})',
-          'await launchSlots33(P,catalog)\n const session=await setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})\n bindSession33(session)')
+    # Prefer the existing 32-part raw bank for large full profiles. Preserve
+    # mandatory cleared-history encoding and all CAS/readback checks.
+    engine=base/'engine.js'
+    text=engine.read_text(encoding='utf8')
+    if 'var prepared = typeof nativeJson' in text:
+        text=once(text,'var prepared = typeof nativeJson', "var prepared = profile.kind!=='full-unlock' && typeof nativeJson")
+    text=once(text,'split(raw,LEGACY_PARTS)',"split(raw,profile.kind==='full-unlock'?MAX_PARTS:LEGACY_PARTS)")
+    # Retain the runtime callback in the newer packaging input.
+    call='const session=await setupGame(P,S,catalog'
+    full=call+',function(runtime){window.mgQuestRuntime=runtime})'
+    call=full if full in text else call+')'
+    text=once(text,call,'await launchSlots33(P,catalog)\n '+call+'\n bindSession33(session)')
+    engine.write_text(text,encoding='utf8')
     patch('engine.js','document.close();window.mgQuest101.bind();window.mg97.bind()',
           'document.close();window.mgQuest101.bind();window.mg97.bind();slotEntry33()')

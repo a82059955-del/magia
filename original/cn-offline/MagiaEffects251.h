@@ -53,8 +53,13 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
     magiaStage(@"resource",@"spfx_file251",ok,[NSString stringWithFormat:@"name=%@ source=%@ bytes=%lu",name,mode,(unsigned long)raw.length]);
     return ok;
 }
-static BOOL config251(int dir,int bundle,NSString *name,NSMutableOrderedSet *effects){
-    NSData *raw=part251(bundle,name,2097152)?:part251(dir,name,2097152);
+static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrderedSet *effects){
+    NSData *raw=part251(bundle,name,2097152)?:part251(dir,name,2097152)?:part251(src,name,2097152);
+    const unsigned char *bytes=raw.bytes;
+    NSUInteger n=raw.length;
+    while(n&&!bytes[n-1])--n;
+    NSUInteger start=n>=3&&!memcmp(bytes,"\xef\xbb\xbf",3)?3:0;
+    if(start||n!=raw.length)raw=[raw subdataWithRange:NSMakeRange(start,n-start)];
     NSDictionary *json=raw?[NSJSONSerialization JSONObjectWithData:raw options:0 error:NULL]:nil;
     NSArray *groups=[json isKindOfClass:NSDictionary.class]?json[@"spark_gear_data"]:nil;
     if(![groups isKindOfClass:NSArray.class]||groups.count>2048)return NO;
@@ -72,14 +77,16 @@ static BOOL config251(int dir,int bundle,NSString *name,NSMutableOrderedSet *eff
     }
     return YES;
 }
-static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle){
+static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle,int variant){
+    NSString *tag=variant==1?@"m_":variant==2?@"d_":@"";
     BOOL mini=ident!=nil;
     BOOL packaged=mini&&!battle&&mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])&&
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.png",ident] UTF8String])&&
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]);
     if(battle){
-        BOOL ready=mg32battle(parent,bundle,ident.UTF8String,enemy);
-        magiaStage(@"resource",enemy?@"enemy_sd32":@"player_sd32",ready,ident);
+        int ready=mg34battle(parent,bundle,ident.UTF8String,enemy,variant);
+        if(ready<0)return nil;
+        magiaStage(@"resource",enemy?@"enemy_sd32":@"player_sd32",ready,[ident stringByAppendingString:tag]);
         if(!ready)return nil;
     }else if(!packaged&&(parent<0||!mg22prepare(parent,ident.UTF8String,bundle)||(!mini&&!mg22backImage(parent))))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
@@ -95,13 +102,24 @@ static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy,BOOL
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
     NSMutableOrderedSet *effects=[NSMutableOrderedSet orderedSet];
     NSMutableArray *paths=[NSMutableArray array];
-    NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_%@.vfxj",ident,enemy?@"l":@"r"]]:
+    NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_%@%@.vfxj",ident,tag,enemy?@"l":@"r"]]:
         @[@"Gacha_ef00.vfxj",@"Gacha_ef01.vfxj",@"Gacha_ef02.vfxj",@"Gacha_ef03.vfxj",
           @"Gacha_ef04.vfxj",@"Gacha_ef05.vfxj",@"Gacha_ef06.vfxj",@"Gacha_ef07.vfxj",@"Gacha_ef10.vfxj"];
     BOOL ok=YES;
     for(NSString *cfg in configs){
-        if(!config251(dir,bundle,cfg,effects)){
-            magiaStage(@"resource",@"spfx_config251",NO,cfg);ok=NO;break;
+        if(!config251(dir,src,bundle,cfg,effects)){
+            magiaStage(@"resource",@"spfx_config251",NO,cfg);
+            if(!battle){ok=NO;break;}
+            // When a battle config cannot be parsed (e.g. 710300_l), leave
+            // interpretation to CN, but prepare its exact numbered siblings.
+            [effects removeAllObjects];
+            for(int i=0;i<64;i++){
+                NSString *file=[NSString stringWithFormat:@"%@_ef%02d.vfxb",cfg.stringByDeletingPathExtension,i];
+                if(mg221has(bundle,file.UTF8String)||mg221has(dir,file.UTF8String)||mg221has(src,file.UTF8String))
+                    [effects addObject:file];
+            }
+            ok=effects.count>0;
+            magiaStage(@"resource",@"spfx_siblings34",ok,cfg);
         }
     }
     MG261Change changes[64];
@@ -128,5 +146,20 @@ static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy,BOOL
     }
     if(dir>=0)close(dir);
     if(src>=0)close(src);
-    return ok&&paths.count?paths:nil;
+    return ok&&(battle||paths.count)?paths:nil;
+}
+
+// Each form has its own skeleton, atlases and rollback boundary. Never
+// substitute the base model for a missing Magia or Doppel animation.
+static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle){
+    NSArray *base=prepareForm34(parent,bundle,ident,enemy,battle,0);
+    if(!battle)return base;
+    NSMutableOrderedSet *all=[NSMutableOrderedSet orderedSet];
+    if(base)[all addObjectsFromArray:base];
+    BOOL found=base!=nil;
+    for(int form=1;form<=2;form++){
+        NSArray *extra=prepareForm34(parent,bundle,ident,enemy,YES,form);
+        if(extra){found=YES;[all addObjectsFromArray:extra];}
+    }
+    return found?all.array:nil;
 }

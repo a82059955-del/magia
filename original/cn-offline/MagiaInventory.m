@@ -109,7 +109,7 @@ int magiaResourceOpen(const char *path) {
     NSString *bundle=NSBundle.mainBundle.resourcePath;
     char mapped[512];
     int family=mg221map(path,mapped);
-    if (image||family>=0) fd=mgResourceAt(bundle.fileSystemRepresentation,path);
+    if (image||family>=0||mg221suffix(path,".usm")) fd=mgResourceAt(bundle.fileSystemRepresentation,path);
     if (fd>=0) return fd;
     if (family>=0) {
         fd=mg221fallback(base.fileSystemRepresentation,path);
@@ -315,7 +315,7 @@ static void scan(BOOL changed) {
         if(audit.db)record24(&audit,@"support",rel,url,n,[a[NSURLLinkCountKey] intValue]);
 #endif
         // Keep path counts, but count the bytes of native hard links only once.
-        if ([rel hasPrefix:@"resource/image_native/"] || [rel hasPrefix:@"magica/resource/image_native/"]) {
+        if ([group isEqual:@"movie"] || [rel hasPrefix:@"resource/image_native/"] || [rel hasPrefix:@"magica/resource/image_native/"]) {
             struct stat info;
             if(!lstat(url.fileSystemRepresentation,&info)&&info.st_nlink>1){
                 NSNumber *inode=@(info.st_ino);
@@ -387,6 +387,13 @@ void magiaInventoryStart(int changed) {
                 [NSString stringWithFormat:@"family=%s roots=%d seen=%u count_gap=%u linked=%u kept=%u bundle=%u invalid=%u failed=%u texture=%u",
                  mg221Families[i].legacy,roots,stats.seen,gap,stats.linked,stats.existing,stats.bundled,stats.rejected,stats.failed,stats.texture]);
         }
+        MG221Stats movies={0};
+        for(NSString *prefix in @[@"",@"magica/"])
+            for(NSString *group in @[@"char",@"other"])
+                mg34movies(base.fileSystemRepresentation,prefix.UTF8String,bundle.fileSystemRepresentation,
+                           group.UTF8String,&movies);
+        magiaStage(@"resource",@"usm34",!movies.failed&&!movies.rejected,
+            [NSString stringWithFormat:@"linked=%u invalid=%u failed=%u",movies.linked,movies.rejected,movies.failed]);
         magiaWebIndexBuild();
         scan(changed!=0);
     }});
