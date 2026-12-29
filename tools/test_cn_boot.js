@@ -101,10 +101,13 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.deepEqual(out.connectList[0].artList,[2])
  assert.deepEqual(out.doppelList[0].artList,[2])
  assert.equal(JSON.stringify(payload),saved)
- const first=w.__mgBattleAPI(end,'{}')
- const retry=w.__mgBattleAPI(end,'{}')
+ const report=JSON.stringify({userQuestBattleResultId:req.questId})
+ await assert.rejects(w.__mgBattleAPI(end,'{"userQuestBattleResultId":"different"}'))
+ await assert.rejects(w.__mgBattleAPI(end,'{}'))
+ const first=w.__mgBattleAPI(end,report)
+ const retry=w.__mgBattleAPI(end,report)
  assert.equal(await first,await retry)
- assert.equal(await first,await w.__mgBattleAPI(end,'{}'))
+ assert.equal(await first,await w.__mgBattleAPI(end,report))
  await assert.rejects(w.__mgBattleAPI(end,'{"changed":true}'))
  w.gameCommand('game:272')
  w.gameCommand('game:272')
@@ -130,10 +133,27 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.equal(native.at(-1),c)
  w.iosGame.questAPI=async()=>({status:200,body:payload})
  assert.equal(JSON.parse(await w.__mgBattleAPI(get,'{}')).status,200)
- const stale=w.__mgBattleAPI(end,'{}')
+ const stale=w.__mgBattleAPI(end,report)
  w.gameCommand('game:272')
  assert.equal(w.__mgResumeQuest32(req.questId),true)
  await assert.rejects(stale,/quest closed/)
+ const player={pos:1,cardId:10012,hp:25000}
+ const input={playerList:[player],webData:{gameUser:{userQuestBattleResultId:req.questId},
+    userQuestBattleResultList:[{id:req.questId,questBattle:{questBattleId:row.questBattleId}}]}}
+ let sends=0
+ w.iosGame.questAPI=async(path,body)=>{
+   if(path===get)return {status:200,body:input}
+   sends++
+   assert.equal(JSON.parse(body).userQuestBattleResultId,req.questId)
+   return {status:200,body:{resultCode:'success'}}
+ }
+ const cn={result:'SUCCESSFUL',userQuestBattleResultId:'',playerList:[player],waveList:[]}
+ await assert.rejects(w.__mgBattleAPI(end,JSON.stringify(cn)))
+ await w.__mgBattleAPI(get,'{}')
+ for(const bad of [{userQuestBattleResultId:'another'},{playerList:[{...player,hp:1}]}])
+   await assert.rejects(w.__mgBattleAPI(end,JSON.stringify({...cn,...bad})))
+ await Promise.all([1,2].map(()=>w.__mgBattleAPI(end,JSON.stringify(cn))))
+ assert.equal(sends,1)
  w.gameCommand('game:272')
 })().catch(e=>{console.error(e);process.exitCode=1})
 
@@ -224,6 +244,22 @@ assert(!JSON.stringify(traces).includes('private'))
    assert.equal(project(input,1,true,{}).memoriaList.length,0)
  }
  // V37: reconstruct the two reported markers with mixed and standalone skills.
+ const power={artId:310201103,code:'BUFF',effect:150,growPoint:25,sub:'ATTACK',target:'SELF',turn:1}
+ const water={...power,artId:310221403,sub:'ATTACK_WATER',effect:100}
+ const pair38={artList:[power,water,blast],playerList:[{pos:1,memoriaList:[1502113],align:'WATER'}],
+   memoriaList:[{type:'SKILL',memoriaId:1502113,artList:[power.artId,water.artId,123]},
+     {type:'ABILITY',memoriaId:2,artList:[power.artId]}]}
+ const merged=project(pair38,1011011,true,{})
+ assert.deepEqual(merged.memoriaList[0].artList,[1800000000,123])
+ assert.deepEqual(merged.artList.at(-1),{...power,artId:1800000000,effect:250,growPoint:50})
+ assert.deepEqual(merged.artList[0],power)
+ assert.equal(project({...pair38,artList:[power,{...water,turn:5},blast]},1,true,{}).memoriaList[0].artList.length,3)
+ assert.deepEqual(project({...pair38,playerList:[{align:'FIRE',memoriaList:[1502113]}]},1,true,{}).memoriaList[0].artList,[power.artId,123])
+ const dup={playerList:[{pos:1,memoriaList:[111300,112100,111300,999]}, {pos:2,memoriaList:[111300]}],
+   artList:[blast],memoriaList:[111300,112100].map(memoriaId=>({type:'SKILL',memoriaId,artList:[123]}))}
+ const prepared=project(dup,1011011,true,{})
+ assert.deepEqual(prepared.playerList.map(p=>p.memoriaList),[[111300,112100],[111300]])
+ assert.equal(dup.playerList[0].memoriaList.length,4)
  const markers=[610220700,610320700].map(artId=>({artId,code:'CONDITION_GOOD',
    sub:'IMITATE_ATTRIBUTE',rate:1000,target:'SELF'}))
  const trial={artList:[...markers,blast,{artId:310421410,code:'BUFF',effect:100,sub:'ATTACK_FIRE',target:'SELF'}],

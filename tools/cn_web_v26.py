@@ -201,6 +201,18 @@ DISPLAY=r"""const mgDisplay20=(()=>{
     if(owner26)popActor()
     return false
    }
+   if(op===482&&route()==='MyPage'){
+    let change
+    try{change=JSON.parse(c.slice(9))}catch{return true}
+    // A costume can switch between Cubism 2 and 4. Recreate the actor
+    // at the existing position when its renderer changes.
+    if(change?.key==='metamorphose'&&/^\d{6}$/.test(String(change.id))&&
+       !!owner26!==stock26.has(String(change.id))){
+     popActor()
+     window.gameCommand('game:311,'+JSON.stringify({...change,key:'idle',type:1,txtVisible:'true'}))
+     return true
+    }
+   }
    if(owner26&&[312,481,482].includes(op))return generalStory(c,op)
   }
   if([311,312,481,482].includes(op)&&['ShopTop','QuestBattleSelect'].includes(route()))return generalStory(c,op)
@@ -473,3 +485,141 @@ this.$el.html(this.template({model:m}));
 var img=this.el.querySelector('img[data-nativeimgkey]');
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     finish_story(d)
+    character38(d)
+
+def character38(d):
+    helper=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaCharacter38.js').read_text(encoding='utf8')
+    p=d/'entry.js'
+    s=p.read_text(encoding='utf8')
+    s=once(s,'const mgDisplay20=(()=>{',helper+'\nconst mgDisplay20=(()=>{')
+    s=once(s,"   voice261=show?cue:null","   if(!show)mgCharacter38.hide(cue)\n   voice261=show?cue:null")
+    s=once(s,"  if(!send(c)){owner26=null;layers.delete(312)}","""  const scoped=['MyPage','CharaCollection','CollectionTop','BackgroundSet'].includes(route())
+  if(!send(scoped?mgCharacter38.native(c):c)){
+   owner26=null;layers.delete(312);mgCharacter38.stop();sync();return !scoped
+  }""")
+    s=once(s,"if(owner26&&[312,481,482].includes(op))return generalStory(c,op)",
+        "if(owner26&&[312,481,482].includes(op))return generalStory(op===481?mgCharacter38.native(c):c,op)")
+    s=once(s,'function gameCommand(c){',"""function gameCommand(c){
+  c=mgCharacter38.command(c)
+  if(c==='game:121'||c==='game:312'||typeof c==='string'&&c.startsWith('game:311,'))mgCharacter38.stop()""")
+    s=once(s,"    const cue=c.slice(9)","""    const cue=c.slice(9).split(',')[0]
+    if(/^vo_char_/.test(cue)&&/^#\\/(CharaCollection|CollectionTop|BackgroundSet)/.test(location.hash)){
+      window.mg99?.command?.('game:120,'+cue)
+      mgCharacter38.show(cue,true)
+    }""")
+    s=once(s,"      window.homeVoice?.(cue,'direct')","      if(window.homeVoice?.(cue,'direct')===true)return")
+    s=once(s,"   if(voice.slice(8,12)!==active.slice(0,4))return","""   if(voice.slice(8,12)!==active.slice(0,4)){
+     if(partner?.outfit?.slice(0,4)!==voice.slice(8,12))return
+     pending=null;mgTalk.stop()
+     const line=window.mgLines?.[voice],refs=partner.internalModel.settings.json.FileReferences
+     if(line){
+       const face=refs.Expressions?.findIndex(x=>x.File.split('/').pop()===line[1]?.split('/').pop())
+       if(face>=0)Promise.resolve(partner.expression(face)).catch(()=>{})
+       for(const [group,list] of Object.entries(refs.Motions||{})){
+         const i=list.findIndex(m=>m.File.endsWith('motion_'+String(line[2]).padStart(3,'0')+'.motion3.json'))
+         if(i>=0){Promise.resolve(partner.motion(group,i,3)).catch(()=>{});break}
+       }
+     }
+     window.mgVoice?.play(voice,'talk')
+     if(mgTalk.pref.sub)mgCharacter38.show(voice,true)
+     return true
+   }""")
+    s=once(s,"   if(host.dataset.pending!=='yes')deliver()", """   if(host.dataset.pending!=='yes')deliver()
+   return true""")
+    s=once(s,"   if(mgTalk.fromGame(event.voice,event.source)){","""   if(!mgTalk.fromGame(event.voice,event.source)){
+     mgTalk.stop();window.mgVoice?.play(event.voice,'talk')
+   }else{""")
+    s=once(s,"return window.homeVoice?.(data.voice,'touch',data.id)","return window.homeVoice?.(data.voice||data.key,'touch',data.id)")
+    s=once(s,"   if(!ok)try{\n    const ids=await window.webkit.messageHandlers.magiaPacks","   try{\n    const ids=await window.webkit.messageHandlers.magiaPacks")
+    s=once(s,'looseModels18.add(id)',"""{
+     looseModels18.add(id)
+     const cid=id.slice(0,4)
+     if(!data.has(cid))data.set(cid,{id:cid,models:[],image:'collection/'+cid+'.png'})
+     const models=data.get(cid).models
+     if(!models.some(m=>m[0]===id))models.push([id,'服装 '+id.slice(4),false])
+    }""")
+    s=once(s,'  const entry=(await index(\'5\'))[id]',"""  const entry=(await index('5').catch(()=>({})))[id]""")
+    s=once(s,"   if(!available(requested.slice(0,4)).length)expansion.then(()=>{if(!expanded){requested=gameModel;displayOnly='';restore()}})","")
+    s=once(s,"   if(!data.has(requested.slice(0,4)))return","""   if(!available(requested.slice(0,4)).includes(requested)){
+     const wanted38=requested
+     expansion.then(()=>{
+       if(gameModel!==incoming||requested!==wanted38||location.hash.split('?')[0]!=='#/MyPage')return
+       if(!outfits().length&&displayOnly){displayOnly='';requested=gameModel}
+       if(!outfits().includes(requested))window.__mgStory18?.('fallback',requested)
+       if(!outfits().length&&/^[0-9]{6}$/.test(requested)&&data.has(requested.slice(0,4))){
+         const list=data.get(requested.slice(0,4)).models
+         if(!list.some(m=>m[0]===requested))list.push([requested,'服装 '+requested.slice(4),false])
+         // Probe the actual path even when an import has no ZIP entry.
+         looseModels18.add(requested)
+       }
+       restore()
+       if(!displayOnly&&info.key&&info.key!=='idle')window.homeVoice(info.key,'greeting',incoming)
+     })
+     return
+   }""")
+    s=once(s," function clearUrls(list)", """ async function homeModel38(id,tmp,valid){
+   const from=src=>PIXI.live2d.Live2DModel.from(src,{autoInteract:false,motionPreload:'IDLE'})
+   if(mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
+   if(valid()&&looseModels18.has(id)){
+     for(const folder of ['live2d_v4','live2d']){
+       if(!valid())return
+       try{return await from(location.origin+'/magica/resource/image_native/'+folder+'/'+id+'/model.model3.json')}catch{}
+     }
+   }
+   if(!valid())return
+   const src=await mgStagePacks.model(id,tmp,valid)
+   if(valid()&&src)return from(src)
+   throw Error('模型不可用')
+ }
+ function clearUrls(list)""")
+    for ident,indent in [('id','       '),('sub','         ')]:
+        pos=s.index(indent+'const src=remote?await mgStagePacks.model('+ident+',tmp,valid)')
+        end=s.index(indent+'if(!valid()){next.destroy',pos)
+        s=s[:pos]+indent+'const next=await homeModel38('+ident+',tmp,valid)\n'+indent+'if(!next)return\n'+s[end:]
+    s=once(s,"   mount(outfits().includes(chosen)?chosen:standard())","   mount(!displayOnly&&outfits().includes(requested)?requested:outfits().includes(chosen)?chosen:standard())")
+    s=once(s,"   if(!id.endsWith('00'))return ''","   if(!id.endsWith('00')&&!pairs.has(id))return ''")
+    s=once(s,"    if(!r.actor&&valid()&&looseModels18.has(id)){","    if(!r.actor&&valid()&&/^\\d{6}$/.test(id)){")
+    s=once(s,"     catch(e){if(valid())console.warn('live2d25',id,e)}","""     catch(e){if(valid())try{r.actor=await from(location.origin+'/magica/resource/image_native/live2d/'+id+'/model.model3.json')}catch{}}""")
+    s=once(s,"if(!mgLocalModels.has(use))return release(r)","""if(!mgLocalModels.has(use)){
+     if(valid()&&panel.offsets99&&r.slot===0)box.style.background='url("/magica/collection/'+id.slice(0,4)+'.png") no-repeat '+(panel.offsets99[0]*100)+'% center / contain'
+     return release(r)
+    }""")
+    s=once(s,"   pose(data.voice||data.key,data.id)","""   const cue=data.voice||data.key
+   if(/^vo_char_/.test(cue)){pose(cue,data.id);window.mgVoice?.play(cue,'archive')}""")
+    s=once(s,"   const j=refs.Motions?.Tap?.findIndex(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json'))","""   const names=Object.keys(refs.Motions||{})
+   const group=['Tap',...names.filter(n=>n!=='Tap')].find(n=>refs.Motions?.[n]?.some(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json')))
+   const j=refs.Motions?.[group]?.findIndex(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json'))""")
+    s=once(s,"Promise.resolve(a.motion('Tap',j,3))","Promise.resolve(a.motion(group,j,3))")
+    s=once(s,"   if(!s||!line||!s.panel.isConnected)return","   if(!s||!line||!s.panel.isConnected||!mgCharacter38.line(key))return")
+    s=once(s,'   const role=s.cast.find(x=>x[1]===String(id))||s.cast[0]',"""   const role=s.cast.find(x=>x[1].slice(0,4)===key.slice(8,12))||s.cast.find(x=>x[1]===String(id))
+   if(!role)return""")
+    s=between(s,'   clearTimeout(s.timer)\n   s.line.textContent=',"\n }\n function command(c){","   mgCharacter38.show(key,true)")
+    s=once(s,"     if(c.startsWith('game:481,')){const d=JSON.parse(c.slice(9));pose(d.voice||d.key,d.id)}","""     if(c.startsWith('game:481,')){
+       const d=JSON.parse(c.slice(9)),k=d.voice||d.key
+       mgCharacter38.stop();pose(k,d.id)
+     }""")
+    p.write_text(s,encoding='utf8')
+    p=d/'talk/talk.js'
+    s=p.read_text(encoding='utf8')
+    s=once(s,"  if(window.mgLines[k])map.set(i,k)","  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
+    s=once(s," const k=keys.find(id=>id.endsWith('_'+voice.slice(-2)))",""" const k=window.mgLines?.[voice]&&voice.slice(8,12)===curr.slice(0,4)?voice:null""")
+    s=once(s,"  if(pose>=0)actor.motion('Tap',pose,3)","""  if(pose>=0)Promise.resolve(actor.motion('Tap',pose,3)).catch(()=>{})
+  else for(const [group,entries] of Object.entries(ref.Motions||{})){
+   const at=entries.findIndex(x=>x.File?.endsWith('motion_'+String(line?.[2]).padStart(3,'0')+'.motion3.json'))
+   if(at>=0){Promise.resolve(actor.motion(group,at,3)).catch(()=>{});break}
+  }""")
+    s=once(s,"x.File.endsWith('/'+line?.[1])","x.File.split('/').pop()===line?.[1]?.split('/').pop()")
+    s=once(s," const el=document.createElement('div')\n el.id='mgCaption'",""" if(!gallery&&key22&&window.mgPages38?.show(key22))return
+ const el=document.createElement('div')
+ el.id='mgCaption'""")
+    s=once(s," window.mgVoice?.stop('talk')"," if(!gallery)window.mgPages38?.stop()\n window.mgVoice?.stop('talk')")
+    p.write_text(s,encoding='utf8')
+    p=d/'js/view/collection/CollectionDetailView.js'
+    if p.exists():
+        s=p.read_text(encoding='utf8')
+        s=once(s,'var b;d.live2dList.filter(function(c,d){0<=c.live2dId.indexOf(a)&&(b=c)});return b',r"""var suffix=String(a).slice(-2).padStart(2,"0"),
+ id=String(d.charaId||d.card?.charaId||"")+suffix,
+ match=(d.live2dList||[]).find(c=>String(c.live2dId)===id)||
+   (d.live2dList||[]).find(c=>String(c.live2dId).slice(-2)===suffix);
+ return {voicePrefixNo:String(match?.voicePrefixNo??window.mgVoiceIndex?.banks?.[id]??"00").padStart(2,"0")}""")
+        p.write_text(s,encoding='utf8')

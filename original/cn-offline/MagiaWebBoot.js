@@ -311,7 +311,7 @@
           skill.artList.join(',')==='310322601,'+enemyTurn && enemyArt?.code==='TURN_ENEMY' &&
           enemyArt.sub==='DEBUFF' && enemyArt.effect===1 && enemyArt.target===(skill.memoriaId===2203113?'ALL':'TARGET');
         if(Array.isArray(skill.artList)&&skill.artList.length){
-          const keep=skill.artList.flatMap(key=>{
+          let keep=skill.artList.flatMap(key=>{
             const guard=list!=='fieldArtList'&&nativeGuard(arts.get(String(key)));
             return guard||[key];
           }).filter(key=>{
@@ -353,6 +353,27 @@
             }
             return true;
           });
+          // 1502113 carries two independent attack bonuses. After the
+          // WATER projection both become the same CN status on one cast.
+          // Combine only guaranteed, additive self buffs of equal duration.
+          if(memoria&&skill.type==='SKILL'&&keep.length>1){
+            const plain=keep.find(k=>arts.get(String(k))?.sub==='ATTACK');
+            const element=keep.find(k=>mapped.get(String(k))?.sub==='ATTACK'&&
+              suspect32.BUFF.test(arts.get(String(k))?.sub));
+            const a=arts.get(String(plain)),b=mapped.get(String(element));
+            const safe=x=>x?.code==='BUFF'&&x.target==='SELF'&&(x.rate??1000)===1000&&
+              Object.keys(x).every(k=>['artId','target','sub','code','rate','turn','effect','growPoint'].includes(k))&&
+              Number.isSafeInteger(x.effect)&&x.effect>0&&x.effect<=1000000&&
+              Number.isSafeInteger(x.growPoint??0)&&Math.abs(x.growPoint??0)<=100000;
+            if(keep.filter(k=>k===plain||k===element).length===2&&safe(a)&&safe(b)&&a.turn===b.turn&&Number.isInteger(a.turn)&&a.turn>0){
+              const id=1800000000+added.length;
+              if(!arts.has(String(id))){
+                added.push({...a,artId:id,effect:a.effect+b.effect,growPoint:(a.growPoint??0)+(b.growPoint??0)});
+                keep=keep.filter(k=>k!==element).map(k=>k===plain?id:k);
+                trace('merged38',skill.memoriaId);
+              }
+            }
+          }
           // A mandatory command needs at least one valid native behavior.
           // Preserve its animation with the existing inert OTHER behavior.
           if(active===true&&!keep.length&&['connectList','magiaList','doppelList'].includes(list)){
@@ -395,14 +416,34 @@
       out.artList=out.artList.filter(a=>!isolated37.has(String(a?.artId))||used37.has(String(a?.artId)));
       trace('pruned37',Array.from(isolated37).filter(id=>!used37.has(id)).length);
     }
-    function owners(units){
+    const defs38=new Map((Array.isArray(out.memoriaList)?out.memoriaList:[]).map(m=>[String(m.memoriaId),m]));
+    function owners(units,player=false){
       if(!Array.isArray(units))return units;
       return units.map(u=>{
         if(!Array.isArray(u?.memoriaList)||!Array.isArray(data.memoriaList))return u;
-        return {...u,memoriaList:u.memoriaList.filter(id=>!dropped.has(String(id)))};
+        const ids=u.memoriaList.filter(id=>!dropped.has(String(id)));
+        if(!player)return {...u,memoriaList:ids};
+        // QbJsonUtilityUnit constructs a QbArtUnit per reference. Do not
+        // create a second active instance for a repeated equipment ID.
+        const seen=new Set(),activeIds=[];
+        const memoriaList=ids.filter(id=>{
+          const key=String(id),m=defs38.get(key);
+          if(!m){trace('missing',id);return false}
+          if(m.type!=='SKILL')return true;
+          if(seen.has(key)||!Array.isArray(m.artList)||!m.artList.length){
+            trace('skipSkill38',id);return false;
+          }
+          seen.add(key);activeIds.push(id);
+          trace('slot38_'+Number(u.pos||0)+'_'+activeIds.length,id);
+          return true;
+        });
+        // QbUiFace builds at most two icons. Report excess skills without
+        // discarding a legitimate spirit enhancement or changing its type.
+        if(activeIds.length>2)trace('extraSkills38',activeIds.length);
+        return {...u,memoriaList};
       });
     }
-    if(data.playerList)out.playerList=owners(data.playerList);
+    if(data.playerList)out.playerList=owners(data.playerList,true);
     if(Array.isArray(data.waveList))out.waveList=data.waveList.map(w=>
       w?.enemyList?{...w,enemyList:owners(w.enemyList)}:w);
     return out;
@@ -427,6 +468,23 @@
     }));
   }
   let battle=null,ending=null,resumed35=false,epoch37=0;
+  let roster38=null;
+  function resultBody38(body,current){
+    const report=JSON.parse(body),id=current.userQuestBattleResultId;
+    if(!report||Array.isArray(report)||typeof report!=='object')throw Error('invalid result');
+    if(report.userQuestBattleResultId===id)return body;
+    // Do not redirect another battle's explicit ID or infer a win.
+    if(report.userQuestBattleResultId!=null&&report.userQuestBattleResultId!=='')throw Error('foreign result');
+    const rows=report.playerList;
+    if(!roster38||roster38.epoch!==epoch37||roster38.id!==id||
+       !['SUCCESSFUL','FAILED'].includes(report.result)||!Array.isArray(report.waveList)||
+       !Array.isArray(rows)||!rows.length||rows.length!==roster38.players.length||
+       new Set(rows.map(r=>r.pos)).size!==rows.length||
+       !rows.every(r=>Number.isInteger(r.pos)&&Number.isInteger(r.cardId)&&
+        roster38.players.some(p=>p.pos===r.pos&&p.cardId===r.cardId&&p.hp===r.hp)))
+      throw Error('unbound result');
+    return JSON.stringify({...report,userQuestBattleResultId:id});
+  }
   // Keep an identical result retry on the same session until native scene pop.
   function submit32(path,body,current){
     if(ending){
@@ -438,6 +496,8 @@
     pending.promise=Promise.resolve().then(async()=>{
       if(ending!==pending||battle!==current)throw Error('quest closed');
       const result=await window.iosGame.questAPI(path,body,current);
+      window.__mgStory18?.(result.status===200&&result.body?.resultCode==='success'?'loaded':'failed',
+        '271_result38_'+String(result.body?.errorCode||'reply').replace(/[^a-zA-Z0-9_]/g,'').slice(0,24),result.status);
       if(result.status!==200||result.body?.resultCode!=='success'){
         if(ending===pending)ending=null;
       }
@@ -448,7 +508,13 @@
   window.__mgBattleAPI=async function(path,body,active=false,hits={}){
     const current=battle,epoch=epoch37;
     if(!current)throw Error('no active quest');
-    if(path==='/magica/api/quest/native/result/send')return submit32(path,body,current);
+    if(path==='/magica/api/quest/native/result/send'){
+      let bound;
+      try{bound=resultBody38(body,current)}catch(e){
+        window.__mgStory18?.('failed','271_unbound38',0);throw e;
+      }
+      return submit32(path,bound,current);
+    }
     if(ending)throw Error('quest ending');
     const getting=path.endsWith('/native/get');
     let ready=false;
@@ -460,6 +526,10 @@
         await prepareBattle32(payload);
         if(epoch!==epoch37||battle!==current)throw Error('quest closed');
         const reply=JSON.stringify({...result,body:payload});
+        const id=current.userQuestBattleResultId;
+        roster38=payload.webData?.gameUser?.userQuestBattleResultId===id&&
+          payload.webData?.userQuestBattleResultList?.some(r=>r.id===id&&r.questBattle?.questBattleId===current.questBattleId)&&
+          Array.isArray(payload.playerList)?{id,epoch,players:payload.playerList.map(({pos,cardId,hp})=>({pos,cardId,hp}))}:null;
         ready=true;
         return reply;
       }
@@ -471,6 +541,7 @@
   function nativeQuest32(c){
     if(c==='game:272'&&battle&&cnPost){
       cnPost(c);
+      roster38=null;
       ++epoch37;
       battle=null;
       ending=null;
@@ -494,6 +565,7 @@
       if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
       handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
       ending=null;
+      roster38=null;
       ++epoch37;
       battle=row;
       try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}

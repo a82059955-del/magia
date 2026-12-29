@@ -7,7 +7,10 @@ DISPLAY=r"""/* MG20_DISPLAY */
 /* MG31_DISPLAY_SLOT */
 function mgImage20(img,images){
  const key=img.dataset.nativebgkey??img.dataset.nativeimgkey
- const source=img.dataset.src||images[key]
+ const card=/^card_[0-9]+_[lmsd]$/.test(key)
+ const src=img.dataset.src
+ const source=card&&(!src||!src.endsWith('/'+key+'.png'))?
+   (images?.[key]||'resource/image_native/card/image/'+key+'.png'):src||images?.[key]
  if(typeof source!=='string')return
  const file=source.replace(/^\/magica\//,'')
  if(!/^resource\/image_(native|web)\/[a-zA-Z0-9_./-]+\.(png|jpe?g)$/i.test(file)||file.includes('..'))return
@@ -16,11 +19,15 @@ function mgImage20(img,images){
   img.style.backgroundImage='url("'+url+'")'
   return
  }
- if(img.getAttribute('src')===url)return
- if(/\/card_\d+_l\.png$/.test(url))img.onerror=()=>{
-  img.onerror=null
-  if(img.closest('#followImageWrap'))Object.assign(img.style,{left:'-41px',top:'8px',width:'512px',height:'512px'})
-  img.src=url.replace('_l.png','_m.png')
+ if(img.getAttribute('src')===url||img.dataset.loaded38===url&&img.getAttribute('src')===img.dataset.alt38)return
+ if(/\/card_\d+_[lm]\.png$/.test(url)){
+  const alt=url.replace(/_[lm]\.png$/,url.endsWith('_m.png')?'_l.png':'_m.png')
+  img.onerror=()=>{
+   if(img.getAttribute('src')!==url)return
+   img.onerror=null
+   if(url.endsWith('_l.png')&&img.closest('#followImageWrap'))Object.assign(img.style,{left:'-41px',top:'8px',width:'512px',height:'512px'})
+   img.dataset.loaded38=url;img.dataset.alt38=alt;img.src=alt
+  }
  }
  img.src=url
 }

@@ -205,7 +205,9 @@ static id packRequest(NSDictionary *body) {
     if (!pack || ![key isEqualToString:[NSString stringWithUTF8String:pack->key]]) return nil;
     if ([key isEqual:@"5"] && [op isEqual:@"models"]) {
         NSMutableSet *ids=[NSMutableSet set];
-        for (NSString *root in roots()) for (NSString *prefix in @[@"madomagi/",@"madomagi/magica/"]) {
+        NSString *bundle38=NSBundle.mainBundle.resourcePath;
+        for (NSString *root in [roots() arrayByAddingObject:bundle38])
+        for (NSString *prefix in ([root isEqual:bundle38] ? @[@"",@"magica/"] : @[@"madomagi/",@"madomagi/magica/"])) {
             for (NSString *folder in @[@"live2d_v4",@"live2d"]) {
                 NSString *path=[prefix stringByAppendingFormat:@"resource/image_native/%@",folder];
                 int fd=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);

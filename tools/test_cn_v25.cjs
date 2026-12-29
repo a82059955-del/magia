@@ -16,7 +16,7 @@ const c={location:loc,document:{head:{append(el){styles.add(el);el.isConnected=t
  requestAnimationFrame:f=>frames.push(f),cancelAnimationFrame(){},}
 c.window=c;vm.createContext(c)
 vm.runInContext(fs.readFileSync(__dirname+'/../original/cn-offline/MagiaWebBoot.js','utf8'),c)
-vm.runInContext(js.slice(js.indexOf('const mgDisplay20='),js.indexOf('function gameCommand(c)'))+';window.cmd=mgDisplay20',c)
+vm.runInContext(js.slice(js.indexOf('const mgCharacter38='),js.indexOf('function gameCommand(c)'))+';window.cmd=mgDisplay20',c)
 const flush=()=>new Promise(r=>setImmediate(r))
 ;(async()=>{
  for(const op of [231,430,420,341,343,251,280,344])assert(!c.__mgDisplay20('game:'+op+',{}'))

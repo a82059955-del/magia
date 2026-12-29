@@ -95,7 +95,14 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
     if (battle) {
         if (![method isEqual:@"POST"] || !expected || !body.length) return NO;
         id input=[NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-        if (![input isKindOfClass:NSDictionary.class] || ![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
+        if (![input isKindOfClass:NSDictionary.class]) return NO;
+        if ([path hasSuffix:@"/result/send"]) {
+            // CN serializes UserIdConfig's account cache. Only the live WebKit
+            // reservation can reconcile an empty account ID with a native get.
+            id sent=input[@"userQuestBattleResultId"];
+            NSString *state=[expected isEqual:sent]?@"match":(!sent || [sent isEqual:@""] || sent==NSNull.null)?@"empty":@"different";
+            magiaStage(@"battle",@"result38",YES,[NSString stringWithFormat:@"id=%@ fields=%lu",state,(unsigned long)[input count]]);
+        } else if (![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
     } else if (!live || ![path hasPrefix:@"/magica/api/"]) return NO;
     if (@available(iOS 14.0, *)) {
         dispatch_async(dispatch_get_main_queue(), ^{
