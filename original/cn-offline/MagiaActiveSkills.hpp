@@ -1,5 +1,6 @@
 #pragma once
 #include "MagiaBattleEffects.hpp"
+#include <cstdint>
 #include <memory>
 #include <new>
 #include <cstring>
@@ -11,7 +12,10 @@ using Obj=void*;
 using Skill=std::shared_ptr<void>;
 using magia_effects::Extend;
 static const unsigned char *image;
-template<class F> static F entry(unsigned offset){return reinterpret_cast<F>(image+offset);}
+template<class F> static F entry(unsigned offset){
+    const auto address=reinterpret_cast<std::uintptr_t>(image+offset);
+    return reinterpret_cast<F>(address);
+}
 static Obj get(Obj obj,unsigned offset){
     return obj?entry<Obj(*)(Obj)>(offset)(obj):nullptr;
 }
