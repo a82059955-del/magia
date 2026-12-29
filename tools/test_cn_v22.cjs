@@ -4,7 +4,7 @@ const root=process.argv[2],read=f=>fs.readFileSync(root+'/'+f,'utf8')
 const js=read('entry.js'), engine=read('engine.js'), scene=read('js/quest/scene0/Top.js')
 assert(!engine.includes('ios-probe-menu')&&!js.includes('离线工具'))
 assert(!scene.includes('movieNeedPack')&&scene.includes('op:"opening"'))
-assert(engine.includes('MG21_GACHA_CLOCK'))
+assert(engine.includes('MG33_SLOTS')&&!engine.includes('drawTime21'))
 assert(!engine.includes('MG21_UPSTREAM_188'))
 function draw(mode){
  let callback,timeout,listener,restores=0,dispatches=0,popped=0
@@ -60,7 +60,7 @@ const api=Function('return '+src+'return {setupGame,S:require("./session"),P:req
  const query=()=>session.dispatch('GET','/magica/api/page/GachaTop','{}').body
  const page=query(),ids=page.gachaScheduleList.map(s=>s.id)
  assert.equal(page.resultCode,'success');assert.equal(new Set(ids).size,ids.length)
- assert(ids.length>1);assert.deepEqual(query().gachaScheduleList.map(s=>s.id),ids)
+ assert.deepEqual(query().gachaScheduleList.map(s=>s.id),ids)
  console.log('V22 iOS catalog, callback and menu checks passed. Gacha schedules',ids)
 })().catch(e=>{console.error(e);process.exitCode=1})
 

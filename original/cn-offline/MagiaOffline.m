@@ -44,19 +44,16 @@ static void bootEngine(void) {
         magiaLog(@"包内无 engine.js/master.bin（网页打包阶段未到），引擎不启动");
         return;
     }
-    // 不自动清档（核查文档 01）：档案持久化，boot 脚本 add 幂等已防重名
-    NSString *storePath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)
-                           .firstObject stringByAppendingPathComponent:@"magia_offline_slots.plist"];
-    NSMutableDictionary *slots = [NSMutableDictionary dictionaryWithContentsOfFile:storePath];
-    magiaStage(@"host",@"slot_store",slots != nil,
-        [NSString stringWithFormat:@"entries=%lu profiles=%d",(unsigned long)slots.count,slots[@"profiles"] != nil]);
-    if (!slots) slots = [NSMutableDictionary dictionary];
+    // Before WK takes ownership, the bootstrap engine uses a private snapshot.
+    // Only the live game session may publish changes to the shared store.
+    extern NSMutableDictionary *magiaBootstrap33(void);
+    NSMutableDictionary *slots=magiaBootstrap33();
+    magiaStage(@"host",@"slot_store",YES,@"bootstrap_snapshot");
     NSString *(^storage)(NSString *, NSString *, NSString *) =
         ^NSString *(NSString *op, NSString *slot, NSString *value) {
             @synchronized (slots) {
                 if ([op isEqualToString:@"read"]) return slots[slot] ?: @"";
                 slots[slot] = value ?: @"";
-                [slots writeToFile:storePath atomically:YES];
                 return @"";
             }
         };

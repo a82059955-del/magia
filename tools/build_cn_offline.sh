@@ -15,11 +15,11 @@ cd build/cn-offline
 sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c ../../original/cn-offline/MagiaWebIndex.m )
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
-  MagiaH2Server.m MagiaLog.m MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
+  MagiaH2Server.m MagiaLog.m MagiaSlots.mm MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
   MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/{MagiaSlots.js,MagiaSlotZip.hpp,MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/engine.js offline-web/master.bin offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
@@ -49,7 +49,7 @@ for source in "${sources[@]}"; do
   objects+=("$object")
 done
 xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobjc-arc \
-  -framework UIKit -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
+  -weak_framework UniformTypeIdentifiers -framework UIKit -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
@@ -100,7 +100,7 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing recovery, arena guard or navigation changes")
     if os.environ["MG_RESOURCE_AUDIT24"]=="1" and not z.read(prefix.split("www/magica/")[0]+"required24.tsv"):
         sys.exit("Missing V31 reference index")
-    if (b"mgSpeech30" in entry or b"patrolSerial29" not in entry or b"MG28_NATIVE" not in entry or b"portrait99" in entry or b"caption27" in entry or b"sectionVoice28(" in entry or b"voiceCallback261" not in entry or b"MG26_NATIVE" not in entry or b"section25(" in entry or b"shopCommand(" in entry or b"mountMini25" in entry or b"MG25_DISPLAY" not in entry or b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG21_GACHA_CLOCK" not in engine or b"ios-probe-menu" in engine or
+    if (b"mgSpeech30" in entry or b"patrolSerial29" not in entry or b"MG28_NATIVE" not in entry or b"portrait99" in entry or b"caption27" in entry or b"sectionVoice28(" in entry or b"voiceCallback261" not in entry or b"MG26_NATIVE" not in entry or b"section25(" in entry or b"shopCommand(" in entry or b"mountMini25" in entry or b"MG25_DISPLAY" not in entry or b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG33_SLOTS" not in engine or b"drawTime21" in engine or b"ios-probe-menu" in engine or
         b"styleHomeTools" in entry or b"MG22_MEDIA" not in entry or
         b"movieNeedPack" in z.read(prefix+"js/quest/scene0/Top.js") or
         b"key22" not in z.read(prefix+"talk/talk.js") or

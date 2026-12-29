@@ -111,19 +111,6 @@ def update(base):
     def write(name,s):(base/name).write_text(s,encoding='utf8')
     eng=once(read('engine.js'),' setInterval(addRoutes,1000)','')
     eng=between(eng,'function addRoutes(){','\n})();','')
-    # Offline Android's verified June 8 calendar preset. Keep the account
-    # clock, explicit selections, and other features independent.
-    eng=once(eng,'    function contentTime(){','''    /* MG21_GACHA_CLOCK */
-    function drawTime21(){
-      var at=contentTime();
-      return currentProfile.contentClock||towerTime||at<="2024/07/31 14:59:59"?at:"2024/06/08 12:00:00";
-    }
-    function contentTime(){''')
-    for left,right in [('output.body.gachaScheduleList=gacha.schedule','return output;'),('var selectedGacha=gacha.select','return ok(draw.body);')]:
-        i=eng.index(left)
-        j=eng.index(right,i)
-        eng=eng[:i]+eng[i:j].replace('contentTime()','drawTime21()')+eng[j:]
-    eng=once(eng,'output.body.gachaScheduleList=gacha.schedule','output.body.currentTime=drawTime21();output.body.gachaScheduleList=gacha.schedule')
     write('engine.js',eng)
     js=between(read('entry.js'),' window.styleHomeTools=function','\n})()', '')
     js=between(js,' // Android CNMovieInventory',' let scene,serial=0'," const help=()=>note('影片从已导入的本地资源读取')\n")

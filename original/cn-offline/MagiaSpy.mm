@@ -81,17 +81,20 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 
 static __weak WKWebView *questView;
 static NSString *questID32;
+static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
 extern "C" NSDictionary *magiaHitSkills(void);
 extern "C" void magiaActiveSkills(NSString *);
 extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *)) {
-    if (![method isEqual:@"POST"] || (![path isEqual:@"/magica/api/quest/native/get"] &&
-        ![path isEqual:@"/magica/api/quest/native/result/send"])) return NO;
+    BOOL battle=[path isEqual:@"/magica/api/quest/native/get"]||[path isEqual:@"/magica/api/quest/native/result/send"];
     NSString *expected;
-    @synchronized([MagiaVisibility15 class]) { expected=questID32; }
-    if (!expected || !body.length) return NO;
-    id input=[NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-    if (![input isKindOfClass:NSDictionary.class] || ![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
+    BOOL live;
+    @synchronized([MagiaVisibility15 class]) { expected=questID32; live=slotsLive33; }
+    if (battle) {
+        if (![method isEqual:@"POST"] || !expected || !body.length) return NO;
+        id input=[NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![input isKindOfClass:NSDictionary.class] || ![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
+    } else if (!live || ![path hasPrefix:@"/magica/api/"]) return NO;
     if (@available(iOS 14.0, *)) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!allowed()) return;
@@ -100,12 +103,12 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
             unsigned token=watch.requestID;
             NSString *failure=@"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"quest_session_unavailable\"}}";
             if (!watch || !activeIndex(view,watch,token)) { reply(failure); return; }
-            BOOL active=[path hasSuffix:@"/native/get"] && magiaActiveSkillsAvailable();
-            [view callAsyncJavaScript:@"return await window.__mgBattleAPI(path,body,active,hits)"
-                arguments:@{@"path":path,@"body":body ?: @"",@"active":@(active),@"hits":active?magiaHitSkills():@{}} inFrame:nil
+            BOOL active=battle && [path hasSuffix:@"/native/get"] && magiaActiveSkillsAvailable();
+            [view callAsyncJavaScript:(battle ? @"return await window.__mgBattleAPI(path,body,active,hits)" : @"return await window.__mgSlotAPI33(method,path,body)")
+                arguments:@{@"method":method,@"path":path,@"body":body ?: @"",@"active":@(active),@"hits":active?magiaHitSkills():@{}} inFrame:nil
                 inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
                     BOOL ok=!error && [value isKindOfClass:NSString.class] && activeIndex(view,watch,token);
-                    magiaStage(@"web",@"quest_dispatch",ok,path);
+                    magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
                     if(active && ok && [expected isEqual:questID32])magiaActiveSkills(value);
                     reply(ok ? (NSString *)value : failure);
                 }];
@@ -156,6 +159,10 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         !localIndex(message.frameInfo.request.URL) || !objc_getAssociatedObject(view,&observerKey) ||
         ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *d=message.body;
+    if ([d[@"kind"] isEqual:@"slotsLive33"] && view==questView) {
+        @synchronized([MagiaVisibility15 class]) { slotsLive33=YES; }
+        return;
+    }
     if ([d[@"kind"] isEqual:@"questSession"] && view==questView) {
         NSString *qid=d[@"id"];
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
@@ -326,7 +333,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.backgroundColor=UIColor.clearColor;
     view.scrollView.backgroundColor=UIColor.clearColor;
     magiaActiveSkills(nil);
-    @synchronized([MagiaVisibility15 class]) { questID32=nil; }
+    @synchronized([MagiaVisibility15 class]) { questID32=nil; slotsLive33=NO; }
     questView=view;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);
