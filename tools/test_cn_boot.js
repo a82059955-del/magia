@@ -181,7 +181,7 @@ assert(!JSON.stringify(traces).includes('private'))
  assert(expanded.slice(0,-1).every(a=>a.code==='IGNORE'&&a.turn===3&&a.target==='ALL'&&a.rate===1000))
  assert.deepEqual(expanded.at(-1),blast)
  assert.deepEqual(project(protectedTeam,1).memoriaList[0].artList,[123])
- const more={610220900:'NO_COST_CHARGE',610220700:'IMITATE_ATTRIBUTE',630222502:'REFLECT_DEBUFF',
+ const more={610220900:'NO_COST_CHARGE',610220700:'IMITATE_ATTRIBUTE',610320700:'IMITATE_ATTRIBUTE',630220700:'IMITATE_ATTRIBUTE',630222502:'REFLECT_DEBUFF',
    8038:'WEAK_FIRE',9901:'WEAK_TIMBER',8161:'WEAK_LIGHT',8172:'WEAK_DARK',430322805:'ADD_DAMAGE',9928:'DAMAGE_UP_BAD_NUM'}
  for(const [key,sub] of Object.entries(more)){
    const good=['NO_COST_CHARGE','IMITATE_ATTRIBUTE','REFLECT_DEBUFF'].includes(sub)
@@ -197,7 +197,13 @@ assert(!JSON.stringify(traces).includes('private'))
    assert.deepEqual(out.memoriaList,input.memoriaList)
    assert.equal(out.artList[0].sub,good?'MP_PLUS_BLAST':'WEAK_WATER')
    assert.equal(out.artList[0].rate,art.rate)
-   assert.equal(out.artList[0].effect,good?art.effect:0)
+   assert.equal(out.artList[0].effect,sub==='IMITATE_ATTRIBUTE'?1:good?art.effect:0)
+   if(sub==='IMITATE_ATTRIBUTE'){
+     assert.equal(out.artList[0].growPoint,0)
+     assert.equal(art.effect,undefined)
+     assert.equal(art.sub,sub)
+     assert.equal(out.artList[0].turn,2)
+   }
    assert.equal(project(input,1,true,{}).memoriaList.length,0)
  }
  for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){

@@ -328,7 +328,14 @@
               if(nativeHit(art)){
                 // CN supplies targeting, growth and lifetime. Its Blast trigger
                 // is replaced at construction only for these exact art IDs.
-                mapped.set(String(key),{...art,sub:'MP_PLUS_BLAST'});
+                const projected={...art,sub:'MP_PLUS_BLAST'};
+                // getEffectByTriggerAll sums positive values. This boolean
+                // marker is private to the superior trigger, never Blast MP.
+                if(art.sub==='IMITATE_ATTRIBUTE'){
+                  projected.effect=1;
+                  projected.growPoint=0;
+                }
+                mapped.set(String(key),projected);
                 return true;
               }
               if((hpCost&&art.artId===100022215&&art.code==='DAMAGE'&&art.effect===801&&art.target==='SELF')||

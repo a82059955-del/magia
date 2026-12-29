@@ -55,7 +55,7 @@ template<class Visit> static void triggered(Obj unit,int trigger,Visit visit){
         if(!pack)continue;
         Obj art=get(pack,0x18d438);
         if(art&&number(art,0x11dec8)==trigger){
-            if(trigger==keepTrigger||trigger==superiorTrigger)visit(pack,0);
+            if(trigger==keepTrigger)visit(pack,0);
             else{
                 float amount=entry<float(*)(Obj,float)>(0x189758)(art,1000.f);
                 if(amount>0&&amount<=1000000)visit(pack,int(std::lround(amount)));
@@ -96,6 +96,22 @@ __attribute__((noinline)) static Obj resultUnit(Obj result){
     return get(result,0x1bbd8c);
 }
 
+// IMITATE_ATTRIBUTE only needs presence. CN92 sums enabled passive,
+// Connect and active markers. No QbArtPack allocation or ownership transfer.
+using EffectQuery36=int(*)(Obj,int,Obj&,unsigned);
+static bool checked36=false,seen36=false;
+static void reportSuperior36(int state);
+static bool superior36(Obj unit,EffectQuery36 query){
+    if(!checked36)reportSuperior36(-1);
+    Obj borrowed=nullptr;
+    const bool present=query(unit,superiorTrigger,borrowed,0)>0;
+    if(!checked36||(present&&!seen36)){
+        checked36=true;
+        seen36|=present;
+        reportSuperior36(present);
+    }
+    return present;
+}
 __attribute__((noinline)) static Obj ticketUnit(Obj ticket){
     Obj unit=get(ticket,0x23d24);
     if(__builtin_return_address(0)==image+0x2be454){
@@ -104,7 +120,7 @@ __attribute__((noinline)) static Obj ticketUnit(Obj ticket){
         if(haveSuperior&&unit){
             Obj scene=model();
             if(scene&&!entry<bool(*)(Obj)>(0x12128c)(scene))
-                triggered(unit,superiorTrigger,[](Obj,int){attack.superior=true;});
+                attack.superior=superior36(unit,entry<EffectQuery36>(0x23e0a4));
         }
     }
     return unit;
@@ -267,6 +283,7 @@ static void resetHits(){
     shields.clear();
     reflections.clear();
     attack={};
+    checked36=seen36=false;
     haveModifiers=haveKeep=haveSuperior=haveReflect=false;
     haveShield=haveMp=loggedShield=loggedMp=false;
 }

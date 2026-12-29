@@ -324,6 +324,9 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
 }
 
 #include "MagiaHitSkills.hpp"
+void mgactive::reportSuperior36(int state) {
+    magiaStage(@"battle",@"superior_query36",YES,state<0?@"begin":state?@"active":@"inactive");
+}
 void mgactive::reportHit(bool shield,int amount) {
     magiaStage(@"battle",shield?@"barrier_absorb":@"mp_damaged",YES,
                [NSString stringWithFormat:@"amount=%d",amount]);
@@ -421,7 +424,13 @@ static NSDictionary *hitDispatch34(int enable) {
     for(int key:shieldIds)ids[@(key).stringValue]=@"BARRIER";
     for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
     for(int key:keepIds)ids[@(key).stringValue]=@"NO_COST_CHARGE";
-    for(int key:superiorIds)ids[@(key).stringValue]=@"IMITATE_ATTRIBUTE";
+    // Only advertise this projection when the CN92 scalar query matches.
+    unsigned start36=0,output36=0,end36=0;
+    if(field((uintptr_t)image,0x23e0a4,start36)&&start36==0xd10203ff&&
+       field((uintptr_t)image,0x23e0d4,output36)&&output36==0xf900005f&&
+       field((uintptr_t)image,0x23e364,end36)&&end36==0xaa1603e0){
+        for(int key:superiorIds)ids[@(key).stringValue]=@"IMITATE_ATTRIBUTE";
+    }
     for(int key:reflectIds)ids[@(key).stringValue]=@"REFLECT_DEBUFF";
     for(const auto &m:modifiers)
         ids[@(m.key).stringValue]=@{@"sub":[NSString stringWithUTF8String:m.sub],@"effect":@(m.amount)};
