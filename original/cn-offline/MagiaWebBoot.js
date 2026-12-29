@@ -212,6 +212,9 @@
     if(!Array.isArray(data?.artList))return data;
     const arts=new Map(data.artList.filter(Boolean).map(a=>[String(a.artId),a]));
     const dropped=new Set(),out={...data};
+    // Remove isolated elemental definitions as well as references. An elemental
+    // attack can still be valid for another owner, so defer until all lists.
+    const isolated37=new Set(),used37=new Set();
     const trace=(tag,id)=>window.__mgStory18?.(tag==='missing'?'failed':'loaded','271_'+tag,id);
     trace('quest',quest);
     // Android QbUnit::applyBuffPower adds the matching element's attack
@@ -344,11 +347,26 @@
                 return true;
               }
               if(extend&&art.code==='TURN_ENEMY')return false; // handled with TURN_ALLY
+              if(art.code==='BUFF'||art.sub==='IMITATE_ATTRIBUTE')isolated37.add(String(key));
               trace('isolated',key);
               return false;
             }
             return true;
           });
+          // A mandatory command needs at least one valid native behavior.
+          // Preserve its animation with the existing inert OTHER behavior.
+          if(active===true&&!keep.length&&['connectList','magiaList','doppelList'].includes(list)){
+            const marker=skill.artList.find(id=>{
+              const a=arts.get(String(id));
+              return a?.code==='CONDITION_GOOD'&&a.sub==='IMITATE_ATTRIBUTE'&&
+                [610220700,610320700,630220700].includes(a.artId);
+            });
+            if(marker!=null){
+              mapped.set(String(marker),{artId:marker,code:'OTHER',target:'SELF',effect:0});
+              keep.push(marker);
+              trace('inert37',marker);
+            }
+          }
           if(!keep.length){
             if(memoria){dropped.add(String(skill.memoriaId));trace('inactive',skill.memoriaId);continue}
             if(list==='fieldArtList'||list==='formationJsonObjectList')continue;
@@ -357,17 +375,26 @@
             throw Error('unsupported native command');
           }else if(keep.length!==skill.artList.length||keep.some((key,i)=>key!==skill.artList[i])){
             row={...skill,artList:keep};
-            if(list==='fieldArtList'){
-              for(let i=1;i<=10;i++)delete row['artId'+i];
+            if(list==='fieldArtList'||Object.keys(skill).some(k=>/^artId[1-9][0-9]*$/.test(k))){
+              for(const k of Object.keys(row))if(/^artId[1-9][0-9]*$/.test(k))delete row[k];
               keep.forEach((id,i)=>{row['artId'+(i+1)]=id});
             }
           }
         }
         if(memoria&&skill.type==='STARTUP')trace('STARTUP',skill.memoriaId);
+        if(Array.isArray(row.artList)){
+          for(const key of row.artList)used37.add(String(key));
+          if(memoria&&row.type==='SKILL')trace('skill37',row.memoriaId);
+          if(row.artList.length>10)trace('wide37',row.artList.length);
+        }
         out[list].push(row);
       }
     }
     if(mapped.size||added.length)out.artList=data.artList.map(a=>mapped.get(String(a?.artId))||a).concat(added);
+    if(isolated37.size){
+      out.artList=out.artList.filter(a=>!isolated37.has(String(a?.artId))||used37.has(String(a?.artId)));
+      trace('pruned37',Array.from(isolated37).filter(id=>!used37.has(id)).length);
+    }
     function owners(units){
       if(!Array.isArray(units))return units;
       return units.map(u=>{
@@ -399,7 +426,7 @@
       window.__mgStory18?.('failed',request.op==='enemyMini'?'271_enemy':'271_player_sd',Number(request.id));
     }));
   }
-  let battle=null,ending=null,resumed35=false;
+  let battle=null,ending=null,resumed35=false,epoch37=0;
   // Keep an identical result retry on the same session until native scene pop.
   function submit32(path,body,current){
     if(ending){
@@ -409,7 +436,7 @@
     const pending={body};
     ending=pending;
     pending.promise=Promise.resolve().then(async()=>{
-      if(battle!==current)throw Error('quest closed');
+      if(ending!==pending||battle!==current)throw Error('quest closed');
       const result=await window.iosGame.questAPI(path,body,current);
       if(result.status!==200||result.body?.resultCode!=='success'){
         if(ending===pending)ending=null;
@@ -419,7 +446,7 @@
     return pending.promise;
   }
   window.__mgBattleAPI=async function(path,body,active=false,hits={}){
-    const current=battle;
+    const current=battle,epoch=epoch37;
     if(!current)throw Error('no active quest');
     if(path==='/magica/api/quest/native/result/send')return submit32(path,body,current);
     if(ending)throw Error('quest ending');
@@ -427,22 +454,24 @@
     let ready=false;
     try{
       const result=await window.iosGame.questAPI(path,body,current);
+      if(getting&&epoch!==epoch37)throw Error('quest closed');
       if(getting&&result.status===200&&result.body&&result.body.resultCode!=='error'){
         const payload=questEffects32(result.body,current.questBattleId,active,hits);
         await prepareBattle32(payload);
-        if(battle!==current)throw Error('quest closed');
+        if(epoch!==epoch37||battle!==current)throw Error('quest closed');
         const reply=JSON.stringify({...result,body:payload});
         ready=true;
         return reply;
       }
       return JSON.stringify(result);
     }finally{
-      if(getting&&!ready&&resumed35&&current===battle)nativeQuest32('game:272');
+      if(getting&&epoch===epoch37&&!ready&&resumed35&&current===battle)nativeQuest32('game:272');
     }
   };
   function nativeQuest32(c){
     if(c==='game:272'&&battle&&cnPost){
       cnPost(c);
+      ++epoch37;
       battle=null;
       ending=null;
       if(resumed35){
@@ -465,6 +494,7 @@
       if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
       handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
       ending=null;
+      ++epoch37;
       battle=row;
       try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;

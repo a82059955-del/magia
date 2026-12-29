@@ -424,13 +424,8 @@ static NSDictionary *hitDispatch34(int enable) {
     for(int key:shieldIds)ids[@(key).stringValue]=@"BARRIER";
     for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
     for(int key:keepIds)ids[@(key).stringValue]=@"NO_COST_CHARGE";
-    // Only advertise this projection when the CN92 scalar query matches.
-    unsigned start36=0,output36=0,end36=0;
-    if(field((uintptr_t)image,0x23e0a4,start36)&&start36==0xd10203ff&&
-       field((uintptr_t)image,0x23e0d4,output36)&&output36==0xf900005f&&
-       field((uintptr_t)image,0x23e364,end36)&&end36==0xaa1603e0){
-        for(int key:superiorIds)ids[@(key).stringValue]=@"IMITATE_ATTRIBUTE";
-    }
+    // V37: omit IMITATE_ATTRIBUTE before WebKit projects the art.
+    // A projected MP_PLUS_BLAST without its private trigger grants real MP.
     for(int key:reflectIds)ids[@(key).stringValue]=@"REFLECT_DEBUFF";
     for(const auto &m:modifiers)
         ids[@(m.key).stringValue]=@{@"sub":[NSString stringWithUTF8String:m.sub],@"effect":@(m.amount)};
@@ -515,6 +510,7 @@ extern "C" void magiaActiveSkills(NSString *response) {
             magiaStage(@"battle",@"art35",YES,[NSString stringWithFormat:@"id=%@ mask=%d",art[@"artId"],hitMask35(mapping)]);
         }
     }
+    magiaStage(@"battle",@"dispatch37",YES,[NSString stringWithFormat:@"mask=%d arts=%lu",needHits,(unsigned long)[body[@"artList"] count]]);
     hitDispatch34(needHits);
     magiaStage(@"battle",@"dispatch34",YES,needHits?@"adapted":@"native");
     NSMutableSet *markers=[NSMutableSet set];

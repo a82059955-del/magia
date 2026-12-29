@@ -81,6 +81,7 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 
 static __weak WKWebView *questView;
 static NSString *questID32;
+static unsigned questEpoch37;
 static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
 extern "C" NSDictionary *magiaHitSkills(void);
@@ -89,7 +90,8 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
     BOOL battle=[path isEqual:@"/magica/api/quest/native/get"]||[path isEqual:@"/magica/api/quest/native/result/send"];
     NSString *expected;
     BOOL live;
-    @synchronized([MagiaVisibility15 class]) { expected=questID32; live=slotsLive33; }
+    unsigned epoch;
+    @synchronized([MagiaVisibility15 class]) { epoch=questEpoch37; expected=questID32; live=slotsLive33; }
     if (battle) {
         if (![method isEqual:@"POST"] || !expected || !body.length) return NO;
         id input=[NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
@@ -103,13 +105,19 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
             unsigned token=watch.requestID;
             NSString *failure=@"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"quest_session_unavailable\"}}";
             if (!watch || !activeIndex(view,watch,token)) { reply(failure); return; }
+            if(battle && epoch!=questEpoch37){reply(failure);return;}
+            BOOL settling=battle && [path hasSuffix:@"/result/send"];
+            if(settling)magiaStage(@"battle",@"result37",YES,@"begin");
             BOOL active=battle && [path hasSuffix:@"/native/get"] && magiaActiveSkillsAvailable();
             [view callAsyncJavaScript:(battle ? @"return await window.__mgBattleAPI(path,body,active,hits)" : @"return await window.__mgSlotAPI33(method,path,body)")
                 arguments:@{@"method":method,@"path":path,@"body":body ?: @"",@"active":@(active),@"hits":active?magiaHitSkills():@{}} inFrame:nil
                 inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
                     BOOL ok=!error && [value isKindOfClass:NSString.class] && activeIndex(view,watch,token);
+                    // An expired or closed quest must not reinstall battle handlers.
+                    if(battle && !settling && (!allowed() || epoch!=questEpoch37 || ![expected isEqual:questID32]))ok=NO;
+                    if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
                     magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
-                    if(active && ok && [expected isEqual:questID32])magiaActiveSkills(value);
+                    if(active && ok)magiaActiveSkills(value);
                     reply(ok ? (NSString *)value : failure);
                 }];
         });
@@ -166,8 +174,9 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
     if ([d[@"kind"] isEqual:@"questSession"] && view==questView) {
         NSString *qid=d[@"id"];
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
+        magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
         magiaActiveSkills(nil);
-        @synchronized([MagiaVisibility15 class]) { questID32=qid.length ? [qid copy] : nil; }
+        @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=qid.length ? [qid copy] : nil; }
         return;
     }
     if ([d[@"kind"] isEqual:@"exception21"]) {
@@ -333,7 +342,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.backgroundColor=UIColor.clearColor;
     view.scrollView.backgroundColor=UIColor.clearColor;
     magiaActiveSkills(nil);
-    @synchronized([MagiaVisibility15 class]) { questID32=nil; slotsLive33=NO; }
+    @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=NO; }
     questView=view;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);

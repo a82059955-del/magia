@@ -118,6 +118,23 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.equal(JSON.parse(await w.__mgBattleAPI(get,'{}')).status,409)
  assert.deepEqual(native,[c,'game:272',c,'game:272'])
  assert.deepEqual(visibility,['hide','show','hide','show'])
+ // A resumed quest can reuse both the ID and the exact same row object.
+ let finish
+ w.iosGame.questAPI=()=>new Promise(resolve=>{finish=resolve})
+ assert.equal(w.__mgResumeQuest32(req.questId),true)
+ const late=w.__mgBattleAPI(get,'{}')
+ w.gameCommand('game:272')
+ assert.equal(w.__mgResumeQuest32(req.questId),true)
+ finish({status:200,body:payload})
+ await assert.rejects(late,/quest closed/)
+ assert.equal(native.at(-1),c)
+ w.iosGame.questAPI=async()=>({status:200,body:payload})
+ assert.equal(JSON.parse(await w.__mgBattleAPI(get,'{}')).status,200)
+ const stale=w.__mgBattleAPI(end,'{}')
+ w.gameCommand('game:272')
+ assert.equal(w.__mgResumeQuest32(req.questId),true)
+ await assert.rejects(stale,/quest closed/)
+ w.gameCommand('game:272')
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 // Match Android elemental attack points while leaving combat to native Qb.
@@ -206,6 +223,31 @@ assert(!JSON.stringify(traces).includes('private'))
    }
    assert.equal(project(input,1,true,{}).memoriaList.length,0)
  }
+ // V37: reconstruct the two reported markers with mixed and standalone skills.
+ const markers=[610220700,610320700].map(artId=>({artId,code:'CONDITION_GOOD',
+   sub:'IMITATE_ATTRIBUTE',rate:1000,target:'SELF'}))
+ const trial={artList:[...markers,blast,{artId:310421410,code:'BUFF',effect:100,sub:'ATTACK_FIRE',target:'SELF'}],
+   memoriaList:[{memoriaId:15,type:'SKILL',artList:[610220700,123,310421410],
+     artId1:610220700,artId2:123,artId3:310421410},
+     {memoriaId:16,type:'ABILITY',artList:[610320700]}],
+   playerList:[{memoriaList:[15,16],align:'WATER'}],
+   waveList:[{enemyList:[{memoriaList:[16]}]}]}
+ const snapshot=JSON.stringify(trial)
+ const safe=project(trial,1011011,true,hits)
+ assert.deepEqual(safe.artList,[blast])
+ assert.deepEqual(safe.memoriaList,[{memoriaId:15,type:'SKILL',artList:[123],artId1:123}])
+ assert.deepEqual(safe.playerList[0].memoriaList,[15])
+ assert.deepEqual(safe.waveList[0].enemyList[0].memoriaList,[])
+ assert.deepEqual(project(safe,1011011,true,hits),safe)
+ assert.equal(JSON.stringify(trial),snapshot)
+ for(const list of ['connectList','magiaList','doppelList']){
+   const entry=project({artList:markers,[list]:[{artList:[610220700]}]},1,true,hits)
+   assert.deepEqual(entry[list][0].artList,[610220700])
+   assert.equal(entry.artList[0].code,'OTHER')
+ }
+ const shared=project({...trial,playerList:[...trial.playerList,{memoriaList:[17],align:'FIRE'}],
+   memoriaList:[...trial.memoriaList,{memoriaId:17,artList:[310421410]}]},1,true,hits)
+ assert.equal(shared.artList.find(a=>a.artId===310421410).sub,'ATTACK')
  for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){
    const other=align==='FIRE'?'WATER':'FIRE'
    const art={artId:310421408,code:'BUFF',sub:'ATTACK_'+align,target:'CONNECT',effect:225,growPoint:25,turn:1}
