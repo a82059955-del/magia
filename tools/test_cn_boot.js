@@ -60,13 +60,20 @@ assert(!JSON.stringify(traces).includes('private'))
 // Use distinct native and web handlers, as on the CN client.
 ;(async()=>{
  const original=[],native=[],requests=[]
+ const models=[],enemy={miniCharId:710200,memoriaList:[10,11]},payload={
+   artList:[{artId:1,code:'BUFF',sub:'ATTACK_WATER'},{artId:2,code:'CONDITION_GOOD',sub:'MP_PLUS_BLAST'},
+     {artId:3,code:'DEBUFF',sub:'WEAK_WATER'},{artId:4,code:'CONDITION_GOOD',sub:'IMITATE_ATTRIBUTE'}],
+   memoriaList:[{type:'STARTUP',memoriaId:10,artList:[1,2]},{type:'ABILITY',memoriaId:11,artList:[4]}],
+   playerList:[enemy],waveList:[{enemyList:[enemy,enemy]},{enemyList:[enemy]}],fieldArtList:[{artList:[1,3],artId1:1,artId2:3}],magiaList:[{artList:[3,1]}],
+   doppelList:[{artList:[4,2]}],connectList:[{artList:[2,999]}]}
+ const saved=JSON.stringify(payload)
  const row={userQuestBattleResultId:'offline-progress-4',questBattleId:10110101,recoveryEpoch:0,preparationOnly:true}
  const w={__mgQuestWK:true,__MAGIA_OFFLINE_DOCUMENT__:true,location:ctx.location,navigator:{},
-  gameCommand:c=>original.push(c),webkit:{messageHandlers:{mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
+  gameCommand:c=>original.push(c),webkit:{messageHandlers:{magiaPacks:{async postMessage(m){models.push(m.id);return 1}},mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
   addEventListener(){},setTimeout(){},MutationObserver:ctx.MutationObserver,
   document:{open(){},getElementById(){},addEventListener(){}},
   iosGame:{checkPreparation:()=>row,canCancelPreparation:p=>p.preparationOnly,ordinaryPaid:()=>false,
-   async questAPI(path,body,p){assert.equal(p,row);requests.push(path);return {status:200,body:{resultCode:'success'}}}}}
+   async questAPI(path,body,p){assert.equal(p,row);requests.push(path);return {status:200,body:path.endsWith('/get')?payload:{resultCode:'success'}}}}}
  w.window=w
  vm.runInNewContext(source,w)
  w.document.open()
@@ -77,7 +84,16 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.deepEqual(original,[c.replace('progress','wrong')])
  assert.deepEqual(native,[c])
  const get='/magica/api/quest/native/get',end='/magica/api/quest/native/result/send'
- await w.__mgBattleAPI(get,'{}')
+ const out=JSON.parse(await w.__mgBattleAPI(get,'{}')).body
+ assert.deepEqual(models,['710200'])
+ assert.deepEqual(out.fieldArtList,[{artList:[3],artId1:3}])
+ assert.deepEqual(out.memoriaList,[{type:'STARTUP',memoriaId:10,artList:[2]}])
+ assert.deepEqual(out.playerList[0].memoriaList,[10])
+ assert.deepEqual(out.waveList[0].enemyList[0].memoriaList,[10])
+ assert.deepEqual(out.magiaList[0].artList,[3])
+ assert.deepEqual(out.connectList[0].artList,[2])
+ assert.deepEqual(out.doppelList[0].artList,[2])
+ assert.equal(JSON.stringify(payload),saved)
  const first=w.__mgBattleAPI(end,'{}')
  const retry=w.__mgBattleAPI(end,'{}')
  assert.equal(await first,await retry)

@@ -2,7 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import ctypes as c
-import json, os, subprocess, sys
+import gzip, json, os, subprocess, sys
 
 families = [('scene/gacha','scene/gacha_v2'),('effect/quest','effect/quest_v2'),
             ('mini/anime','mini/anime_v2'),('live2d','live2d_v4')]
@@ -25,6 +25,8 @@ with TemporaryDirectory() as td:
     tmp=Path(td)
     (tmp/'wrap.c').write_text('''
 #include "MagiaResources.h"
+#include "MagiaNative22.h"
+int stage(int d,int b,const char *id){return mg32enemy(d,b,id);}
 int run(const char *root,int i,const char *prefix){
     MG221Stats r={0};
     return mg221install(root,prefix,"bundle",i,&r)&&!r.failed;
@@ -37,7 +39,7 @@ int check(const char *root,const char *name){
 ''')
     so=tmp/'lib.so'
     subprocess.run([os.getenv('CC','cc'),'-Wall','-Wextra','-Werror','-fPIC','-shared','-I',
-        str(Path(__file__).resolve().parents[1]/'original/cn-offline'),str(tmp/'wrap.c'),'-o',str(so)],check=True)
+        str(Path(__file__).resolve().parents[1]/'original/cn-offline'),str(tmp/'wrap.c'),'-o',str(so),"-lz"],check=True)
     lib=c.CDLL(str(so))
     original=Path.cwd()
     root=tmp/'resource/image_native'
@@ -84,5 +86,29 @@ int check(const char *root,const char *name){
     (tmp/'resource').rename(tmp/'magica/resource')
     assert lib.run(os.fsencode(td),1,b'magica/')
     assert (tmp/'magica/resource/image_native/effect/quest/test.vfxb').exists()
+    f=lib.stage
+    p=tmp/'enemy'
+    p.mkdir()
+    src=p/'anime_v2';src.mkdir()
+    app=p/'bundle';app.mkdir()
+    dst=p/'anime'
+    a=os.open(p,os.O_RDONLY);b=os.open(app,os.O_RDONLY)
+    name='mini_710200_l'
+    (app/(name+'.ExportJson')).write_bytes(b'{}')
+    (app/(name+'.vfxj')).write_bytes(b'{}')
+    (app/(name+'0.plist')).write_bytes(b'bplist00')
+    (app/(name+'0.png')).write_bytes(bytes.fromhex('89504e470d0a1a0a0000000d49484452')+b'0'*8)
+    assert f(a,b,b'710200')==1
+    assert len(list(dst.iterdir()))==4
+    for x in app.iterdir():assert (dst/x.name).read_bytes()==x.read_bytes()
+    (dst/(name+'.ExportJson')).write_bytes(b'{"existing":1}')
+    assert f(a,b,b'710200')==1 and (dst/(name+'.ExportJson')).read_bytes()==b'{"existing":1}'
+    for x in app.iterdir():
+     if '0.' in x.name and not x.name.endswith('ExportJson'):(src/x.name.replace('710200','710201')).write_bytes(x.read_bytes())
+    (src/'mini_710201_l.ExportJson.gz').write_bytes(gzip.compress(b'{"ok":true}'))
+    assert f(a,b,b'710201')==1
+    assert (dst/'mini_710201_l.ExportJson').read_bytes()==b'{"ok":true}'
+    assert f(a,b,b'710202')==0 and f(a,b,b'../123')==0
+    os.close(a);os.close(b)
     os.chdir(original)
     print('V22.1 paths passed:',len(pairs),'synthetic aliases')

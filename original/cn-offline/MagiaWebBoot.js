@@ -196,40 +196,85 @@
     s.last=show ? 1 : -1;
     try { handlers().mgWebVisibility15.postMessage(show ? 'show' : 'hide'); } catch (_) {}
   }
-  // Validate references only on the outgoing copy. Keep the saved encounter intact.
-  function questStartup32(data,quest){
-    if(!Array.isArray(data?.memoriaList)||!Array.isArray(data.artList))return data;
+  // Conservative CN fallback for effect families lacking dedicated exports.
+  // Match both fields: e.g. WEAK_WATER and MP_PLUS_BLAST exist on CN.
+  const suspect32={
+    BUFF:/^ATTACK_(FIRE|WATER|TIMBER|LIGHT|DARK)$/,
+    DEBUFF:/^(WEAK_(FIRE|TIMBER|LIGHT|DARK|VOID)|ADD_DAMAGE)$/,
+    CONDITION_GOOD:/^(BARRIER|NO_COST_CHARGE|MP_PLUS_DAMAGED|IMITATE_ATTRIBUTE|REFLECT_DEBUFF)$/,
+    CONDITION_BAD:/^DAMAGE_UP_BAD_NUM$/,
+    BUFF_DYING:/^(ATTACK|DEFENSE)$/,
+    DAMAGE:/^ALLY$/,
+    TURN_ALLY:/^BUFF$/,
+    TURN_ENEMY:/^DEBUFF$/
+  };
+  function questEffects32(data,quest){
+    if(!Array.isArray(data?.artList))return data;
     const arts=new Map(data.artList.filter(Boolean).map(a=>[String(a.artId),a]));
-    const dropped=new Set(),skills=[];
+    const dropped=new Set(),out={...data};
     const trace=(tag,id)=>window.__mgStory18?.(tag==='missing'?'failed':'loaded','271_'+tag,id);
     trace('quest',quest);
-    for(const skill of data.memoriaList){
-      if(!skill||!['STARTUP','ABILITY'].includes(skill.type)){skills.push(skill);continue}
-      const id=skill.memoriaId;
-      trace(skill.type,id);
-      if(!Array.isArray(skill.artList)||!skill.artList.length){skills.push(skill);continue}
-      const keep=skill.artList.filter(key=>{
-        const art=arts.get(String(key));
-        if(!art){trace('missing',key);return false}
-        trace('art',key);
-        const token=v=>String(v??'').replace(/[^A-Za-z0-9_]/g,'').slice(0,27);
-        trace('code_'+token(art.code),key);
-        trace('sub_'+token(art.sub),key);
-        trace('target_'+token(art.target),key);
-        return true;
-      });
-      if(!keep.length)dropped.add(String(id));
-      else skills.push(keep.length===skill.artList.length?skill:{...skill,artList:keep});
+    for(const list of ['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList','fieldArtList']){
+      if(!Array.isArray(data[list]))continue;
+      out[list]=[];
+      for(const skill of data[list]){
+        if(!skill)continue;
+        const memoria=list==='memoriaList';
+        let row=skill;
+        if(Array.isArray(skill.artList)&&skill.artList.length){
+          const keep=skill.artList.filter(key=>{
+            const art=arts.get(String(key));
+            if(!art){trace('missing',key);return false}
+            if(Object.prototype.hasOwnProperty.call(suspect32,art.code)&&suspect32[art.code].test(art.sub)){
+              trace('isolated',key);
+              return false;
+            }
+            return true;
+          });
+          if(!keep.length){
+            if(memoria){dropped.add(String(skill.memoriaId));trace('inactive',skill.memoriaId);continue}
+            if(list==='fieldArtList'||list==='formationJsonObjectList')continue;
+            // Never send a dangling or empty mandatory command to the renderer.
+            trace('unresolved',skill.connectId||skill.magiaId||skill.doppelId);
+            throw Error('unsupported native command');
+          }else if(keep.length!==skill.artList.length){
+            row={...skill,artList:keep};
+            if(list==='fieldArtList'){
+              for(let i=1;i<=10;i++)delete row['artId'+i];
+              keep.forEach((id,i)=>{row['artId'+(i+1)]=id});
+            }
+          }
+        }
+        if(memoria&&skill.type==='STARTUP')trace('STARTUP',skill.memoriaId);
+        out[list].push(row);
+      }
     }
-    const owners=(units,side)=>Array.isArray(units)?units.map(u=>{
-      if(!Array.isArray(u?.memoriaList))return u;
-      for(const id of u.memoriaList)trace(side+'_'+Number(u.pos||0),id);
-      return dropped.size?{...u,memoriaList:u.memoriaList.filter(id=>!dropped.has(String(id)))}:u;
-    }):units;
-    const out={...data,memoriaList:skills,playerList:owners(data.playerList,'player')};
-    if(Array.isArray(data.waveList))out.waveList=data.waveList.map((wave,i)=>
-      wave?{...wave,enemyList:owners(wave.enemyList,'wave'+i)}:wave);
+    function owners(units){
+      if(!Array.isArray(units))return units;
+      return units.map(u=>{
+        if(!Array.isArray(u?.memoriaList)||!Array.isArray(data.memoriaList))return u;
+        return {...u,memoriaList:u.memoriaList.filter(id=>!dropped.has(String(id)))};
+      });
+    }
+    if(data.playerList)out.playerList=owners(data.playerList);
+    if(Array.isArray(data.waveList))out.waveList=data.waveList.map(w=>
+      w?.enemyList?{...w,enemyList:owners(w.enemyList)}:w);
     return out;
+  }
+  async function prepareEnemies32(data){
+    const packs=handlers().magiaPacks;
+    if(!packs?.postMessage||!Array.isArray(data?.waveList))return;
+    const ids=new Set();
+    for(const wave of data.waveList)for(const enemy of wave?.enemyList||[]){
+      const id=String(enemy?.miniCharId);
+      if(/^[0-9]{6}$/.test(id))ids.add(id);
+    }
+    await Promise.all(Array.from(ids,async id=>{
+      try{
+        if(await packs.postMessage({key:'22',op:'enemyMini',id}))return;
+      }catch(_){}
+      window.__mgStory18?.('failed','271_enemy',Number(id));
+    }));
   }
   let battle=null,ending=null;
   // Keep an identical result retry on the same session until native scene pop.
@@ -256,8 +301,12 @@
     if(path==='/magica/api/quest/native/result/send')return submit32(path,body,current);
     if(ending)throw Error('quest ending');
     const result=await window.iosGame.questAPI(path,body,current);
-    if(path.endsWith('/native/get')&&result.status===200)
-      return JSON.stringify({...result,body:questStartup32(result.body,current.questBattleId)});
+    if(path.endsWith('/native/get')&&result.status===200){
+      const payload=questEffects32(result.body,current.questBattleId);
+      await prepareEnemies32(payload);
+      if(battle!==current)throw Error('quest closed');
+      return JSON.stringify({...result,body:payload});
+    }
     return JSON.stringify(result);
   };
   function nativeQuest32(c){

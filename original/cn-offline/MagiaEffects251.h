@@ -72,12 +72,16 @@ static BOOL config251(int dir,int bundle,NSString *name,NSMutableOrderedSet *eff
     }
     return YES;
 }
-static NSArray *prepare251(int parent,int bundle,NSString *ident){
+static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy){
     BOOL mini=ident!=nil;
-    BOOL packaged=mini&&mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])&&
+    BOOL packaged=mini&&!enemy&&mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])&&
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.png",ident] UTF8String])&&
         mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]);
-    if(!packaged&&(parent<0||!mg22prepare(parent,ident.UTF8String,bundle)||(!mini&&!mg22backImage(parent))))return nil;
+    if(enemy){
+        BOOL ready=mg32enemy(parent,bundle,ident.UTF8String);
+        magiaStage(@"resource",@"enemy_sd32",ready,ident);
+        if(!ready)return nil;
+    }else if(!packaged&&(parent<0||!mg22prepare(parent,ident.UTF8String,bundle)||(!mini&&!mg22backImage(parent))))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
     if(packaged&&dir>=0){
         NSString *stem=[NSString stringWithFormat:@"mini_%@_r",ident];
@@ -91,7 +95,7 @@ static NSArray *prepare251(int parent,int bundle,NSString *ident){
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
     NSMutableOrderedSet *effects=[NSMutableOrderedSet orderedSet];
     NSMutableArray *paths=[NSMutableArray array];
-    NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_r.vfxj",ident]]:
+    NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_%@.vfxj",ident,enemy?@"l":@"r"]]:
         @[@"Gacha_ef00.vfxj",@"Gacha_ef01.vfxj",@"Gacha_ef02.vfxj",@"Gacha_ef03.vfxj",
           @"Gacha_ef04.vfxj",@"Gacha_ef05.vfxj",@"Gacha_ef06.vfxj",@"Gacha_ef07.vfxj",@"Gacha_ef10.vfxj"];
     BOOL ok=YES;
