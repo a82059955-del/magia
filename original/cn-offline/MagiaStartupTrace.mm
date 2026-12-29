@@ -322,3 +322,78 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
     }
     return YES;
 }
+
+#include "MagiaActiveSkills.hpp"
+
+void mgactive::Active::report(int skillId,int amount) {
+    magiaStage(@"battle",@"active_resolve",YES,[NSString stringWithFormat:@"skill=%d applied=%d",skillId,amount]);
+}
+
+extern "C" BOOL magiaActiveSkillsAvailable(void) {
+    if(![NSThread isMainThread])return NO;
+    const auto *header=_dyld_get_image_header(0);
+    if(![imageUUID(header) isEqual:@"57BF2F10-9D72-3BF1-84C0-FF8775DF451D"])return NO;
+    auto image=reinterpret_cast<const unsigned char*>(header);
+    const unsigned checks[][2]={{0x11dee0,0xf9007801},{0x241a34,0xa9bd57f6},
+        {0x23b938,0x6dba23e9},{0x1460e0,0xb9402800},{0x253b8c,0xf9400c00},{0x1c0a3c,0xa9bd57f6}};
+    for(const auto &check:checks)if(std::memcmp(image+check[0],&check[1],4))return NO;
+    mgactive::image=image;
+    return YES;
+}
+
+static unsigned activeGeneration;
+// The web reply precedes Qb's unit construction. Retry only during setup,
+// without retaining a camp, unit, art or ticket between main queue turns.
+static void installSkills(NSMutableArray *pending,unsigned token,int tries) {
+    if(token!=activeGeneration||!pending.count)return;
+    mgactive::members(mgactive::get(mgactive::model(),0x1223ac),[&](mgactive::Obj unit){
+        int charId=mgactive::number(unit,0xbc900);
+        for(NSArray *row in [pending copy]){
+            if([row[0] intValue]!=charId)continue;
+            int skillId=[row[1] intValue];
+            if(!mgactive::bind(unit,skillId,[row[2] intValue],[row[3] intValue]))continue;
+            [pending removeObject:row];
+            magiaStage(@"battle",@"active_bind",YES,[NSString stringWithFormat:@"char=%d skill=%d",charId,skillId]);
+        }
+    });
+    if(!pending.count)return;
+    if(!tries){magiaStage(@"battle",@"active_bind",NO,[pending description]);return;}
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        installSkills(pending,token,tries-1);
+    });
+}
+
+extern "C" void magiaActiveSkills(NSString *response) {
+    if(![NSThread isMainThread]){
+        dispatch_async(dispatch_get_main_queue(),^{magiaActiveSkills(response);});
+        return;
+    }
+    unsigned token=++activeGeneration;
+    if(!response||!mgactive::image||
+       (![response containsString:@"100022215"]&&![response containsString:@"310322601"]))return;
+    NSDictionary *root=[NSJSONSerialization JSONObjectWithData:[response dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
+    if(![root isKindOfClass:NSDictionary.class]||![root[@"body"] isKindOfClass:NSDictionary.class])return;
+    NSDictionary *body=root[@"body"];
+    for(NSString *key in @[@"playerList",@"memoriaList",@"artList"])
+        if(![body[key] isKindOfClass:NSArray.class])return;
+    NSMutableSet *markers=[NSMutableSet set];
+    for(NSDictionary *art in body[@"artList"])
+        if([art isKindOfClass:NSDictionary.class]&&[art[@"code"] isEqual:@"OTHER"]&&art[@"artId"])
+            [markers addObject:art[@"artId"]];
+    NSMutableArray *pending=[NSMutableArray array];
+    for(NSDictionary *skill in body[@"memoriaList"]){
+        if(![skill isKindOfClass:NSDictionary.class]||![skill[@"type"] isEqual:@"SKILL"]||
+           ![skill[@"artList"] isKindOfClass:NSArray.class])continue;
+        NSNumber *key=skill[@"memoriaId"];
+        NSNumber *marker=[@[@197700,@197701,@2203113] containsObject:key]?@310322601:
+            [@[@201600,@201601,@1113113,@3902113] containsObject:key]?@100022215:nil;
+        if(!marker||![markers containsObject:marker]||![skill[@"artList"] containsObject:marker])continue;
+        for(NSDictionary *p in body[@"playerList"]){
+            if(![p isKindOfClass:NSDictionary.class]||![p[@"memoriaList"] isKindOfClass:NSArray.class]||
+               ![p[@"memoriaList"] containsObject:key]||![p[@"charId"] isKindOfClass:NSNumber.class]||
+               ![p[@"hp"] isKindOfClass:NSNumber.class])continue;
+            [pending addObject:@[p[@"charId"],key,marker,p[@"hp"]]];
+        }
+    }
+    if(pending.count)dispatch_async(dispatch_get_main_queue(),^{installSkills(pending,token,300);});
+}

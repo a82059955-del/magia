@@ -123,6 +123,23 @@ assert(!JSON.stringify(traces).includes('private'))
    {artId:200301000,code:'REVOKE',sub:'BAD'},{artId:7,code:'IGNORE',sub:'POISON'}],
    memoriaList:[{memoriaId:170000,artList:[630320800,200301000,7]}]}
  assert.deepEqual(project(cleanse,1).memoriaList[0].artList,[200301000,7])
+ for(const memoriaId of [201600,201601,1113113,3902113,197700,197701,2203113]){
+   const cost=[201600,201601,1113113,3902113].includes(memoriaId),all=memoriaId===2203113
+   const arts=cost?[lowHp,{artId:100022215,code:'DAMAGE',sub:'ALLY',effect:801,target:'SELF'}]:
+     [{artId:310322601,code:'TURN_ALLY',sub:'BUFF',effect:1,target:'ALL'},
+      {artId:all?410322701:410022701,code:'TURN_ENEMY',sub:'DEBUFF',effect:1,target:all?'ALL':'TARGET'}]
+   const owner={charId:1001,hp:30000,memoriaList:[memoriaId]}
+   const input={playerList:[owner],artList:arts,memoriaList:[{memoriaId,type:'SKILL',artList:arts.map(a=>a.artId)}]}
+   const original=JSON.stringify(input),result=project(input,1,true)
+   assert.deepEqual(result.memoriaList[0].artList,cost?[lowHp.artId,100022215]:[310322601])
+   assert.equal(result.artList[cost?1:0].code,'OTHER')
+   assert.equal(JSON.stringify(input),original)
+   for(const data of [input,{...input,playerList:[owner,owner]},{...input,waveList:[{enemyList:[owner]}]}]){
+     const fallback=project(data,1,data!==input)
+     assert.deepEqual(fallback.playerList[0].memoriaList,cost?[memoriaId]:[])
+     assert.deepEqual(fallback.artList,arts)
+   }
+ }
  for(const align of ['WATER','FIRE','TIMBER','LIGHT','DARK']){
    const other=align==='FIRE'?'WATER':'FIRE'
    const art={artId:310421408,code:'BUFF',sub:'ATTACK_'+align,target:'CONNECT',effect:225,growPoint:25,turn:1}
