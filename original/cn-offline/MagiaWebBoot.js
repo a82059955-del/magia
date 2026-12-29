@@ -211,6 +211,15 @@
       const keep=skill.artList.filter(key=>{
         const art=arts.get(String(key));
         if(!art){trace('missing',key);return false}
+        // CN 2.2.1 diagnostic: isolate only the two suspect startup references
+        // seen on 1021011. Keep siblings and the shared art definitions intact.
+        if(quest===1021011&&skill.type==='STARTUP'&&art.target==='SELF'&&(
+          (id===1502109&&art.artId===350221407&&art.code==='BUFF'&&art.sub==='ATTACK_WATER')||
+          (id===1502110&&art.artId===610220700&&art.code==='CONDITION_GOOD'&&art.sub==='IMITATE_ATTRIBUTE')
+        )){
+          trace('isolated',key);
+          return false;
+        }
         trace('art',key);
         const token=v=>String(v??'').replace(/[^A-Za-z0-9_]/g,'').slice(0,27);
         trace('code_'+token(art.code),key);
