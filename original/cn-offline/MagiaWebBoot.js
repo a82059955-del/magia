@@ -231,18 +231,43 @@
       wave?{...wave,enemyList:owners(wave.enemyList,'wave'+i)}:wave);
     return out;
   }
-  let battle=null;
+  let battle=null,ending=null;
+  // Keep an identical result retry on the same session until native scene pop.
+  function submit32(path,body,current){
+    if(ending){
+      if(ending.body!==body)throw Error('conflicting quest result');
+      return ending.promise;
+    }
+    const pending={body};
+    ending=pending;
+    pending.promise=Promise.resolve().then(async()=>{
+      if(battle!==current)throw Error('quest closed');
+      const result=await window.iosGame.questAPI(path,body,current);
+      if(result.status!==200||result.body?.resultCode!=='success'){
+        if(ending===pending)ending=null;
+      }
+      return JSON.stringify(result);
+    }).catch(e=>{if(ending===pending)ending=null;throw e});
+    return pending.promise;
+  }
   window.__mgBattleAPI=async function(path,body){
     const current=battle;
     if(!current)throw Error('no active quest');
+    if(path==='/magica/api/quest/native/result/send')return submit32(path,body,current);
+    if(ending)throw Error('quest ending');
     const result=await window.iosGame.questAPI(path,body,current);
     if(path.endsWith('/native/get')&&result.status===200)
       return JSON.stringify({...result,body:questStartup32(result.body,current.questBattleId)});
-    if(path.endsWith('/result/send')&&result.status===200&&result.body?.resultCode==='success'&&battle===current)
-      { battle=null; handlers().mgTrace17.postMessage({kind:'questSession',id:''}); }
     return JSON.stringify(result);
   };
   function nativeQuest32(c){
+    if(c==='game:272'&&battle&&cnPost){
+      cnPost(c);
+      battle=null;
+      ending=null;
+      handlers().mgTrace17.postMessage({kind:'questSession',id:''});
+      return true;
+    }
     if(!window.__mgQuestWK||!cnPost||typeof c!=='string'||!c.startsWith('game:271,')||c.length>16384)return false;
     let sent=false;
     try{
@@ -255,6 +280,7 @@
       if(battle?.userQuestBattleResultId===req.questId&&battle.recoveryEpoch===row.recoveryEpoch)return true;
       if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
       handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
+      ending=null;
       battle=row;
       try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;
