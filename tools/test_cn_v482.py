@@ -38,6 +38,7 @@ def check(archive):
             if path.suffix=='.js' and data!=z.read(path.relative_to(tmp).as_posix()):
                 run(['node','--check',path],check=True)
         run(['node',Path(__file__).with_name('test_cn_v481.cjs'),base],check=True)
+        run(['node',Path(__file__).with_name('test_cn_v491.cjs'),base],check=True)
         print(archive,'passed, removed',len(before.encode())-len(after.encode()),'engine bytes')
 
 

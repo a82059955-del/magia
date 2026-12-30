@@ -42,6 +42,13 @@ assert(state.every(Number.isInteger));
 assert.deepEqual(state.slice(21,27),[1,0,0,6,1122,9]);
 events.error({target:{tagName:'SCRIPT',src:'base.js'}});
 assert.equal(ctx.__mg15()[2],16);
+const exceptions491=[];
+handlers.mgTrace17={postMessage:e=>exceptions491.push(e)};
+for(const e of [{error:{name:'unknown'}},{message:'Script error.'},{},{message:'SyntaxError: private'},
+                {message:'private'},{error:{name:'TypeError'}}])events.error(e);
+assert.deepEqual(exceptions491.map(e=>e.type),[7,8,9,10,11,1]);
+assert(!JSON.stringify(exceptions491).includes('private'));
+delete handlers.mgTrace17;
 console.log('Document replacement, command relay, script/AMD errors, rejection and numeric telemetry passed');
 
 ctx.URL=URL

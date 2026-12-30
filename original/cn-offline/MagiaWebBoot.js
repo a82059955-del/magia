@@ -114,8 +114,11 @@
     if (tag && tag!==window) return;
     if(s.errors<24)try{
       const name=['TypeError','ReferenceError','SyntaxError','RangeError','Error','DOMException'].indexOf(e.error?.name)+1
+      // Do not log messages, paths, user data or arbitrary exception names.
+      const type=name || (e.error!=null ? 7 : /^Script error[.]?$/i.test(e.message||'') ? 8 :
+        !e.message ? 9 : /^(?:Uncaught )?SyntaxError:/.test(e.message) ? 10 : 11)
       handlers().mgTrace17.postMessage({kind:'exception21',file:fileId(e.filename),line:e.lineno|0,
-        col:e.colno|0,type:name||7,step:window.__mgQuestStep21|0})
+        col:e.colno|0,type,step:window.__mgQuestStep21|0})
     }catch(_){}
     if (++s.errors===1) {
       s.line=e.lineno|0; s.col=e.colno|0; s.file=fileId(e.filename);
@@ -508,6 +511,14 @@
   // Keep CN's item, purchase and webData callbacks. Avoid dereferencing a
   // missing array and reject results from another native scene.
   window.__mgCallback48=b=>{
+    // Qb echoes the response as JS. A receipt notice is never a page model,
+    // even if delivered twice, after scene pop, or during the next quest.
+    if(b?.mgReceipt491!==undefined){
+      if(receipt46 && b.mgReceipt491===receipt46.epoch && b.quest===receipt46.quest &&
+         receipt46.epoch===epoch37 && battle?.userQuestBattleResultId===receipt46.id)
+        trace46('callback491');
+      return false;
+    }
     if(!battle&&!receipt46)return true;
     if(b==='purchasePopup')return true;
     if(!b||typeof b!=='object')return false;
@@ -517,16 +528,6 @@
     return matches48(rows[0],receipt46||{id:battle.userQuestBattleResultId,quest:battle.questBattleId})&&
       !(receipt46&&b.webData);
   };
-  function finish47(t,shown){
-    if(!t||transition47!==t)return;
-    transition47=null;
-    clearTimeout(t.timer);
-    if(t.handler&&window.onerror===t.handler)window.onerror=t.original;
-    if(!shown&&t.deferred){
-      trace46('deferredError47');
-      t.original.apply(window,t.deferred);
-    }
-  }
   function deliver47(saved){
     // A late WK injection may have missed QuestBackground.init.
     if(!page47&&['#/QuestBackground','#/QuestResult'].includes(route48())){
@@ -541,21 +542,7 @@
     if(!r.questBattle||!['SUCCESSFUL','FAILED'].includes(r.questBattleStatus))return;
     app.questNativeResponse=body;
     trace46('handoff47');
-    const t=transition47={saved,app,original:window.onerror};
-    // A source-less WK error occurred 41 ms after the native response, before
-    // QuestResult.fetch. Quarantine only that one event for this transition.
-    t.handler=function(message,file,line,col,error){
-      const route=location.hash.split(/[?]/)[0];
-      if(transition47!==t||battle?.userQuestBattleResultId!==saved.id||
-         !['#/QuestBackground','#/QuestResult'].includes(route)||line||col||
-         error?.name||error?.stack||t.deferred||
-         (file&&!/^Script error[.]?$/i.test(String(message))))return t.original.apply(window,arguments);
-      t.deferred=Array.from(arguments);
-      trace46('waitError47');
-      return true;
-    };
-    if(typeof t.original==='function')window.onerror=t.handler;
-    t.timer=setTimeout(()=>finish47(t,false),5000);
+    transition47={saved,app};
   }
   window.__mgBeforeView47=app=>{
     const t=transition47;
@@ -574,7 +561,7 @@
     receipt46=null;
     window.iosGame.ackResult48?.(saved.id).catch(()=>trace46('ackFailed48'));
     trace46('shown47');
-    finish47(t,true);
+    transition47=null;
   };
   // Both a defeat and menu retirement have a FAILED receipt. Only the
   // latter removes QuestBattle itself without opening QuestResult.
@@ -590,7 +577,7 @@
       await window.iosGame.flush();
       if(receipt46!==saved||epoch37!==epoch||!battle||
          !['#/QuestBackground','#/MyPage'].includes(route48()))return false;
-      finish47(transition47,true);
+      transition47=null;
       receipt46=null;
       closeSession481();
       trace46('retired481');
@@ -615,6 +602,7 @@
       catch(_){trace46('exitCheckFailed481')}
     }
     try{deliver47(receipt46)}catch(_){trace46('handoffFailed47')}
+    return receipt46;
   }
   window.__mgBindResult46=app=>{
     const saved=receipt46;
@@ -629,7 +617,7 @@
     const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
     // A matching partial callback can still lack the rewards or master data.
     app.questNativeResponse=body;
-    trace46('restore46');
+    trace46(row?.id===saved.id && row?.questBattleId===saved.quest ? 'bound491' : 'restore46');
     if(saved.resumed&&r.questBattle&&(!app.questBattleModel||app.questBattleModel.questBattle?.questBattleId!==r.questBattleId)){
       // The original team-selection screen did not run in this process.
       // Do not enable auto-repeat without the previous deck request.
@@ -669,7 +657,7 @@
           let current;
           try{current=game.readResult48()}catch(_){trace46('invalidReceipt48');return}
           if(!current||current.id!==saved.id||current.quest!==saved.quest)return;
-          finish47(transition47,false);
+          transition47=null;
           replay48=true;receipt46=current;
           app.questNativeResponse=null;
           location.hash='#/QuestResult';
@@ -747,11 +735,20 @@
     pending.promise=Promise.resolve().then(async()=>{
       if(ending!==pending||battle!==current)throw Error('quest closed');
       const result=await window.iosGame.questAPI(path,body,current);
-      keep46(current,result);
+      const saved=keep46(current,result);
       window.__mgStory18?.(result.status===200&&result.body?.resultCode==='success'?'loaded':'failed',
         '271_result38_'+String(result.body?.errorCode||'reply').replace(/[^a-zA-Z0-9_]/g,'').slice(0,48),result.status);
       if(result.status!==200||result.body?.resultCode!=='success'){
         if(ending===pending)ending=null;
+      }
+      // QbSceneJsonSendServer checks resultCode then evaluates
+      // nativeCallback(<response>). Keep the committed data in this web view.
+      // QuestResult.fetch requests fresh item models via pageModelGet.
+      // Preserve defeat/retirement, unbound responses and error contracts.
+      if(saved?.status==='SUCCESSFUL' && saved===receipt46 && transition47?.saved===saved &&
+         Number.isSafeInteger(saved.quest) && Number.isSafeInteger(saved.epoch)){
+        trace46('compact491');
+        return JSON.stringify({...result,body:{resultCode:'success',mgReceipt491:saved.epoch,quest:saved.quest}});
       }
       return JSON.stringify(result);
     }).catch(e=>{if(ending===pending)ending=null;throw e});
@@ -828,7 +825,7 @@
       ending=null;
       roster38=null;
       ++epoch37;
-      finish47(transition47,false);
+      transition47=null;
       if(route48()!=='#/QuestBackground')page47=null;
       receipt46=null;
       replay48=false;
@@ -935,7 +932,7 @@
       if(route48()!=='#/QuestBackground'&&route48()!=='#/QuestResult'){
         replay48=false;
         if(route48()==='#/MyPage'&&battle&&ending&&receipt46)nativeQuest32('game:272');
-        finish47(transition47,false);
+        transition47=null;
         receipt46=null;
       }
       if(resume46&&location.hash.split('?')[0]!=='#/QuestBackground'){
