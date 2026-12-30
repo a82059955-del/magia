@@ -547,6 +547,9 @@ def optimize39(d):
 
 
 def character38(d):
+    engine=d/'engine.js'
+    marker="await launchSlots33(P,catalog)"
+    engine.write_text(once(engine.read_text(),marker,marker+"\n window.mgCharacters41=catalog.tables?.chara"),encoding='utf8')
     helper=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaCharacter38.js').read_text(encoding='utf8')
     p=d/'entry.js'
     s=p.read_text(encoding='utf8')
@@ -609,7 +612,9 @@ def character38(d):
        if(gameModel!==incoming||requested!==wanted38||location.hash.split('?')[0]!=='#/MyPage')return
        if(!outfits().length&&displayOnly){displayOnly='';requested=gameModel}
        if(!outfits().includes(requested))window.__mgStory18?.('fallback',requested)
-       if(!outfits().length&&/^[0-9]{6}$/.test(requested)&&data.has(requested.slice(0,4))){
+       if(!outfits().includes(requested)&&/^[0-9]{6}$/.test(requested)){
+         const cid=requested.slice(0,4)
+         if(!data.has(cid))data.set(cid,{id:cid,models:[],image:'collection/'+cid+'.png'})
          const list=data.get(requested.slice(0,4)).models
          if(!list.some(m=>m[0]===requested))list.push([requested,'服装 '+requested.slice(4),false])
          // Probe the actual path even when an import has no ZIP entry.
@@ -620,10 +625,22 @@ def character38(d):
      })
      return
    }""")
+    s=s.replace("   host.style.background='center / contain no-repeat url(/magica/'+image+')'", """   const target=host,model=active,token=seq
+   const paths=[image]
+   if(card)paths.push('resource/image_native/card/image/card_'+card+'_l.png')
+   paths.push('collection/'+cid+'.png')
+   const probe=new Image(),files=[...new Set(paths.filter(Boolean))]
+   function validPortrait(){
+     return host===target&&active===model&&seq===token&&target.dataset.render!=='live'
+   }
+   probe.onload=()=>{if(validPortrait())target.style.background='center / contain no-repeat url("'+probe.src+'")'}
+   probe.onerror=()=>{if(validPortrait()&&files.length)probe.src='/magica/'+files.shift()}
+   target.style.background='none'
+   probe.src='/magica/'+files.shift()""")
     s=once(s," function clearUrls(list)", """ async function homeModel38(id,tmp,valid){
    const from=src=>PIXI.live2d.Live2DModel.from(src,{autoInteract:false,motionPreload:'IDLE'})
    if(mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
-   if(valid()&&looseModels18.has(id)){
+   if(valid()&&/^[0-9]{6}$/.test(id)){
      for(const folder of ['live2d_v4','live2d']){
        if(!valid())return
        try{return await from(location.origin+'/magica/resource/image_native/'+folder+'/'+id+'/model.model3.json')}catch{}
@@ -641,8 +658,15 @@ def character38(d):
         s=s[:pos]+indent+'const next=await homeModel38('+ident+',tmp,valid)\n'+indent+'if(!next)return\n'+s[end:]
     s=once(s,"   mount(outfits().includes(chosen)?chosen:standard())","   mount(!displayOnly&&outfits().includes(requested)?requested:outfits().includes(chosen)?chosen:standard())")
     s=once(s,"   if(!id.endsWith('00'))return ''","   if(!id.endsWith('00')&&!pairs.has(id))return ''")
-    s=once(s,"    if(!r.actor&&valid()&&looseModels18.has(id)){","    if(!r.actor&&valid()&&/^\\d{6}$/.test(id)){")
+    s=s.replace("   if(!mgLocalModels.has(id)){\n    try{\n     const settings=await mgStagePacks.model(id,r.urls,valid)", """   if(mgLocalModels.has(id)){
+    try{r.actor=await from(mgStagePacks.local(id))}catch{}
+   }
+   if(!r.actor&&valid()){
+    try{
+     const settings=await mgStagePacks.model(id,r.urls,valid)""")
+    s=once(s,"    if(!r.actor&&valid()&&looseModels18.has(id)){","    if(!r.actor&&valid()&&/^\\d{6}$/.test(id)){\n     r.remote=false")
     s=once(s,"     catch(e){if(valid())console.warn('live2d25',id,e)}","""     catch(e){if(valid())try{r.actor=await from(location.origin+'/magica/resource/image_native/live2d/'+id+'/model.model3.json')}catch{}}""")
+    s=s.replace("const use=mgLocalModels.has(id)?id:fallback","const use=fallback")
     s=once(s,"if(!mgLocalModels.has(use))return release(r)","""if(!mgLocalModels.has(use)){
      if(valid()&&panel.offsets99&&r.slot===0)box.style.background='url("/magica/collection/'+id.slice(0,4)+'.png") no-repeat '+(panel.offsets99[0]*100)+'% center / contain'
      return release(r)
@@ -663,7 +687,7 @@ def character38(d):
      if(Number.isInteger(frame.motion))role[3]=frame.motion
      s.stage.draw([s.cast,[]],role[0])
    })
-   if(!line)return
+   if(!line||(!line[1]&&line[2]==null)){mgCharacter38.show(key,true);return}
    role[2]=Number(""")
     s=between(s,'   clearTimeout(s.timer)\n   s.line.textContent=',"\n }\n function command(c){","   mgCharacter38.show(key,true)")
     s=once(s,"     if(c.startsWith('game:481,')){const d=JSON.parse(c.slice(9));pose(d.voice||d.key,d.id)}","""     if(c.startsWith('game:481,')){
@@ -702,7 +726,10 @@ def character38(d):
     s=p.read_text(encoding='utf8')
     s=once(s," window.mgVoice?.play(k,'talk')",""" if(!gallery)window.mgPages38?.homeMotion(k,actor,curr,pref.sub)
  window.mgVoice?.play(k,'talk')""")
-    s=once(s,"  if(window.mgLines[k])map.set(i,k)","  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
+    s=once(s,"  if(window.mgLines[k])map.set(i,k)","  window.mgPages38?.hydrate(k)\n  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
+    s=once(s," const line=window.mgLines[k]"," window.mgPages38?.hydrate(k)\n const line=window.mgLines[k]")
+    s=once(s,"if(pref.sub)show(phrase,k)","if(pref.sub&&phrase)show(phrase,k)")
+    s=s.replace("window.mgLines[k][0].replace(/@/g","window.mgLines[k][0].replace(/[@＠]/g")
     s=once(s," const k=keys.find(id=>id.endsWith('_'+voice.slice(-2)))",""" const k=window.mgLines?.[voice]&&voice.slice(8,12)===curr.slice(0,4)?voice:null""")
     s=once(s,"  if(pose>=0)actor.motion('Tap',pose,3)","""  if(pose>=0)Promise.resolve(actor.motion('Tap',pose,3)).catch(()=>{})
   else for(const [group,entries] of Object.entries(ref.Motions||{})){
@@ -802,3 +829,4 @@ if(window.XMLHttpRequest.mgObjects40&&/^(MyPage|CollectionTop|CharaListTop|Chara
     s=once(s,"      if(mark){p=Object.assign({},p);p.fourthAnniversaryHome=mark;", """      if(mark||entry.post||gift&&gift.changed)saved.profile=projectionCopy(entry.profile);
       if(mark){p=Object.assign({},p);p.fourthAnniversaryHome=mark;""")
     p.write_text(s,encoding='utf8')
+

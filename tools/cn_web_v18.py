@@ -58,8 +58,11 @@ def patch(js):
   }""")
     change("const mgStagePacks=(()=>{", """const looseModels18=new Set()
 const mgStagePacks=(()=>{""")
-    change("if(!entry||!await ready('5'))return null", """const loose=looseModels18.has(id)
-  if(!entry||(!loose&&!await ready('5')))return null""")
+    change("if(!entry||!await ready('5'))return null", """if(!entry||!valid())return null
+  // A partial loose import must not mask a complete indexed archive.
+  const packed=await ready('5').catch(()=>false)
+  const loose=!packed&&looseModels18.has(id)
+  if(!valid()||(!packed&&!loose))return null""")
     change("const b=await blob('5',range,name.endsWith", """let b
     if(loose){
      if(!/^[a-zA-Z0-9_./-]+$/.test(name)||name.includes('..')||name.startsWith('/'))throw Error('模型路径无效')
@@ -108,3 +111,4 @@ def stage(root):
     base = Path(root)/'www'/'magica'
     entry = base/'entry.js'
     entry.write_text(patch(entry.read_text(encoding='utf8')),encoding='utf8')
+
