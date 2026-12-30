@@ -1,5 +1,6 @@
 """CN 2.2.1 web compatibility. Apply only to the staged copy."""
 from pathlib import Path
+import re
 from cn_web_v17 import once
 from cn_session32 import API, GUARD, MENU
 from cn_web_v21 import stage as previous, between, DRAW
@@ -40,6 +41,102 @@ MOVIE=r""" // CN registers pushSceneMovie (351) but no 353.
    probe=setTimeout(check,4000)
  }
 """
+
+def native_engine482(text):
+    """Remove the optional web combat bundle, retaining the transactional server."""
+    start='async function setupGame(P,S,catalog,acceptBattleRuntime){'
+    if start in text:
+        end='return Object.freeze({preview,open});\n}'
+        a=text.index(start)
+        b=text.index(end,a)+len(end)
+        bundle=text[a:b]
+        # Do not remove unrelated setup code if the packaging input changes.
+        if not all(k in bundle for k in ('function resolveNativeBattle(', 'function createQuestRunner(',
+                'function createBattleUI(', 'function createQuestRuntime(', 'Object.freeze({preview,open})')):
+            raise ValueError('Unrecognized setupGame combat bundle')
+        text=once(text,bundle,'async function setupGame(P,S,catalog){\n')
+        left=' if (acceptBattleRuntime) acceptBattleRuntime(createQuestRuntime({'
+        right='\n }))'
+        pos=text.index(left)
+        text=once(text,text[pos:text.index(right,pos)+len(right)],'')
+        text=once(text,'setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})',
+                  'setupGame(P,S,catalog)')
+    return text
+
+
+def native_entry482(s):
+    """Handle both web inputs. Preserve the Scene 0 story and save recovery UI."""
+    s=once(s,' function present(request,home=false){',
+        ' /* MG22_RECOVERY */\n'+MENU+' function present(request,home=false){')
+    s=once(s,"   if(home&&(!row||page()!=='MyPage'))return",
+        """   if(home&&!row&&!issue&&page()==='MyPage'&&window.__mgOfferResult48?.())return
+   if(home&&((!row&&!issue)||page()!=='MyPage'))return""")
+    paid='const paid=match&&window.iosGame.ordinaryPaid?.(row)'
+    panel="const panel=document.createElement('section')\n   panel.id='questPreparation'"
+    a=s.index(paid)+len(paid)
+    b=s.index(panel,a)
+    old=s[a:b].strip()
+    if old!='active=true' and not (old.startswith('if(!issue&&row&&!row.scene0StoryOnly') and
+        'window.mgQuestRuntime.open(' in old and old.endswith('active=true')):
+        raise ValueError('Unrecognized quest launch path')
+    s=s[:a]+"""
+   const mirror=window.iosGame.mirror32?.(row)
+   if(home&&!issue&&!scene&&(cancel||paid||mirror))
+     return recoveryMenu32(row,mirror)
+   if(!home){
+     window.gameCommand('game:400,true')
+     window.__mgStory18?.('failed','271_unavailable482',Number(row?.questBattleId)||0)
+   }
+   active=true
+   """+s[b:]
+    if ' function showBlocked(message){' in s:
+        s=between(s,' function showBlocked(message){',' function command(c){','')
+    s=once(s,"   if(!c.startsWith('game:271,'))return false",
+        """   if(!c.startsWith('game:271,'))return false
+   if(window.__mgNativeQuest482?.(c))return true""")
+    s=s.replace('此版本无法恢复原生战斗。可以保留记录或退出本场。','请返回主页继续战斗或确认退出。')
+    return s.replace('此版本尚未接入原生战斗，未扣 AP。','未能启动原生战斗，尚未扣除 AP。').replace(
+        '原生战斗尚未接入。保留当前记录，不进行结算。','未能启动原生战斗。已保留出击记录。')
+
+
+def strip_browser_quests482(base):
+    """Drop the separate browser-only QuestStub branches, keeping the CN AJAX paths."""
+    rules={
+        'formation/FormationQuest':r'if\(window\.isBrowser\)[^;{}]+?\.sendCommand\("QuestStub"\);else',
+        'formation/DeckFormationUtil':r'if\(window\.isBrowser\)[^;{}]+?\.sendCommand\("QuestStub"\);else ',
+        'event/accomplish/EventAccomplishDeck':r'if\s*\(window\.isBrowser\)\s*\w+\.stubQuest[^;]+?\.sendCommand\("QuestStub"\);\s*else\s*',
+        'event/dungeon/EventDungeonMap':r'window\.isBrowser\s*\?\s*\(\w+\.stubQuest[^;]+?\.sendCommand\("QuestStub"\)\)\s*:\s*',
+        'util/TutorialUtil':r'window\.isBrowser\?\s*\(\w+\.stubQuest[^;]+?\.sendCommand\("QuestStub"\)\):',
+        'view/quest/QuestResultView':r'window\.isBrowser\?\(\w+\.questBattleModel\.isLoop=!0,\w+\.sendCommand\("QuestStub"\)\):',
+        'view/quest/PreQuestPopupView':r'window\.isBrowser\s*&&\s*\([^;]*?"QuestStub,"[^;]*?;',
+        '_common/isBrowser':r'if\(-1!=a\.indexOf\("QuestStub"\)\)[^;]*?;else ',
+        '_common/backdoorRoutes':r'QuestStub:\{url:"QuestStub[^;]+?;a\.fetch\(\)\}\)\}\},',
+        'system/replacement':r'"(?:js|css|template)/test/QuestStub\.(?:js|css|html)":"[^"]+",?'
+    }
+    for name,pattern in rules.items():
+        path=base/'js'/(name+'.js')
+        if not path.is_file():continue
+        src=path.read_text(encoding='utf8')
+        if 'QuestStub' not in src:continue
+        out=re.sub(pattern,'',src)
+        if 'QuestStub' in out:
+            raise ValueError('Review browser quest stub in '+name)
+        if name=='view/quest/PreQuestPopupView':
+            out=re.sub(r'(\w+)\.userQuestBattleResult\[0\]\.id',
+                       r'(\1.userQuestBattleResultList||\1.userQuestBattleResult)[0].id',out)
+        path.write_text(out,encoding='utf8')
+    for asset in ('js/test/QuestStub.js','css/test/QuestStub.css','template/test/QuestStub.html'):
+        (base/asset).unlink(missing_ok=True)
+
+
+def verify_native482(entry,engine):
+    for symbol in ('mgQuestRuntime','mgQuestRunner','resolveNativeBattle','createQuestRuntime',
+                   'mgBattleUI','createBattleUI','createQuestRunner','acceptBattleRuntime','window.mgCombat'):
+        if symbol in entry or symbol in engine:
+            raise ValueError('Unexpected JS combat implementation: '+symbol)
+    if 'window.__mgNativeQuest482?.(c)' not in entry or 'async questAPI(' not in engine:
+        raise ValueError('Native quest handoff or offline quest service missing')
+
 
 def stage(root):
     previous(root)
@@ -82,37 +179,8 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     # Never advance CREATED to LOTTERY merely because the app relaunched.
     # Keep session validation and the original cancellation/abandon transactions.
     p=base/'entry.js'
-    s=once(p.read_text(encoding='utf8'),' function present(request,home=false){',
-        ' /* MG22_RECOVERY */\n'+MENU+' function present(request,home=false,resume=false){')
-    s=once(s,"   if(home&&(!row||page()!=='MyPage'))return",
-        """   if(home&&!row&&!issue&&page()==='MyPage'&&window.__mgOfferResult48?.())return
-   if(home&&((!row&&!issue)||page()!=='MyPage'))return""")
-    s=once(s," if(!issue&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&window.mgQuestRunner&&typeof window.resolveNativeBattle==='function'){",
-        """ const native481=!!window.__mgQuestWK
- const runnable=!native481&&!issue&&match&&row&&(cancel||paid)&&!row.recoveryKind&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
-   typeof window.mgQuestRunner==='function'&&typeof window.resolveNativeBattle==='function'
- const mirror=window.iosGame.mirror32?.(row)
- if(home&&!resume&&!issue&&!scene&&(cancel||paid||mirror))
-   return recoveryMenu32(row,mirror,runnable)
- const launch32=!!(runnable&&(!home||resume))
- const trace32=phase=>window.__mgStory18?.(phase,'271_battle',Number(row?.questBattleId)||0)
- // The quest web runtime and its recovery UI share the WKWebView hidden by the native handoff.
- if(!home||resume){
-   window.gameCommand('game:400,true')
-   trace32(launch32?'requested':'fallback')
- }
- if(native481&&!home&&match&&row&&!row.scene0StoryOnly&&!row.recoveryKind&&!row.tutorialPreparation){
-   return showBlocked('未能打开原生战斗，已保留当前出击记录。请返回主页继续或取消。')
- }
- if(launch32){""")
-    s=once(s,'   window.mgQuestRuntime.open(row,window.mgQuestRunner()).then(()=>{',
-        '   Promise.resolve().then(()=>window.mgQuestRuntime.open(row,window.mgQuestRunner())).then(()=>{trace32("finish");')
-    s=once(s,"     showBlocked('战斗未完成，已保留存档。'+String(err&&err.message||''))",
-        """     trace32('failed')
-     if(home&&page()==='MyPage'){
-       present(null,true)
-       window.iosGame.notice?.('恢复未完成，请重新选择')
-     }else showBlocked('战斗未完成，已保留存档。'+String(err&&err.message||''))""")
+    strip_browser_quests482(base)
+    s=native_entry482(p.read_text(encoding='utf8'))
     s=once(s,"   const check=()=>{if(page()==='MyPage')present(null,true)}",
         """   const check=()=>{
      if(page()!=='MyPage')return
@@ -129,6 +197,8 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
           'document.close();window.mgQuest101.bind();window.mg97.bind()')
 
     patch('engine.js','function mgAnswer17(info,method,body){',GUARD)
+    engine=base/'engine.js'
+    engine.write_text(native_engine482(engine.read_text(encoding='utf8')),encoding='utf8')
     # Persist only a pointer next to the same save's records. Hydrate via the
     # engine's existing read-only receipt codec, never dispatch result/send again.
     patch('engine.js','cacheResponse:cacheResponse,requestKey:requestKey,makePlan:',
@@ -208,10 +278,7 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     if 'var prepared = typeof nativeJson' in text:
         text=once(text,'var prepared = typeof nativeJson', "var prepared = profile.kind!=='full-unlock' && typeof nativeJson")
     text=once(text,'split(raw,LEGACY_PARTS)',"split(raw,profile.kind==='full-unlock'?MAX_PARTS:LEGACY_PARTS)")
-    # Retain the runtime callback in the newer packaging input.
-    call='const session=await setupGame(P,S,catalog'
-    full=call+',function(runtime){window.mgQuestRuntime=runtime})'
-    call=full if full in text else call+')'
+    call='const session=await setupGame(P,S,catalog)'
     text=once(text,call,'await launchSlots33(P,catalog)\n '+call+'\n bindSession33(session)')
     engine.write_text(text,encoding='utf8')
     patch('engine.js','document.close();window.mgQuest101.bind();window.mg97.bind()',

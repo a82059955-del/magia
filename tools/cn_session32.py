@@ -36,7 +36,7 @@ API = """function mirror32(p){
        receipt.usedBp!==p.usedBp)throw Error('无法核对镜界退出记录')
    },"""
 
-MENU = """ function recoveryMenu32(row,mirror,runnable){
+MENU = """ function recoveryMenu32(row,mirror){
    const game=window.iosGame,id=row.userQuestBattleResultId,prepared=row.preparationOnly
    const cost=mirror?row.usedBp+' BP':row.usedAp+' AP'
    const description=prepared?'尚未扣除 '+(mirror?'BP':'AP')+'。':'已消耗 '+cost+'，退出不会返还消耗或发放奖励。'
@@ -54,7 +54,7 @@ MENU = """ function recoveryMenu32(row,mirror,runnable){
        setTimeout(()=>show(confirm,error),150)
        return
      }
-     const resume=!mirror&&!confirm&&!committed&&(window.__mgResumeQuest32||runnable)
+     const resume=!mirror&&!confirm&&!committed&&typeof window.__mgResumeQuest32==='function'
      const exit=prepared?'放弃准备':'退出本场'
      // PopupClass owns the visible dialog. It may replace it without a close callback.
      active=false
@@ -77,7 +77,6 @@ MENU = """ function recoveryMenu32(row,mirror,runnable){
                .every(k=>current[k]===row[k]))return present(null,true)
              if(resume){
                if(window.__mgResumeQuest32?.(id))return
-               if(runnable)return present(null,true,true)
                throw Error('无法进入战斗')
              }
              if(mirror)game.exitMirror32(row,true)

@@ -102,11 +102,47 @@ const command=req=>'game:271,'+JSON.stringify(req)
    assert.equal(sent.length,1)
    assert.equal(routes.length,1)
  }
+ if(process.argv[2]){
+   const entry=read(process.argv[2]+'/entry.js')
+   if(entry.includes('__mgNativeQuest482')){
+     const {ctx,sent}=fixture(req.questId,2060011)
+     const section=entry.slice(entry.indexOf('function recoveryMenu32('))
+     const direct=cut(section,' function command(c){',' function bind(){')
+     const blocked=[]
+     ctx.present=r=>blocked.push(r)
+     vm.runInNewContext(direct+';window.direct=command',ctx)
+     assert(ctx.direct(command(req)))
+     assert.equal(sent.length,1)
+     assert.equal(blocked.length,0)
+     ctx.direct(command({...req,questId:'foreign'}))
+     assert.equal(sent.length,1)
+     assert.equal(blocked.length,1)
+   }
+ }
+ // Consecutive autoQuest starts a fresh reservation without a JS endQuest.
+ {
+   const {ctx,app,row,sent,events}=fixture(req.questId,2060011,'SUCCESSFUL')
+   const next={...req,questLoop:true,questId:'next',retireUrl:prefix+'AdditionalQuest/12'}
+   assert(ctx.__mgNativeQuest482(command(req)))
+   await ctx.send()
+   ctx.location.hash='#/QuestResult'
+   ctx.__mgQuestRoute481()
+   ctx.__mgBindResult46(app)
+   row.userQuestBattleResultId=next.questId
+   assert.equal(ctx.__mgNativeQuest482(command(next)),false)
+   ctx.__mgShown47(app.questNativeResponse)
+   assert(ctx.__mgNativeQuest482(command(next)))
+   assert(ctx.__mgNativeQuest482(command(next)))
+   assert.deepEqual(sent,[req,next].map(item=>command({...item,retireUrl:prefix+'MyPage'})))
+   assert.deepEqual(events.filter(x=>x.kind==='questSession').map(x=>x.id),[req.questId,'',next.questId])
+   assert.equal(ctx.__mgCallback48(app.questNativeResponse),false)
+   assert.equal(await ctx.__mgRetired481(req.questId,1),false)
+ }
  const {ctx,row,sent}=fixture(req.questId,2060011)
  for(const extra of [{questId:'other'},{resultUrl:prefix+'ArenaResult'},{retireUrl:'https://example.com'},{retireUrl:prefix+'SearchQuest/../1'}])
    assert.equal(ctx.nativeQuest32(command({...req,...extra})),false)
  row.recoveryKind='ARENA'
  assert.equal(ctx.nativeQuest32(command(req)),false)
  assert.deepEqual(sent,[])
- console.log('V48.1 passed: '+cases.length+' formation cases, normal loss, win, retire, stale and duplicate callbacks')
+ console.log('V48.2 passed: '+cases.length+' formation cases, normal loss, win, retire, autoQuest, stale and duplicate callbacks')
 })()

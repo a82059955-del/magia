@@ -570,6 +570,7 @@
     const row=model?.userQuestBattleResultList?.[0];
     const saved=t?.saved||receipt46;
     if(!saved||row?.id!==saved.id||row.questBattleId!==saved.quest)return;
+    if(ending&&battle?.userQuestBattleResultId===saved.id)ending.shown482=true;
     receipt46=null;
     window.iosGame.ackResult48?.(saved.id).catch(()=>trace46('ackFailed48'));
     trace46('shown47');
@@ -805,8 +806,14 @@
       const row=game.checkPreparation();
       if(!row||row.userQuestBattleResultId!==req.questId||row.scene0StoryOnly||row.recoveryKind||
          row.tutorialPreparation||!(game.canCancelPreparation(row)||game.ordinaryPaid(row)))return false;
-      if(battle)return battle.userQuestBattleResultId===req.questId&&battle.recoveryEpoch===row.recoveryEpoch;
       if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
+      if(battle){
+        if(battle.userQuestBattleResultId===req.questId)return battle.recoveryEpoch===row.recoveryEpoch;
+        // CN autoQuest starts the next reservation directly, unlike manual
+        // retry which calls endQuest. Keep CN in control of the scene stack.
+        if(!req.questLoop||!ending?.shown482||route48()!=='#/QuestResult')return false;
+        closeSession481();
+      }
       handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
       ending=null;
       roster38=null;
@@ -815,7 +822,7 @@
       if(route48()!=='#/QuestBackground')page47=null;
       receipt46=null;
       replay48=false;
-      battle=row;
+      battle=Object.freeze({...row});
       // Only retirement goes home. A completed battle retains its original
       // result page, deck, support selection and retry destination.
       req.retireUrl='/magica/index.html#/MyPage';
@@ -828,16 +835,10 @@
   // FormationQuest and DeckFormationUtil choose a return URL by section.
   // The result contract and the validated reservation determine the engine.
   function ordinaryRoute481(req){
-    if(req?.resultUrl!=='/magica/index.html#/QuestResult'||req.questLoop!==false||
-       typeof req.retireUrl!=='string')return false;
-    const base='/magica/index.html#/';
-    if(!req.retireUrl.startsWith(base))return false;
-    const route=req.retireUrl.slice(base.length);
-    return ['MainQuest','SubQuest','CharaQuest','EventQuest','MyPage',
-      'EventTrainingTop','EventTowerTop','EventBranchTop','EventWitchTopPage',
-      'Scene0BattleSelect','PuellaHistoriaTop','PuellaHistoriaSingleRaid'].includes(route)||
-      /^(?:SearchQuest|EventSingleRaidTop|EventStoryRaidTop)\/[0-9]+$/.test(route)||
-      /^EventDailyTowerTop\/[a-zA-Z0-9_]+\/[0-9]+$/.test(route);
+    // Never forward the caller's retirement destination. Allow new local
+    // section names without maintaining a list of chapters or event IDs.
+    return req?.resultUrl==='/magica/index.html#/QuestResult'&&typeof req.questLoop==='boolean'&&
+      typeof req.retireUrl==='string'&&/^\/magica\/index\.html#\/[A-Za-z][A-Za-z0-9_]*(?:\/[A-Za-z0-9_-]+)*$/.test(req.retireUrl);
   }
   function closeSession481(){
     page47=null;
@@ -851,7 +852,11 @@
     }
     handlers().mgTrace17.postMessage({kind:'questSession',id:''});
   }
+  let forwarding482=null;
   if(window.__mgQuestWK&&cnPost){
+    // Some clients call mgQuest101.command directly instead of gameCommand.
+    window.__mgNativeQuest482=c=>typeof c==='string'&&c.startsWith('game:271,')&&
+      forwarding482!==c&&nativeQuest32(c);
     window.__mgResumeQuest32=questId=>{
       if(battle)return resumed35&&battle.userQuestBattleResultId===questId;
       if(resume46)return resume46.id===questId;
@@ -907,7 +912,10 @@
       if(nativeQuest32(c))return true;
       if(resumed35&&c==='game:400,true'&&['#/MyPage','#/QuestBackground'].includes(location.hash?.split('?')[0]))return true;
       command(c);
-      return original.apply(this,arguments);
+      if(typeof c!=='string'||!c.startsWith('game:271,'))return original.apply(this,arguments);
+      const previous=forwarding482;
+      forwarding482=c;
+      try{return original.apply(this,arguments)}finally{forwarding482=previous}
     };
     window.gameCommand=relay;
     s.wrapped=+(window.gameCommand===relay);

@@ -73,7 +73,7 @@ assert(!JSON.stringify(traces).includes('private'))
   addEventListener(){},setTimeout(){},clearTimeout(){},MutationObserver:ctx.MutationObserver,
   document:{open(){},getElementById(){},addEventListener(){}},
   iosGame:{checkPreparation:()=>row,canCancelPreparation:p=>p.preparationOnly,ordinaryPaid:()=>false,
-   async questAPI(path,body,p){assert.equal(p,row);requests.push(path);return {status:200,body:path.endsWith('/get')?payload:{resultCode:'success'}}}}}
+   async questAPI(path,body,p){assert.notEqual(p,row);assert.deepEqual({...p},row);requests.push(path);return {status:200,body:path.endsWith('/get')?payload:{resultCode:'success'}}}}}
  w.window=w
  vm.runInNewContext(source,w)
  w.document.open()
