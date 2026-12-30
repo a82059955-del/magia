@@ -9,6 +9,7 @@
 
 extern void magiaStage(NSString *, NSString *, BOOL, NSString *);
 extern BOOL magiaEngineIsReady(void);
+extern void magiaWaitForUpdates43(void);
 
 static void recordImageMiss(const char *relative) {
     static NSMutableSet *seen;
@@ -59,6 +60,7 @@ NSString *magiaWebTicket(void) {
             }
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
                 @autoreleasepool {
+                    magiaWaitForUpdates43();
                     const char *kind=NULL;
                     int code=magiaWebServeTracked(client,root,ticket.UTF8String,&kind,magiaResourceOpen,recordImageMiss);
                     close(client);

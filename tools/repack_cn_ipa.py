@@ -60,6 +60,8 @@ def main():
         if "--web-v31" in sys.argv[6:]:
             from cn_web_v26 import stage
             stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1")
+            from cn_resources43 import stage43
+            stage43(extra_dst)
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')

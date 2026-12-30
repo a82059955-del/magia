@@ -641,7 +641,8 @@ def character38(d):
    probe.src='/magica/'+files.shift()""")
     s=once(s," function clearUrls(list)", """ async function homeModel38(id,tmp,valid){
    const from=src=>PIXI.live2d.Live2DModel.from(src,{autoInteract:false,motionPreload:'IDLE'})
-   if(mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
+   const patched=window.mgPatchedModels43?.has(String(id))
+   if(!patched&&mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
    if(valid()&&/^[0-9]{6}$/.test(id)){
      for(const folder of ['live2d_v4','live2d']){
        if(!valid())return
@@ -649,6 +650,7 @@ def character38(d):
      }
    }
    if(!valid())return
+   if(patched&&mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
    const src=await mgStagePacks.model(id,tmp,valid)
    if(valid()&&src)return from(src)
    throw Error('模型不可用')
@@ -660,7 +662,10 @@ def character38(d):
         s=s[:pos]+indent+'const next=await homeModel38('+ident+',tmp,valid)\n'+indent+'if(!next)return\n'+s[end:]
     s=once(s,"   mount(outfits().includes(chosen)?chosen:standard())","   mount(!displayOnly&&outfits().includes(requested)?requested:outfits().includes(chosen)?chosen:standard())")
     s=once(s,"   if(!id.endsWith('00'))return ''","   if(!id.endsWith('00')&&!pairs.has(id))return ''")
-    s=s.replace("   if(!mgLocalModels.has(id)){\n    try{\n     const settings=await mgStagePacks.model(id,r.urls,valid)", """   if(mgLocalModels.has(id)){
+    s=s.replace("   if(!mgLocalModels.has(id)){\n    try{\n     const settings=await mgStagePacks.model(id,r.urls,valid)", """   if(window.mgPatchedModels43?.has(id)&&valid()){
+    try{r.actor=await from(location.origin+'/magica/resource/image_native/live2d_v4/'+id+'/model.model3.json')}catch{}
+   }
+   if(!r.actor&&valid()&&mgLocalModels.has(id)){
     try{r.actor=await from(mgStagePacks.local(id))}catch{}
    }
    if(!r.actor&&valid()){
@@ -728,8 +733,8 @@ def character38(d):
     s=p.read_text(encoding='utf8')
     s=once(s," window.mgVoice?.play(k,'talk')",""" if(!gallery)window.mgPages38?.homeMotion(k,actor,curr,pref.sub)
  window.mgVoice?.play(k,'talk')""")
-    s=once(s,"  if(window.mgLines[k])map.set(i,k)","  window.mgPages38?.hydrate(k)\n  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
-    s=once(s," const line=window.mgLines[k]"," window.mgPages38?.hydrate(k)\n const line=window.mgLines[k]")
+    s=once(s,"  if(window.mgLines[k])map.set(i,k)","  if(window.mgVoiceAliases43?.[k])continue\n  window.mgPages38?.hydrate(k)\n  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
+    s=once(s," const line=window.mgLines[k]"," k=window.mgVoiceAliases43?.[k]||k\n window.mgPages38?.hydrate(k)\n const line=window.mgLines[k]")
     s=once(s,"if(pref.sub)show(phrase,k)","if(pref.sub&&phrase)show(phrase,k)")
     s=s.replace("window.mgLines[k][0].replace(/@/g","window.mgLines[k][0].replace(/[@＠]/g")
     s=once(s," const k=keys.find(id=>id.endsWith('_'+voice.slice(-2)))",""" const k=window.mgLines?.[voice]&&voice.slice(8,12)===curr.slice(0,4)?voice:null""")

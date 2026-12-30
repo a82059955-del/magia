@@ -41,6 +41,11 @@ const mgCharacter38=(()=>{
  // text, expression, motion and HCA together. Keep explicit recorded lines.
  let banks
  function resolve(key){
+   if(typeof key==='string'&&Object.prototype.hasOwnProperty.call(window.mgVoiceAliases43||{},key)){
+     const base=window.mgVoiceAliases43[key]
+     hydrate(base)
+     return base
+   }
    const m=/^vo_char_(\d{4})_(\d{2})_(\d{2})$/.exec(key)
    if(m)hydrate(key)
    if(!m||known(key)||m[2]==='00'||!window.mgVoiceIndex?.cues||window.mgLines?.[key])return key
@@ -73,7 +78,7 @@ const mgCharacter38=(()=>{
  }
  async function loadStory42(id){
    const paths=['/magica/resource/scenario/json/general/']
-   if(window.mgGeneral42?.includes(id))paths.unshift('/magica/talk/general42/')
+   if(window.mgGeneral42?.includes(id))paths.push('/magica/talk/general42/')
    for(const path of paths){
      try{
        const response=await advLoad(path+id+'.json')
@@ -145,7 +150,8 @@ const mgCharacter38=(()=>{
    animate(key,id,frame=>{
      if(!actor||actor.destroyed||!actor.internalModel)return
      const refs=actor.internalModel.settings.json.FileReferences
-     const face=frame.face?.split('/').pop().replace('.exp.json','.exp3.json')
+     const face=frame.face?.split('/').pop().replace(/^mtn_ex_([0-9]{1,3})[.]?exp3?[.]json$/,
+       (_,n)=>'mtn_ex_'+n.padStart(3,'0')+'.exp3.json')
      const j=face?refs.Expressions?.findIndex(x=>x.File.split('/').pop()===face):-1
      if(j>=0)Promise.resolve(actor.expression(j)).catch(()=>{})
      if(Number.isInteger(frame.motion))for(const [group,items] of Object.entries(refs.Motions||{})){

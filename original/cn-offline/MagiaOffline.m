@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
 extern void magiaEngineSetReady(BOOL ready);
+#import "MagiaUpdates43.h"
 
 @interface MagiaEngine : NSObject
 - (instancetype)initWithEnginePath:(NSString *)enginePath masterPath:(NSString *)masterPath
@@ -64,14 +65,16 @@ static void bootEngine(void) {
     magiaStage(@"host", @"engine_boot_submit", YES, nil);
     [gEngine prepare:^(BOOL ok, NSString *detail) {
         magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
-        magiaEngineSetReady(ok);
-        magiaStage(@"host", @"engine_ready", ok, detail);
-        if (ok) {
-            [MagiaURLProtocol setEngine:gEngine];
-            [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
-            magiaStage(@"host", @"routes_ready", YES, nil);
-            magiaLog(@"引擎及网页路由已就绪");
-        }
+        dispatch_group_notify(updates43,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+            magiaEngineSetReady(ok);
+            magiaStage(@"host", @"engine_ready", ok, detail);
+            if (ok) {
+                [MagiaURLProtocol setEngine:gEngine];
+                [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
+                magiaStage(@"host", @"routes_ready", YES, nil);
+                magiaLog(@"引擎及网页路由已就绪");
+            }
+        });
     }];
     BOOL submitted=[MagiaH2Server.shared startOnPort:8980 engine:gEngine];
     magiaStage(@"service",@"listener_submitted",submitted,@"backend=network");
@@ -106,18 +109,26 @@ static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm) {
     }
 }
 
+static void finishImport43(NSURL *dst,BOOL imported) {
+    if(!apply43(dst.path,imported))magiaStage(@"resource",@"updates43_retry",NO,@"incomplete; retry next launch");
+    magiaInventoryStart(imported);
+}
 static void importResources(void) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    dispatch_group_async(updates43,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
         NSFileManager *fm = NSFileManager.defaultManager;
         NSURL *docs = [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
         NSURL *support = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
         NSURL *src = [docs URLByAppendingPathComponent:@"madomagi"];
         NSURL *dst = [support URLByAppendingPathComponent:@"madomagi"];
         if (![fm fileExistsAtPath:src.path]) {
-            magiaInventoryStart(0);
+            [fm createDirectoryAtURL:support withIntermediateDirectories:YES attributes:nil error:NULL];
+            finishImport43(dst,NO);
             magiaLog(@"Documents 无 madomagi 目录，跳过资源导入");
             return;
         }
+        // A killed import must not allow the previous cache receipt to win on relaunch.
+        NSString *marker=[support.path stringByAppendingPathComponent:@"MagiaUpdates43/installed.plist"];
+        [fm removeItemAtPath:marker error:NULL];
         magiaLog(@"检测到 Documents/madomagi，开始导入资源…");
         [fm createDirectoryAtURL:dst withIntermediateDirectories:YES attributes:nil error:nil];
         mergeInto(src, dst, fm);
@@ -138,16 +149,17 @@ static void importResources(void) {
             if (ex && !isDir) sz = [[fm attributesOfItemAtPath:fp error:nil] fileSize];
             [check appendFormat:@" %@=%d/%llu", k, ex ? 1 : 0, sz];
         }
-        magiaInventoryStart(gMergeOK || gMergeFail);
+        finishImport43(dst,gMergeOK || gMergeFail);
         magiaStage(@"host", @"keyfiles", YES, check);
-    });
+    }});
 }
 
 __attribute__((constructor))
 static void magiaOfflineInit(void) {
     magiaStage(@"host", @"dylib_loaded", YES, [NSString stringWithFormat:@"pid=%d", getpid()]);
+    updates43=dispatch_group_create();
+    importResources();
     [MagiaInterceptor install];
     [NSURLProtocol registerClass:[MagiaURLProtocol class]];
     bootEngine();
-    importResources();
 }

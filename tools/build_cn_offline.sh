@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V31}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-31d-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-43-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -76,6 +76,8 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing V17 home callback or popup trace")
     sys.path.insert(0, str(pathlib.Path("../../tools").resolve()))
     from cn_story31 import verify_story
+    from cn_resources43 import verify43
+    verify43(z, prefix)
     try:
         verify_story(z, prefix)
     except ValueError as exc:
