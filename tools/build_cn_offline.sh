@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V31}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-48.5-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-49.0-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -19,7 +19,7 @@ for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/engine.js offline-web/master.bin offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done

@@ -88,7 +88,63 @@ static NSString *questID32;
 #include <fcntl.h>
 #include <sys/ucontext.h>
 #include <mach/mach.h>
+#include "MagiaProbe49.hpp"
+#include <mach-o/getsect.h>
+#include <string.h>
+static mg49::Images images49;
+static void snapshot49(){
+    const uint32_t n=_dyld_image_count();
+    for(uint32_t i=0;i<n;++i){
+        const auto *h=reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(i));
+        const char *path=_dyld_get_image_name(i);
+        if(!h || !path || h->magic!=MH_MAGIC_64)continue;
+        if(i && strncmp(path,"/System/Library/",16) && strncmp(path,"/usr/lib/",9))continue;
+        unsigned long size=0;
+        const char *leaf=strrchr(path,'/');
+        if(getsegmentdata(h,"__TEXT",&size))
+            images49.add((uintptr_t)h,size,i?(leaf?leaf+1:path):"main");
+    }
+}
+static volatile sig_atomic_t peak49, gap49;
+static mg49::Pulse pulse49;
+static NSTimer *timer49;
+static void tick49(){
+    if(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
+        pulse49.pause();
+        return;
+    }
+    uint64_t now=magiaClockMs();
+    bool report=pulse49.tick(now);
+    gap49=(sig_atomic_t)pulse49.longest;
+    if(report || pulse49.due(now)){
+        task_vm_info_data_t info={};
+        mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
+        if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)==KERN_SUCCESS){
+            pulse49.sample(now,(unsigned)(info.phys_footprint>>20));
+            peak49=(sig_atomic_t)pulse49.high;
+        }
+    }
+    if(report)magiaStage(@"battle",@"main_gap49",YES,[NSString stringWithFormat:@"gaps=%u maxMs=%u peakMiB=%u",pulse49.gaps,pulse49.longest,pulse49.high]);
+}
+static void monitor49(int phase){
+    if(phase!=2){
+        if(timer49){
+            [timer49 invalidate];
+            timer49=nil;
+            magiaStage(@"battle",@"summary49",YES,[NSString stringWithFormat:@"gaps=%u maxMs=%u peakMiB=%u",pulse49.gaps,pulse49.longest,pulse49.high]);
+        }
+        peak49=0;
+        gap49=0;
+        return;
+    }
+    if(timer49)return;
+    pulse49={};
+    tick49();
+    timer49=[NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer){tick49();}];
+    [NSRunLoop.mainRunLoop addTimer:timer49 forMode:NSRunLoopCommonModes];
+}
 struct MGExit46 { int signo, phase; unsigned pc, lr; };
+struct MGExit49 { MGExit46 base; mg49::Site pc,lr; int peak,gap; };
 static volatile sig_atomic_t phase46=0, fd46=-1;
 static uintptr_t main46;
 static struct sigaction default46;
@@ -98,12 +154,14 @@ static unsigned offset46(uintptr_t address){
     return address>=main46 && address-main46<0xf00000u?(unsigned)(address-main46):0;
 }
 static void fault46(int signo,siginfo_t *,void *ctx){
-    MGExit46 record={signo,(int)phase46,0,0};
+    MGExit49 record={{signo,(int)phase46,0,0},{},{},(int)peak49,(int)gap49};
 #if defined(__arm64__) && !defined(__arm64e__)
     auto u=static_cast<ucontext_t *>(ctx);
     if(u&&u->uc_mcontext){
-        record.pc=offset46(u->uc_mcontext->__ss.__pc);
-        record.lr=offset46(u->uc_mcontext->__ss.__lr);
+        images49.locate(u->uc_mcontext->__ss.__pc,record.pc);
+        record.base.pc=offset46(u->uc_mcontext->__ss.__pc);
+        images49.locate(u->uc_mcontext->__ss.__lr,record.lr);
+        record.base.lr=offset46(u->uc_mcontext->__ss.__lr);
     }
 #endif
     if(fd46>=0)(void)write(fd46,&record,sizeof record);
@@ -118,19 +176,31 @@ static void session46(int phase){
         NSString *file=[cache stringByAppendingPathComponent:@"magia-quest46.bin"];
         int fd=open(file.fileSystemRepresentation,O_CREAT|O_RDWR|O_APPEND|O_CLOEXEC|O_NOFOLLOW,0600);
         if(fd<0)return;
-        MGExit46 r={};
-        if(read(fd,&r,sizeof r)==sizeof r)
+        MGExit49 prev={};
+        ssize_t bytes=read(fd,&prev,sizeof prev);
+        const auto &r=prev.base;
+        if(bytes==sizeof r || bytes==sizeof prev)
             magiaStage(@"battle",@"previous_fault46",NO,[NSString stringWithFormat:@"signal=%d phase=%d pc=%x lr=%x",r.signo,r.phase,r.pc,r.lr]);
+        if(bytes==sizeof prev){
+            prev.pc.image[47]=prev.lr.image[47]=0;
+            magiaStage(@"battle",@"previous_fault49",NO,[NSString stringWithFormat:@"pc=%s+%x lr=%s+%x peakMiB=%d maxMs=%d",
+                prev.pc.image[0]?prev.pc.image:"unknown",prev.pc.offset,prev.lr.image[0]?prev.lr.image:"unknown",prev.lr.offset,prev.peak,prev.gap]);
+        }
         if(ftruncate(fd,0)!=0){close(fd);return;}
         default46.sa_handler=SIG_DFL;
         sigemptyset(&default46.sa_mask);
         main46=(uintptr_t)_dyld_get_image_header(0);
+        snapshot49();
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+            pulse49.pause();
+        }];
         fd46=fd;
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
             if(phase46)magiaStage(@"battle",@"memory_warning46",NO,@(phase46).stringValue);
         }];
     });
     phase46=phase;
+    monitor49(phase);
     if(fd46<0)return;
     for(int signo:signals46){
         struct sigaction old={},action={};
