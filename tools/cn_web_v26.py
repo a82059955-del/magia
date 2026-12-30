@@ -71,7 +71,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   // Bundle and imported sets share the same native probe and delayed presentation.
   Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'mini',id}))
    .then(ready=>{
-    if(ready!==1||!valid())return
+    if((ready!==1&&ready!==true)||!valid())return
     if(window.requestAnimationFrame)window.requestAnimationFrame(present)
     else present()
    }).catch(e=>console.warn('mini26',id,e))
@@ -439,8 +439,6 @@ def stage(root,audit=False):
         light='SET_SHOP_2011_L:"set_enhance_item_light_pack"'
         if light in items and 'SET_SHOP_2011_M' not in items:
             p.write_text(once(items,light,light+','+light.replace('_L:', '_M:')))
-    p=d/'js/gacha/GachaAnimation.js'
-    p.write_text(once(p.read_text(),'finish(true)},6000)','finish(true)},30000)'))
     # Legacy Android CharaCommon waits 50ms after hide. Only restore this
     # in the offline cnMiniShow rewrite, never delay all native 430 commands.
     p=d/'js/chara/CharaCommon.js'
@@ -578,7 +576,13 @@ def character38(d):
     stage_general42(d)
     engine=d/'engine.js'
     marker="await launchSlots33(P,catalog)"
-    engine.write_text(once(engine.read_text(),marker,marker+"\n window.mgCharacters41=catalog.tables?.chara"),encoding='utf8')
+    engine.write_text(once(engine.read_text(),marker,marker+"""
+ window.mgMessage485=(id,n)=>{
+   const rows=catalog.tables?.chara?.[id]?.charaMessageList
+   const matches=rows?.filter(x=>String(x.charaNo)===id&&Number(x.messageId)===n)
+   if(matches?.length!==1)return null
+   return JSON.parse(JSON.stringify(matches[0]))
+ }"""),encoding='utf8')
     helper=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaCharacter38.js').read_text(encoding='utf8')
     p=d/'entry.js'
     s=p.read_text(encoding='utf8')
@@ -799,10 +803,21 @@ def character38(d):
         p.write_text(s,encoding='utf8')
 
 def exchange40(d):
-    # The local XHR owns open(), so the prototype translator cannot observe
-    # these requests. Apply the same CN rules on the mutable page response.
+    # Keep JSON.parse and native XHR untouched. The CN dictionary is a
+    # presentation transform, never a codec for requests, storage or assets.
     p=d/'js/libs/jquery-3.7.1.min.js'
     s=p.read_text(encoding='utf8')
+    s=between(s,'    var _op = JSON.parse; JSON.parse = function(text, r){',
+              '    function installNetworkReliability(){',"""    var _op = JSON.parse;
+    window.mgParseDisplay485=function(text){
+      var value=_op(text);
+      return window.mgTranslatePage40(value);
+    };
+    window.mgCopyDisplay485=function(value,key){
+      if(!value||typeof value!=='object')return value;
+      return window.mgTranslatePage40(_op(JSON.stringify(value)),key);
+    };
+""")
     # Only cache the deterministic translation of the current two lists.
     # Match full input per row and never hand a cached mutable object to Backbone.
     s=once(s,'    function tr(o,p){',"""    var page40=null, translated40=Object.create(null);
@@ -825,25 +840,57 @@ def exchange40(d):
             return;
         }""")
     s=once(s,'window.__MAGIACN_TRANSLATE__=tr;', """window.__MAGIACN_TRANSLATE__=tr;
-    window.mgTranslatePage40=function(body){
+    window.mgTranslatePage40=function(body,key,fast){
       var previous=homeLookupFast,oldPage=page40;
       try{
-        homeLookupFast=body&&body.resultCode==='success'&&Array.isArray(body.userCharaList)&&Array.isArray(body.userCardList);
+        homeLookupFast=!!fast&&body&&body.resultCode==='success'&&Array.isArray(body.userCharaList)&&Array.isArray(body.userCardList);
         page40=homeLookupFast?body:null;
-        tr(body,null);
+        tr(body,key||null);
       }catch(e){console.warn('CN page translation',e)}
       finally{homeLookupFast=previous;page40=oldPage}
       return body;
     };""")
     p.write_text(s,encoding='utf8')
+    # Static display files bypass the API. Keep config, local preferences,
+    # request bodies and model clones on the ordinary JSON parser.
+    for name in ('user/MyPage','view/system/AnnounceView','view/user/BannerView',
+                 'view/etc/HelpView','view/etc/HelpPopupView','top/Maintenance',
+                 'quest/puellaHistoria/CreateModel','quest/secondPartLast/ConvertModel',
+                 'event/EventWalpurgis/parts/GroupRaid/Stamp',
+                 'quest/puellaHistoria/lastBattle/parts/GroupRaid/Stamp',
+                 'campaign/sumo/CampaignSumoMain','campaign/sumo/CampaignSumoCharaSelect',
+                 'view/memoria/PieceArchiveView','view/memoria/UserMemoriaListView'):
+        page=d/('js/'+name+'.js')
+        if not page.is_file():continue
+        code=page.read_text(encoding='utf8')
+        if name=='user/MyPage':
+            code=once(code,'b=JSON.parse(b);b=p.sortBy(b,','b=window.mgParseDisplay485(b);b=p.sortBy(b,')
+        else:
+            code=re.sub(r'JSON\.parse\((?!JSON\.stringify)', 'window.mgParseDisplay485(',code)
+        page.write_text(code,encoding='utf8')
+
+    # Backbone toJSON() shares nested references with its models. The result
+    # view also receives the live receipt used to acknowledge a settlement.
+    page=d/'js/view/quest/QuestResultView.js'
+    code=page.read_text(encoding='utf8')
+    code=between(code,'var __magiaCnQuestBattle=a.questBattleModel','this.oldGameUser=',"""if(a.questBattleModel&&a.questBattleModel.questBattle){
+      a.questBattleModel=Object.assign({},a.questBattleModel,{
+        questBattle:window.mgCopyDisplay485(a.questBattleModel.questBattle,"questBattle")
+      });
+    }
+    this.model=window.mgCopyDisplay485(this.model);
+    """)
+    page.write_text(code,encoding='utf8')
     # jQuery's XHR transport reports non-text responses as "binary".
     # Use its JSON converter only for local pages with owned response objects.
     p=d/'js/_common/ajaxControl.js'
     s=p.read_text(encoding='utf8')
+    s=once(s,'typeof window.__MAGIACN_TRANSLATE__&&window.__MAGIACN_TRANSLATE__(a,b)',
+             'typeof window.mgCopyDisplay485&&(a=window.mgCopyDisplay485(a,b))')
     anchor='a={url:"/magica/api/page/"+c.location,type:e,dataType:"json",data:t};'
     s=once(s,anchor,anchor+"""
 if(window.XMLHttpRequest.mgObjects40&&/^(MyPage|CollectionTop|CharaListTop|CharaListCompose|CharaListComposeMagia|CharaListCustomize|CharaListEquip|MemoriaTop|MemoriaList|PieceArchive|ItemListTop)$/.test(c.location)){
- a.xhrFields={responseType:"json"};a.converters={"binary json":window.mgTranslatePage40||true};
+ a.xhrFields={responseType:"json"};a.converters={"binary json":true};
 }
 """)
     p.write_text(s,encoding='utf8')
@@ -864,9 +911,18 @@ if(window.XMLHttpRequest.mgObjects40&&/^(MyPage|CollectionTop|CharaListTop|Chara
       }
       return out;
     }
+    function displayBody485(info,body,asObject){
+      // Native battle payloads and saves keep their original representation.
+      if(info.kind!=='api'||!body||typeof body!=='object'||
+         /^\\/magica\\/api\\/(?:quest\\/native|arena\\/native|save|storage)(?:[/?]|$)/.test(info.path)||
+         typeof root.mgTranslatePage40!=='function')return asObject?pageObject40(body):body;
+      return root.mgTranslatePage40(pageObject40(body),null,asObject);
+    }
     function answer(info,method,body){""")
     s=once(s,'result=response.body;text=JSON.stringify(result);',
-          "result=response.body;if(type==='json')result=pageObject40(result);else text=JSON.stringify(result);")
+          "result=displayBody485(info,response.body,type==='json');if(type!=='json')text=JSON.stringify(result);")
+    s=once(s,'new root.Response(JSON.stringify(response.body),',
+          'new root.Response(JSON.stringify(displayBody485(info,response.body,false)),')
     # A home read with nothing to commit can project its own freshly decoded
     # profile. Keep the unprojected original for attendance, gifts and markers.
     s=once(s,'''        if(!disposable39)saved.profile=copyPiece(saved.profile);

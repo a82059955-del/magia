@@ -24,15 +24,17 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         // A zero texture count may be the separate mobile representation.
         if(!native){
             NSString *pair=[name.stringByDeletingPathExtension stringByAppendingString:@".mobile.vfxt"];
-            side=part251(src,pair,67108864)?:part251(dir,pair,67108864);
+            side=legacy?part251(dir,pair,67108864):nil;
+            if(!side)side=part251(src,pair,67108864)?:part251(dir,pair,67108864);
             if(side)status=mg251assemble(file,(MG251Span){side.bytes,side.length},&result,&n);
         }
         if(status==2){
             NSData *built=[NSData dataWithBytesNoCopy:result length:n freeWhenDone:YES];
             mode=@"assembled";
-            ok=*count<64&&mg261alias(dir,src,name.UTF8String,built.bytes,built.length,&changes[*count]);
+            ok=*count<64&&mg485install(dir,src,name.UTF8String,built.bytes,built.length,&changes[*count],
+                legacy.bytes,legacy.length);
             if(ok)(*count)++;
-            magiaStage(@"resource",@"spfx_stage261",ok,[NSString stringWithFormat:@"name=%@ bytes=%lu",name,(unsigned long)n]);
+            magiaStage(@"resource",@"spfx_stage261",ok,[NSString stringWithFormat:@"name=%@ bytes=%lu errno=%d",name,(unsigned long)n,ok?0:errno]);
         }else if(status==1){
             if(native){
                 ok=!legacy||[legacy isEqualToData:native]||alias251(dir,src,name,native);
@@ -132,6 +134,10 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
         __block BOOL passed=NO;
         dispatch_sync(dispatch_get_main_queue(),^{passed=magiaProbe251(paths);});
         ok=passed;
+    }
+    if(ok)for(size_t i=0;i<count;i++){
+        if(!mg485commit(dir,&changes[i]))
+            magiaStage(@"resource",@"spfx_cleanup485",NO,[NSString stringWithUTF8String:changes[i].file]);
     }
     if(!ok)while(count){
         MG261Change *change=&changes[--count];

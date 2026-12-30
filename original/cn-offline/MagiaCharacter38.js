@@ -21,10 +21,8 @@ const mgCharacter38=(()=>{
    const id=key.slice(8,12),n=Number(key.slice(-2))
    let text=''
    if(key.slice(13,15)==='00'){
-     const rows=window.mgCharacters41?.[id]?.charaMessageList
-     const matches=rows?.filter(x=>String(x.charaNo)===id&&Number(x.messageId)===n)
-     if(matches?.length===1){
-       const copy={...matches[0]}
+     const copy=window.mgMessage485?.(id,n)
+     if(copy){
        try{window.__MAGIACN_TRANSLATE__?.(copy,null)}catch{}
        if(typeof copy.message==='string'&&!['未定','（空）'].includes(copy.message.trim()))text=copy.message
      }

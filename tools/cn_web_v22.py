@@ -10,12 +10,12 @@ function start22(ready){
  if(done)return;
  clearTimeout(timer);
  if(location.href!==page)return cancel();
- if(ready!==1)return finish(true);
+ if(ready!==1&&ready!==true)return finish(true);
  b.setWebView(!1);
  try{sent=window.gameCommand("game:231,"+JSON.stringify(a.gachaResultJson))===true}catch(_){}
  ''')+'''
 }
-timer=setTimeout(function(){finish(true)},6000);
+timer=setTimeout(function(){finish(true)},30000);
 try{
  window.webkit.messageHandlers.magiaPacks.postMessage({key:"22",op:"gacha"})
  .then(start22,function(){finish(true)})
@@ -78,10 +78,19 @@ function localized484(master,key){
   window.__MAGIACN_TRANSLATE__(copy,key);
   return copy;
 }
+function matchesQuest485(saved,current,canonical){
+  if(!saved||!current)return false;
+  const old=canonical(saved);
+  return old===canonical(current)||old===canonical(localized484(current,'questBattle'));
+}
 """)
+    # Legacy activity and witch snapshots passed through the same parser.
+    # Match the complete master; retain the existing session and reward checks.
     s=once(s,'var old=canonical(saved);if(old===canonical(current))return true;',
-        """var old=canonical(saved);if(old===canonical(current))return true;
-  if(saved&&current&&old===canonical(localized484(current,'questBattle')))return true;""")
+        "if(matchesQuest485(saved,current,canonical))return true;var old=canonical(saved);")
+    for left,right in [('a.quest','c.tables.questBattle[String(r.questBattleId)]'),
+                       ('a.quest','q'),('started[0].questBattle','q'),('rows[0].questBattle','q')]:
+        s=once(s,f'canonical({left})===canonical({right})',f'matchesQuest485({left},{right},canonical)')
     s=once(s,"    check(JSON.stringify(ch.emotionSkillList||[])===JSON.stringify(sum.emotionSkillList),'spirit_skill_definition_mismatch');",
         """    var actual484=JSON.stringify(ch.emotionSkillList||[]);
     check(actual484===JSON.stringify(sum.emotionSkillList)||
