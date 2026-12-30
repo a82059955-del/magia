@@ -374,7 +374,7 @@
             if(keep.filter(k=>k===plain||k===element).length===2&&safe(a)&&safe(b)&&a.turn===b.turn&&Number.isInteger(a.turn)&&a.turn>0){
               // Reuse the private source definition. Keep shared definitions
               // untouched, including passive owners of the plain attack.
-              const id=[element,plain].find(k=>refs40.get(String(k))===1);
+              const id=[plain,element].find(k=>refs40.get(String(k))===1);
               if(id!=null){
                 mapped.set(String(id),{...a,artId:id,effect:a.effect+b.effect,growPoint:(a.growPoint??0)+(b.growPoint??0)});
                 keep=keep.filter(k=>k!==element).map(k=>k===plain?id:k);
@@ -425,6 +425,16 @@
       out.artList=out.artList.filter(a=>!isolated37.has(String(a?.artId))||used37.has(String(a?.artId)));
       trace('pruned37',Array.from(isolated37).filter(id=>!used37.has(id)).length);
     }
+    // A CN art definition is keyed by artId. Share definitions, never skill instances.
+    const byId44=new Map();
+    out.artList=out.artList.filter(a=>{
+      if(!Number.isSafeInteger(a?.artId))return true;
+      const prev=byId44.get(a.artId);
+      if(!prev){byId44.set(a.artId,a);return true}
+      const same=Object.keys(prev).length===Object.keys(a).length&&Object.keys(prev).every(k=>prev[k]===a[k]);
+      trace(same?'duplicate44':'conflict44',a.artId);
+      return !same;
+    });
     const defs38=new Map((Array.isArray(out.memoriaList)?out.memoriaList:[]).map(m=>[String(m.memoriaId),m]));
     function owners(units,player=false){
       if(!Array.isArray(units))return units;
@@ -443,6 +453,7 @@
             trace('skipSkill38',id);return false;
           }
           seen.add(key);activeIds.push(id);
+          for(const art of m.artList)trace('art44_'+id,art);
           trace('slot38_'+Number(u.pos||0)+'_'+activeIds.length,id);
           return true;
         });
@@ -493,17 +504,32 @@
       window.__mgStory18?.('loaded','271_envelope40',Object.keys(report).length);
     }
     if(!report||Array.isArray(report)||typeof report!=='object')throw Error('invalid result');
-    if(report.userQuestBattleResultId===id)return body;
+    const explicit=report.userQuestBattleResultId===id;
     // Do not redirect another battle's explicit ID or infer a win.
-    if(report.userQuestBattleResultId!=null&&report.userQuestBattleResultId!=='')throw Error('foreign result');
+    if(!explicit&&report.userQuestBattleResultId!=null&&report.userQuestBattleResultId!=='')throw Error('foreign result');
     const rows=report.playerList;
-    if(!roster38||roster38.epoch!==epoch37||roster38.id!==id||
+    const same=roster38&&roster38.epoch===epoch37&&roster38.id===id;
+    if(explicit&&(!same||!Array.isArray(rows)))return body;
+    if(!explicit&&(!roster38||roster38.epoch!==epoch37||roster38.id!==id||
        !['SUCCESSFUL','FAILED'].includes(report.result)||!Array.isArray(report.waveList)||
        !Array.isArray(rows)||!rows.length||rows.length!==roster38.players.length||
        new Set(rows.map(r=>r.pos)).size!==rows.length||
        !rows.every(r=>Number.isInteger(r.pos)&&Number.isInteger(r.cardId)&&
-        roster38.players.some(p=>p.pos===r.pos&&p.cardId===r.cardId&&p.hp===r.hp)))
+        roster38.players.some(p=>p.pos===r.pos&&p.cardId===r.cardId&&p.hp===r.hp))))
       throw Error('unbound result');
+    // These two immutable coefficients come from the original quest snapshot.
+    // Native receipts can omit or round them. Never replace a combat outcome.
+    for(const row of rows){
+      const unit=roster38.players.find(p=>p.pos===row?.pos&&p.cardId===row.cardId&&p.hp===row.hp);
+      if(!unit)continue;
+      for(const key of ['rateGainMpAtk','rateGainMpDef']){
+        if(row[key]===unit[key])continue;
+        if(unit[key]===undefined&&![0,1,null].includes(row[key]))continue;
+        if(unit[key]!==undefined&&!Number.isFinite(unit[key]))continue;
+        window.__mgStory18?.('loaded','271_'+key+'44',row.pos);
+        if(unit[key]===undefined)delete row[key];else row[key]=unit[key];
+      }
+    }
     return JSON.stringify({...report,userQuestBattleResultId:id});
   }
   // Keep an identical result retry on the same session until native scene pop.
@@ -518,7 +544,7 @@
       if(ending!==pending||battle!==current)throw Error('quest closed');
       const result=await window.iosGame.questAPI(path,body,current);
       window.__mgStory18?.(result.status===200&&result.body?.resultCode==='success'?'loaded':'failed',
-        '271_result38_'+String(result.body?.errorCode||'reply').replace(/[^a-zA-Z0-9_]/g,'').slice(0,24),result.status);
+        '271_result38_'+String(result.body?.errorCode||'reply').replace(/[^a-zA-Z0-9_]/g,'').slice(0,48),result.status);
       if(result.status!==200||result.body?.resultCode!=='success'){
         if(ending===pending)ending=null;
       }
@@ -550,7 +576,7 @@
         const id=current.userQuestBattleResultId;
         roster38=payload.webData?.gameUser?.userQuestBattleResultId===id&&
           payload.webData?.userQuestBattleResultList?.some(r=>r.id===id&&r.questBattle?.questBattleId===current.questBattleId)&&
-          Array.isArray(payload.playerList)?{id,epoch,players:payload.playerList.map(({pos,cardId,hp})=>({pos,cardId,hp}))}:null;
+          Array.isArray(payload.playerList)?{id,epoch,players:result.body.playerList.map(({pos,cardId,hp,rateGainMpAtk,rateGainMpDef})=>({pos,cardId,hp,rateGainMpAtk,rateGainMpDef}))}:null;
         ready=true;
         return reply;
       }

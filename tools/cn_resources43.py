@@ -1,5 +1,6 @@
 """Validate the data volumes and stage an immutable, offline resource plan."""
 import gzip
+from cn_sd44 import sd44
 import hashlib
 import json
 import re
@@ -82,6 +83,7 @@ def stage43(web, root=ROOT):
                 target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(data)
     if seen!=files.keys() or len(seen)!=2821:raise ValueError('V43 incomplete payload')
+    files.update(sd44(dest))
     aliases,unavailable=voices43(dest,files)
     (dest/'voice-report.json').write_text(json.dumps({'aliases':aliases,'unavailable':unavailable},sort_keys=True))
     webroot=Path(web)/'www/magica/talk'
@@ -101,6 +103,7 @@ def verify43(ipa,prefix):
     base=prefix.split('/www/')[0]+'/updates43/'
     plan=json.loads(ipa.read(base+'plan.json'))
     expected=json.loads((ROOT/'index.json').read_bytes())['files']
+    expected.update(sd44())
     if set(plan)!=set(expected):raise ValueError('V43 plan mismatch')
     for key,original in expected.items():
         if original!=plan[key] and not (key.startswith('resource/scenario/json/general/') and

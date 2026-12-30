@@ -19,7 +19,8 @@ def test43():
         stage43(web)
         output=web/'updates43'
         files=json.loads((output/'plan.json').read_bytes())
-        assert len(files)==2821
+        assert len(files)==2843
+        assert sum(row['layer']=='CN-SD44' for row in files.values())==22
         general=output/'resource/scenario/json/general'
         for p in general.glob('*.json'):
             assert p.read_bytes()==(root/'talk/general42'/p.name).read_bytes()
@@ -40,6 +41,11 @@ def test43():
         with zipfile.ZipFile(dest,'w') as z:
             for p in web.rglob('*'):
                 if p.is_file():z.write(p,'Payload/Test.app/'+p.relative_to(td).as_posix())
-        with zipfile.ZipFile(dest) as z:verify43(z,prefix)
+            from cn_sd44 import native44,verify_native44
+            for path,key in native44('Payload/Test.app/').items():
+                z.write(output/key,path)
+        with zipfile.ZipFile(dest) as z:
+            verify43(z,prefix)
+            verify_native44(z,'Payload/Test.app/')
         print('V43 fixture verified')
 if __name__=='__main__':test43()

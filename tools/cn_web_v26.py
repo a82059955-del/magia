@@ -728,6 +728,7 @@ def character38(d):
    }""")
     s=once(s,"           host=null;wanted='';engine.stop();mgTalk.stop()","""           delete host.dataset.render;delete host.dataset.pending
            host=null;wanted='';engine.stop();mgTalk.stop()""")
+    s=s.replace('const from=src=>PIXI.live2d.Live2DModel.from(src,','const from=src=>mgLoad44(src,')
     p.write_text(s,encoding='utf8')
     p=d/'talk/talk.js'
     s=p.read_text(encoding='utf8')
@@ -744,7 +745,7 @@ def character38(d):
    if(at>=0){Promise.resolve(actor.motion(group,at,3)).catch(()=>{});break}
   }""")
     s=once(s,"x.File.endsWith('/'+line?.[1])","x.File.split('/').pop()===line?.[1]?.split('/').pop()")
-    s=once(s," const el=document.createElement('div')\n el.id='mgCaption'",""" if(!gallery&&key22&&window.mgPages38?.show(key22))return
+    s=once(s," const el=document.createElement('div')\n el.id='mgCaption'",""" if(!gallery&&key22&&window.mgPages38?.show(key22,true))return
  const el=document.createElement('div')
  el.id='mgCaption'""")
     s=once(s," window.mgVoice?.stop('talk')"," if(!gallery){window.mgPages38?.stop();window.mgPages38?.cancelMotion()}\n window.mgVoice?.stop('talk')")

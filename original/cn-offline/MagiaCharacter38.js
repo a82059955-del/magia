@@ -170,6 +170,29 @@ const mgCharacter38=(()=>{
    while(rows.length)out.push(rows.splice(0,3).join('\n'))
    return out
  }
+ function rich44(raw,parts){
+   const palette={textBlack:'#211b23',textRed:'#bd2038',textBlue:'#215bab',textYellow:'#946300'}
+   const colors=[]
+   const add=(s,c)=>{for(const ch of s)if(!/[@＠\n]/.test(ch))colors.push(c)}
+   raw=raw.trim()
+   let at=0
+   for(const match of raw.matchAll(/\[(text\w+):(.*?)\]/g)){
+     add(raw.slice(at,match.index),'')
+     add(match[2],palette[match[1]]||'')
+     at=match.index+match[0].length
+   }
+   add(raw.slice(at),'')
+   let n=0
+   return parts.map(page=>{
+     const runs=[]
+     for(const ch of page){
+       const color=ch==='\n'?'':colors[n++]||''
+       if(runs.length&&runs[runs.length-1].color===color)runs[runs.length-1].value+=ch
+       else runs.push({color,value:ch})
+     }
+     return runs
+   })
+ }
  function show(key,all=false){
    stop()
    hydrate(key)
@@ -179,7 +202,9 @@ const mgCharacter38=(()=>{
    const width=Math.floor((document.documentElement.clientWidth||1024)*(full ? .82 : .44))
    const size=Math.max(12,Math.min(21,Math.floor(width/22)))
    const parts=pages(text,Math.max(8,Math.floor((width-28)/size)-1))
-   if(!all&&parts.length===1)return false
+   const raw=window.mgLines[key][0]
+   if(!all&&parts.length===1&&!/\[text\w+:/.test(raw))return false
+   const styled=rich44(raw,parts)
    const el=document.createElement('div'),ticket=serial
    current=key;node=el
    el.id='mgDialogue38'
@@ -193,7 +218,18 @@ const mgCharacter38=(()=>{
      const elapsed=performance.now()-start
      if(elapsed>=duration)return stop()
      const step=duration/parts.length,i=Math.floor(elapsed/step)
-     el.textContent=parts[i]
+     if(el.dataset.page!==String(i)){
+       el.dataset.page=String(i)
+       el.replaceChildren()
+       for(const run of styled[i]){
+         const span=document.createElement('span')
+         span.textContent=run.value
+         if(run.color)span.style.color=run.color
+         el.append(span)
+       }
+       if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+         el.animate?.([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:170,easing:'ease-out'})
+     }
      clearTimeout(timer);timer=setTimeout(draw,Math.max(10,(i+1)*step-elapsed))
    }
    draw()
@@ -220,3 +256,40 @@ const mgCharacter38=(()=>{
 })()
 window.mgPages38=mgCharacter38
 
+
+// Some exported descriptors include trailing texture slots unused by the moc.
+// Never substitute another costume or render with a missing referenced atlas.
+async function mgLoad44(src,options){
+ const from=value=>PIXI.live2d.Live2DModel.from(value,options)
+ try{return await from(src)}catch(error){
+   if(typeof src!=='string'||!src.endsWith('/model.model3.json'))throw error
+   const response=await fetch(src)
+   if(!response.ok)throw error
+   const json=await response.json(),refs=json.FileReferences
+   if(!Array.isArray(refs?.Textures)||refs.Textures.length<2)throw error
+   const id=src.split('/').at(-2)
+   const core=window.Live2DCubismCore
+   if(!core||refs.Moc!=='model.moc3')throw error
+   const data=await fetch(new URL(refs.Moc,src))
+   if(!data.ok)throw error
+   const moc=core.Moc.fromArrayBuffer(await data.arrayBuffer())
+   let model,count=0
+   try{
+     model=core.Model.fromMoc(moc)
+     const indices=model.drawables.textureIndices
+     if(!indices.length)throw error
+     for(const i of indices){
+       if(!Number.isInteger(i)||i<0||i>=refs.Textures.length)throw error
+       count=Math.max(count,i+1)
+     }
+   }finally{model?.release();moc?._release()}
+   if(!count||count>=refs.Textures.length){
+     window.__mgStory18?.('failed','atlas44_'+id,count)
+     throw error
+   }
+   refs.Textures=refs.Textures.slice(0,count)
+   const actor=await from(new PIXI.live2d.Cubism4ModelSettings({...json,url:src}))
+   window.__mgStory18?.('loaded','atlas44_'+id,count)
+   return actor
+ }
+}

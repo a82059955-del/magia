@@ -71,11 +71,17 @@ def main():
     import time
     T1980 = 315532800   # 1980-01-01 00:00:00 UTC
     T2107 = 4102444799  # 2107-12-31 23:59:59 UTC
+    overrides={}
+    if extra and "--web-v31" in sys.argv[6:]:
+        from cn_sd44 import native44,verify_native44
+        app_prefix=os.path.relpath(app,root)+'/'
+        overrides=native44(app_prefix)
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for dirpath, dirnames, filenames in os.walk(root):
             for f in sorted(filenames):
                 full = os.path.join(dirpath, f)
                 arc = os.path.relpath(full, root)
+                if arc in overrides:continue
                 if extra and "--web-v31" in sys.argv[6:]:
                     rel = os.path.relpath(full, os.path.join(extra_dst,"www","magica"))
                     if rel in ("intro.js","adv/index.json") or (
@@ -94,6 +100,11 @@ def main():
                     z.writestr(zi, fh.read())
         if extra and "--web-v31" in sys.argv[6:]:
             native_backgrounds24(z,root,app)
+            for path,key in overrides.items():
+                z.write(os.path.join(extra_dst,'updates43',key),path)
+    if overrides:
+        with zipfile.ZipFile(out) as staged:
+            verify_native44(staged,app_prefix)
     print(f'输出: {out} ({os.path.getsize(out)} 字节)')
 
 if __name__ == '__main__':
