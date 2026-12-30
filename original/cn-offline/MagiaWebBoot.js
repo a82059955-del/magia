@@ -495,23 +495,48 @@
   }
   // QuestBackground is already mounted for a normal launch. Keep its model
   // reference until the result view consumes the very same committed receipt.
-  let page47=null,transition47=null;
-  window.__mgBackground47=app=>{page47=app};
+  let page47=null,transition47=null,replay48=false;
+  const route48=()=>location.hash.split('?')[0];
+  function matches48(row,saved){
+    return (!row?.id||row.id===saved.id)&&(!row?.questBattleId||row.questBattleId===saved.quest);
+  }
+  window.__mgBackground47=app=>{
+    if(route48()!=='#/QuestBackground')return;
+    page47=app;
+    if(receipt46&&battle&&receipt46.epoch===epoch37)deliver47(receipt46);
+  };
+  // Keep CN's item, purchase and webData callbacks. Avoid dereferencing a
+  // missing array and reject results from another native scene.
+  window.__mgCallback48=b=>{
+    if(!battle&&!receipt46)return true;
+    if(b==='purchasePopup')return true;
+    if(!b||typeof b!=='object')return false;
+    const rows=b.webData?.userQuestBattleResultList??b.userQuestBattleResultList;
+    if(rows===undefined)return !receipt46||Array.isArray(b.userItemList);
+    if(!Array.isArray(rows)||!rows[0])return false;
+    return matches48(rows[0],receipt46||{id:battle.userQuestBattleResultId,quest:battle.questBattleId})&&
+      !(receipt46&&b.webData);
+  };
   function finish47(t,shown){
     if(!t||transition47!==t)return;
     transition47=null;
     clearTimeout(t.timer);
-    if(window.onerror===t.handler)window.onerror=t.original;
+    if(t.handler&&window.onerror===t.handler)window.onerror=t.original;
     if(!shown&&t.deferred){
       trace46('deferredError47');
       t.original.apply(window,t.deferred);
     }
   }
   function deliver47(saved){
+    // A late WK injection may have missed QuestBackground.init.
+    if(!page47&&['#/QuestBackground','#/QuestResult'].includes(route48())){
+      try{page47=window.require('backboneCommon')}catch(_){}
+    }
     const app=page47;
-    if(!app)return;
+    if(!app||saved.epoch!==epoch37)return;
+    if(transition47?.saved===saved){transition47.app=app;app.questNativeResponse=JSON.parse(saved.body);return}
     const previous=app.questNativeResponse?.userQuestBattleResultList?.[0];
-    if(previous?.id&&previous.id!==saved.id){trace46('foreign47');return}
+    if(!matches48(previous,saved)){trace46('foreign47');return}
     const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
     if(!r.questBattle||!['SUCCESSFUL','FAILED'].includes(r.questBattleStatus))return;
     app.questNativeResponse=body;
@@ -536,23 +561,27 @@
     const t=transition47;
     if(!t||t.app!==app)return;
     const existing=app.questNativeResponse?.userQuestBattleResultList?.[0];
-    if(existing?.id&&existing.id!==t.saved.id)return;
+    if(!matches48(existing,t.saved))return;
     app.questNativeResponse=JSON.parse(t.saved.body);
     trace46('viewModel47');
   };
   window.__mgShown47=model=>{
     const t=transition47;
-    if(!t||model?.userQuestBattleResultList?.[0]?.id!==t.saved.id)return;
+    const row=model?.userQuestBattleResultList?.[0];
+    const saved=t?.saved||receipt46;
+    if(!saved||row?.id!==saved.id||row.questBattleId!==saved.quest)return;
+    receipt46=null;
+    window.iosGame.ackResult48?.(saved.id).catch(()=>trace46('ackFailed48'));
     trace46('shown47');
     finish47(t,true);
   };
   function keep46(current,result){
     const body=result?.body,rows=body?.userQuestBattleResultList;
     if(current!==battle||result?.status!==200||body?.resultCode!=='success'||
-       rows?.length!==1||rows[0]?.id!==current.userQuestBattleResultId||
+       !Array.isArray(rows)||rows.length!==1||rows[0]?.id!==current.userQuestBattleResultId||
        rows[0].questBattleId!==current.questBattleId)return;
     // Capture the committed, complete reply, never the raw score sent by Qb.
-    receipt46={id:rows[0].id,body:JSON.stringify(body),resumed:resumed35};
+    receipt46={id:rows[0].id,quest:current.questBattleId,epoch:epoch37,body:JSON.stringify(body),resumed:resumed35};
     trace46('receipt46');
     try{deliver47(receipt46)}catch(_){trace46('handoffFailed47')}
   }
@@ -560,27 +589,77 @@
     const saved=receipt46;
     if(!saved||!app)return;
     const row=app.questNativeResponse?.userQuestBattleResultList?.[0];
-    if(row?.id&&row.id!==saved.id){receipt46=null;return}
-    const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
-    if(!row||row.questBattleStatus!==r.questBattleStatus||!row.questBattle||
-       app.questNativeResponse.webData||!Array.isArray(app.questNativeResponse.userQuestBattleResultList)){
-      app.questNativeResponse=body;
-      trace46('restore46');
+    if(!matches48(row,saved)){
+      if(route48()!=='#/QuestResult')receipt46=null;
+      trace46('foreign48');return;
     }
-    if(saved.resumed&&!app.questBattleModel&&r.questBattle){
+    if(transition47?.saved===saved)transition47.app=app;
+    else if(route48()==='#/QuestResult')transition47={saved,app};
+    const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
+    // A matching partial callback can still lack the rewards or master data.
+    app.questNativeResponse=body;
+    trace46('restore46');
+    if(saved.resumed&&r.questBattle){
       // The original team-selection screen did not run in this process.
       // Do not enable auto-repeat without the previous deck request.
       app.questBattleModel={...r.questBattle,questBattle:r.questBattle,cleared:false};
     }
-    receipt46=null;
+    if(route48()!=='#/QuestResult')receipt46=null;
+  };
+  let offering48=false;
+  window.__mgOfferResult48=()=>{
+    const game=window.iosGame;
+    if(battle||resume46||route48()!=='#/MyPage'||!game?.readResult48)return false;
+    if(offering48)return true;
+    let saved;
+    try{saved=game.readResult48()}catch(_){trace46('invalidReceipt48')}
+    if(!saved)return false;
+    offering48=true;
+    let attempts=0;
+    const show=()=>{
+      if(++attempts>75){offering48=false;trace46('popupTimeout48');return}
+      if(route48()!=='#/MyPage'||battle||resume46){offering48=false;return}
+      let app;
+      try{app=window.require('backboneCommon')}catch(_){}
+      if(!app?.PopupClass||app.g_popup_instance||!document.getElementById('popupTemp')||
+         !document.getElementById('popupArea')||!document.getElementById('popupCurtain')){
+        setTimeout(show,200);return;
+      }
+      let deciding=false;
+      const popup=new app.PopupClass({
+        popupId:'offlineResult48',popupType:'typeC',title:'战斗已结算',
+        content:'上次战斗的结果已保存。是否查看结算画面？',
+        decideBtnText:'查看结果',closeBtnText:'留在主页',
+        decideBtnEvent:event=>{
+          event?.preventDefault();
+          if(deciding||app.isScrolled()||app.g_popup_instance!==popup)return;
+          deciding=true;popup.remove();offering48=false;
+          if(route48()!=='#/MyPage'||battle||resume46)return;
+          let current;
+          try{current=game.readResult48()}catch(_){trace46('invalidReceipt48');return}
+          if(!current||current.id!==saved.id||current.quest!==saved.quest)return;
+          finish47(transition47,false);
+          replay48=true;receipt46=current;
+          app.questNativeResponse=null;
+          location.hash='#/QuestResult';
+        }
+      },null,null,()=>{
+        if(deciding)return;
+        offering48=false;
+        game.ackResult48(saved.id).catch(()=>trace46('ackFailed48'));
+      });
+    };
+    show();return true;
   };
   function home46(){
     command('game:400,true');
     location.replace('/magica/index.html?return='+Date.now()+'#/MyPage');
   }
   window.__mgResultHome46=async()=>{
-    if(battle)nativeQuest32('game:272');
+    const current=battle,epoch=epoch37;
     try{await window.iosGame.flush()}catch(_){trace46('flushError46');window.iosGame.notice?.('存档写入失败，请保留当前页面');return}
+    if(epoch!==epoch37||current!==battle)return;
+    if(current)nativeQuest32('game:272');
     home46();
   };
   function resultBody38(body,current){
@@ -681,6 +760,8 @@
     }
   };
   function nativeQuest32(c){
+    // The read-only result view did not push a native quest scene.
+    if(c==='game:272'&&replay48&&!battle)return true;
     if(c==='game:272'&&battle&&cnPost){
       cnPost(c);
       page47=null;
@@ -708,12 +789,12 @@
       if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
       handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
       ending=null;
-      page47=null;
       roster38=null;
       ++epoch37;
       finish47(transition47,false);
-      if(!location.hash.startsWith('#/QuestBackground'))page47=null;
+      if(route48()!=='#/QuestBackground')page47=null;
       receipt46=null;
+      replay48=false;
       battle=row;
       try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;
@@ -756,6 +837,13 @@
       trace46('resume46');
     };
     window.addEventListener('hashchange',()=>{
+      if(route48()!=='#/QuestBackground')page47=null;
+      if(route48()!=='#/QuestBackground'&&route48()!=='#/QuestResult'){
+        replay48=false;
+        if(route48()==='#/MyPage'&&battle&&ending&&receipt46)nativeQuest32('game:272');
+        finish47(transition47,false);
+        receipt46=null;
+      }
       if(resume46&&location.hash.split('?')[0]!=='#/QuestBackground'){
         clearTimeout(resume46.timer);resume46=null;
       }

@@ -85,7 +85,8 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
     s=once(p.read_text(encoding='utf8'),' function present(request,home=false){',
         ' /* MG22_RECOVERY */\n'+MENU+' function present(request,home=false,resume=false){')
     s=once(s,"   if(home&&(!row||page()!=='MyPage'))return",
-        """   if(home&&((!row&&!issue)||page()!=='MyPage'))return""")
+        """   if(home&&!row&&!issue&&page()==='MyPage'&&window.__mgOfferResult48?.())return
+   if(home&&((!row&&!issue)||page()!=='MyPage'))return""")
     s=once(s," if(!issue&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&window.mgQuestRunner&&typeof window.resolveNativeBattle==='function'){",
         """ const runnable=!issue&&match&&row&&(cancel||paid)&&!row.recoveryKind&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
    typeof window.mgQuestRunner==='function'&&typeof window.resolveNativeBattle==='function'
@@ -124,18 +125,71 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
           'document.close();window.mgQuest101.bind();window.mg97.bind()')
 
     patch('engine.js','function mgAnswer17(info,method,body){',GUARD)
+    # Persist only a pointer next to the same save's records. Hydrate via the
+    # engine's existing read-only receipt codec, never dispatch result/send again.
+    patch('engine.js','cacheResponse:cacheResponse,requestKey:requestKey,makePlan:',
+          'restoreResponse48:restoreResponse,cacheResponse:cacheResponse,requestKey:requestKey,makePlan:')
+    patch('engine.js',' let reading=saved?JSON.parse(saved).reading||null:null',
+          ' let marker48=null,reading=null\n if(saved){const meta=JSON.parse(saved);reading=meta.reading||null;marker48=meta.result48||null}')
+    patch('engine.js',' let lastReading=reading',r""" let lastReading=reading
+ let lastMarker48=marker48
+ let retry48=null,dispatch48=false
+ function readResult48(){
+   if(!marker48||blocked)return null
+   const profile=store.load('progress').profile,rows=profile.battleReceipts
+   const last=rows?.[rows.length-1],uid=profile.state.gameUser.userId
+   if(profile.battleSession||profile.scene0Session||!last||last.id!==marker48.id||
+      uid!==marker48.uid||last.responseVersion!==2)return null
+   const row=last.response?.userQuestBattleResultList?.[0]
+   if(row?.id!==last.id||row.userId!==uid||row.questBattleId!==marker48.quest||
+      !['SUCCESSFUL','FAILED'].includes(row.questBattleStatus))return null
+   const body=require('./settlement').restoreResponse48(last,catalog,uid)
+   return {id:last.id,quest:row.questBattleId,body:JSON.stringify(body),resumed:true}
+ }""")
+    patch('engine.js','records:[...data],reading}', 'records:[...data],reading,result48:marker48}')
+    patch('engine.js','last===head&&lastReading===reading','last===head&&lastReading===reading&&lastMarker48===marker48')
+    patch('engine.js','last=head;lastReading=reading','last=head;lastReading=reading;lastMarker48=marker48')
+    # questAPI controls the first flush so the reward and marker land together.
+    patch('engine.js','flush().catch(()=>{})\n   return result',
+          'if(!dispatch48)flush().catch(()=>{})\n   return result')
     patch('engine.js','window.iosGame={',API+r"""
+   readResult48,
+   async ackResult48(id){
+     if(blocked||!marker48||marker48.id!==id)return
+     const old=marker48
+     marker48=null
+     try{await flush()}catch(e){if(!marker48)marker48=old;throw e}
+   },
    async questAPI(path,body,row){
      if(!['/magica/api/quest/native/get','/magica/api/quest/native/result/send'].includes(path))
        throw Error('invalid quest path')
      const {userQuestBattleResultId:id,questBattleId:quest,recoveryEpoch:epoch}=row
+     const sending=path.endsWith('/result/send')
+     if(blocked)throw Error('正在恢复存档')
+     if(sending&&retry48?.id===id){
+       const prior=retry48
+       if(prior.body!==body||prior.epoch!==epoch||prior.quest!==quest)throw Error('conflicting quest retry')
+       await flush()
+       if(retry48===prior)retry48=null
+       return prior.reply
+     }
      const p=requireReservation(id,quest,epoch)
      if(!(canCancelPreparation(p)||ordinaryPaid(p))||p.scene0StoryOnly||p.recoveryKind||p.tutorialPreparation)
        throw Error('invalid quest session')
      const data=JSON.parse(body)
      if(data.userQuestBattleResultId!==id)throw Error('quest mismatch')
-     const reply=session.dispatch('POST',path,body)
+     let reply
+     dispatch48=sending
+     try{reply=session.dispatch('POST',path,body)}finally{dispatch48=false}
+     if(sending&&reply.status===200&&reply.body?.resultCode==='success'){
+       const result=reply.body.userQuestBattleResultList?.[0]
+       if(reply.body.userQuestBattleResultList?.length!==1||result?.id!==id||result.questBattleId!==quest||
+          !['SUCCESSFUL','FAILED'].includes(result.questBattleStatus))throw Error('invalid quest receipt')
+       marker48={id,quest,uid:result.userId}
+       retry48={id,quest,epoch,body,reply}
+     }
      await flush()
+     if(retry48?.reply===reply)retry48=null
      return reply
    },""")
 

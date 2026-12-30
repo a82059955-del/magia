@@ -877,6 +877,10 @@ def quest46(d):
         page.write_text(once(page.read_text(encoding='utf8'),before,after),encoding='utf8')
     patch('js/quest/QuestBackground.js','init:function(){h()},startCommand:',
           'init:function(){h();window.__mgBackground47?.(a);window.__mgReady46?.()},startCommand:')
+    patch('js/quest/QuestBackground.js','console.log("background:NativeCallback:",b);',
+          'if(window.__mgCallback48?.(b)===false)return;')
+    patch('js/quest/QuestResult.js','a.questNativeResponse&&a.questNativeResponse.userQuestBattleResultList[0]&&',
+          'a.questNativeResponse?.userQuestBattleResultList?.[0]&&')
     patch('js/quest/QuestResult.js','fetch:function(b){f=b||null;',
           'fetch:function(b){window.__mgBindResult46?.(a);f=b||null;')
     patch('js/view/quest/QuestResultView.js','h.endQuest();h.nativeReload("#/TopPage")',
