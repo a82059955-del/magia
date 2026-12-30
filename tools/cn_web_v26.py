@@ -876,8 +876,13 @@ def quest46(d):
         page=d/name
         page.write_text(once(page.read_text(encoding='utf8'),before,after),encoding='utf8')
     patch('js/quest/QuestBackground.js','init:function(){h()},startCommand:',
-          'init:function(){h();window.__mgReady46?.()},startCommand:')
+          'init:function(){h();window.__mgBackground47?.(a);window.__mgReady46?.()},startCommand:')
     patch('js/quest/QuestResult.js','fetch:function(b){f=b||null;',
           'fetch:function(b){window.__mgBindResult46?.(a);f=b||null;')
     patch('js/view/quest/QuestResultView.js','h.endQuest();h.nativeReload("#/TopPage")',
           'h.endQuest();if(window.__mgResultHome46)return window.__mgResultHome46();h.nativeReload("#/TopPage")')
+
+    patch('js/quest/QuestResult.js','e=a.questNativeResponse;a.setStyle(h);',
+          'window.__mgBeforeView47?.(a);e=a.questNativeResponse;a.setStyle(h);')
+    patch('js/view/quest/QuestResultView.js','this.allInitialized();this.createDom()}else a.tapBlock',
+          'this.allInitialized();this.createDom();window.__mgShown47?.(this.model)}else a.tapBlock')

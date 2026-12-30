@@ -493,6 +493,59 @@
   function trace46(tag){
     try{window.__mgStory18?.('loaded','271_'+tag,46)}catch(_){}
   }
+  // QuestBackground is already mounted for a normal launch. Keep its model
+  // reference until the result view consumes the very same committed receipt.
+  let page47=null,transition47=null;
+  window.__mgBackground47=app=>{page47=app};
+  function finish47(t,shown){
+    if(!t||transition47!==t)return;
+    transition47=null;
+    clearTimeout(t.timer);
+    if(window.onerror===t.handler)window.onerror=t.original;
+    if(!shown&&t.deferred){
+      trace46('deferredError47');
+      t.original.apply(window,t.deferred);
+    }
+  }
+  function deliver47(saved){
+    const app=page47;
+    if(!app)return;
+    const previous=app.questNativeResponse?.userQuestBattleResultList?.[0];
+    if(previous?.id&&previous.id!==saved.id){trace46('foreign47');return}
+    const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
+    if(!r.questBattle||!['SUCCESSFUL','FAILED'].includes(r.questBattleStatus))return;
+    app.questNativeResponse=body;
+    trace46('handoff47');
+    const t=transition47={saved,app,original:window.onerror};
+    // A source-less WK error occurred 41 ms after the native response, before
+    // QuestResult.fetch. Quarantine only that one event for this transition.
+    t.handler=function(message,file,line,col,error){
+      const route=location.hash.split(/[?]/)[0];
+      if(transition47!==t||battle?.userQuestBattleResultId!==saved.id||
+         !['#/QuestBackground','#/QuestResult'].includes(route)||line||col||
+         error?.name||error?.stack||t.deferred||
+         (file&&!/^Script error[.]?$/i.test(String(message))))return t.original.apply(window,arguments);
+      t.deferred=Array.from(arguments);
+      trace46('waitError47');
+      return true;
+    };
+    if(typeof t.original==='function')window.onerror=t.handler;
+    t.timer=setTimeout(()=>finish47(t,false),5000);
+  }
+  window.__mgBeforeView47=app=>{
+    const t=transition47;
+    if(!t||t.app!==app)return;
+    const existing=app.questNativeResponse?.userQuestBattleResultList?.[0];
+    if(existing?.id&&existing.id!==t.saved.id)return;
+    app.questNativeResponse=JSON.parse(t.saved.body);
+    trace46('viewModel47');
+  };
+  window.__mgShown47=model=>{
+    const t=transition47;
+    if(!t||model?.userQuestBattleResultList?.[0]?.id!==t.saved.id)return;
+    trace46('shown47');
+    finish47(t,true);
+  };
   function keep46(current,result){
     const body=result?.body,rows=body?.userQuestBattleResultList;
     if(current!==battle||result?.status!==200||body?.resultCode!=='success'||
@@ -501,6 +554,7 @@
     // Capture the committed, complete reply, never the raw score sent by Qb.
     receipt46={id:rows[0].id,body:JSON.stringify(body),resumed:resumed35};
     trace46('receipt46');
+    try{deliver47(receipt46)}catch(_){trace46('handoffFailed47')}
   }
   window.__mgBindResult46=app=>{
     const saved=receipt46;
@@ -629,6 +683,7 @@
   function nativeQuest32(c){
     if(c==='game:272'&&battle&&cnPost){
       cnPost(c);
+      page47=null;
       roster38=null;
       ++epoch37;
       battle=null;
@@ -653,8 +708,11 @@
       if(typeof req.questId!=='string'||!req.questId||req.questId.length>180)return false;
       handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
       ending=null;
+      page47=null;
       roster38=null;
       ++epoch37;
+      finish47(transition47,false);
+      if(!location.hash.startsWith('#/QuestBackground'))page47=null;
       receipt46=null;
       battle=row;
       try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
