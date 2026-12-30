@@ -489,7 +489,7 @@
   }
   let battle=null,ending=null,resumed35=false,epoch37=0;
   let roster38=null;
-  let resume46=null,receipt46=null;
+  let resume46=null,receipt46=null,restart483=null;
   function trace46(tag){
     try{window.__mgStory18?.('loaded','271_'+tag,46)}catch(_){}
   }
@@ -630,7 +630,7 @@
     // A matching partial callback can still lack the rewards or master data.
     app.questNativeResponse=body;
     trace46('restore46');
-    if(saved.resumed&&r.questBattle){
+    if(saved.resumed&&r.questBattle&&(!app.questBattleModel||app.questBattleModel.questBattle?.questBattleId!==r.questBattleId)){
       // The original team-selection screen did not run in this process.
       // Do not enable auto-repeat without the previous deck request.
       app.questBattleModel={...r.questBattle,questBattle:r.questBattle,cleared:false};
@@ -684,7 +684,7 @@
   };
   function home46(){
     command('game:400,true');
-    location.replace('/magica/index.html?return='+Date.now()+'#/MyPage');
+    location.replace('#/MyPage');
   }
   window.__mgResultHome46=async()=>{
     const current=battle,epoch=epoch37;
@@ -771,7 +771,14 @@
     const getting=path.endsWith('/native/get');
     let ready=false;
     try{
-      const result=await window.iosGame.questAPI(path,body,current);
+      let result;
+      if(getting&&restart483?.battle===current){
+        const id=JSON.parse(body).userQuestBattleResultId;
+        if(id!==current.userQuestBattleResultId)throw Error('restart id mismatch');
+        result=restart483.reply;
+        restart483=null;
+      }else result=await window.iosGame.questAPI(path,body,current);
+      if(getting&&result.status!==200)window.__mgStory18?.('failed','271_get483',result.status);
       if(getting&&epoch!==epoch37)throw Error('quest closed');
       if(getting&&result.status===200&&result.body&&result.body.resultCode!=='error'){
         const payload=questEffects32(result.body,current.questBattleId,active,hits);
@@ -786,6 +793,9 @@
         return reply;
       }
       return JSON.stringify(result);
+    }catch(error){
+      if(getting)window.__mgStory18?.('failed','271_read483',current.questBattleId);
+      throw error;
     }finally{
       if(getting&&epoch===epoch37&&!ready&&resumed35&&current===battle)nativeQuest32('game:272');
     }
@@ -841,6 +851,7 @@
       typeof req.retireUrl==='string'&&/^\/magica\/index\.html#\/[A-Za-z][A-Za-z0-9_]*(?:\/[A-Za-z0-9_-]+)*$/.test(req.retireUrl);
   }
   function closeSession481(){
+    restart483=null;
     page47=null;
     roster38=null;
     ++epoch37;
@@ -874,21 +885,48 @@
       location.hash='#/QuestBackground';
       return true;
     };
-    window.__mgReady46=()=>{
-      const req=resume46;
-      if(!req||location.hash.split('?')[0]!=='#/QuestBackground')return;
-      clearTimeout(req.timer);resume46=null;
-      const row=window.iosGame.checkPreparation();
-      if(!row||row.questBattleId!==req.quest||row.recoveryEpoch!==req.epoch||
-        row.userQuestBattleResultId!==req.id)return home46();
-      const accepted=nativeQuest32('game:271,'+JSON.stringify({
-        questId:req.id,resultUrl:'/magica/index.html#/QuestResult',
-        retireUrl:'/magica/index.html#/MainQuest',questLoop:false
-      }));
-      if(!accepted)return home46();
-      resumed35=true;
-      command('game:400,false');
-      trace46('resume46');
+    window.__mgReady46=async()=>{
+      const req=resume46,game=window.iosGame;
+      if(!req||req.loading||route48()!=='#/QuestBackground')return;
+      req.loading=true;
+      try{
+        const row=game.checkPreparation();
+        if(!row||row.questBattleId!==req.quest||row.recoveryEpoch!==req.epoch||
+          row.userQuestBattleResultId!==req.id)throw Error('stale reservation');
+        const restored=game.restartQuest483&&game.ordinaryPaid(row)?await game.restartQuest483(row):null;
+        if(resume46!==req||route48()!=='#/QuestBackground')return;
+        if(restored){
+          const next=game.checkPreparation();
+          if(next?.userQuestBattleResultId!==req.id||next.questBattleId!==req.quest||
+             next.recoveryEpoch!==req.epoch+1)throw Error('restart changed');
+          if(page47){
+            const q=restored.quest,store=page47.storage;
+            const section=store?.userSectionList?.findWhere?.({sectionId:q.sectionId})?.toJSON()?.section;
+            const progress=store?.userQuestBattleList?.findWhere?.({questBattleId:req.quest})?.toJSON();
+            page47.questBattleModel={...q,...progress,questBattle:q,questType:section?.questType??q.questType,
+              ap:q.ap??section?.ap,isLoop:false,cleared:false};
+            page47.resumeData=null;
+            page47.questHelperId=restored.params.helperUserId||null;
+            page47.apiQuestPrm=restored.params;
+          }
+        }
+        if(!nativeQuest32('game:271,'+JSON.stringify({
+          questId:req.id,resultUrl:'/magica/index.html#/QuestResult',
+          retireUrl:'/magica/index.html#/MyPage',questLoop:false
+        })))throw Error('restart rejected');
+        if(restored)restart483={battle,reply:restored.reply};
+        resumed35=true;
+        command('game:400,false');
+        trace46('resume46');
+      }catch(_){
+        if(resume46===req){
+          window.__mgStory18?.('failed','271_restart483',req.quest);
+          home46();
+        }
+      }finally{
+        clearTimeout(req.timer);
+        if(resume46===req)resume46=null;
+      }
     };
     window.__mgQuestRoute481=()=>{
       if(receipt46?.status==='FAILED'&&battle&&route48()==='#/MyPage')return;

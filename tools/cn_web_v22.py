@@ -86,7 +86,10 @@ def native_entry482(s):
    if(!home){
      window.gameCommand('game:400,true')
      window.__mgStory18?.('failed','271_unavailable482',Number(row?.questBattleId)||0)
+     location.replace('#/MyPage')
+     return
    }
+   if(!scene)return window.iosGame.notice?.('无法读取战斗记录，请重新进入游戏。')
    active=true
    """+s[b:]
     if ' function showBlocked(message){' in s:
@@ -94,13 +97,21 @@ def native_entry482(s):
     s=once(s,"   if(!c.startsWith('game:271,'))return false",
         """   if(!c.startsWith('game:271,'))return false
    if(window.__mgNativeQuest482?.(c))return true""")
-    s=s.replace('此版本无法恢复原生战斗。可以保留记录或退出本场。','请返回主页继续战斗或确认退出。')
-    return s.replace('此版本尚未接入原生战斗，未扣 AP。','未能启动原生战斗，尚未扣除 AP。').replace(
-        '原生战斗尚未接入。保留当前记录，不进行结算。','未能启动原生战斗。已保留出击记录。')
+    # Only the separate Scene 0 ticket flow still needs this panel.
+    s=between(s,'   msg.textContent=cancel?', '   if(scene)msg.textContent=', '')
+    s=between(s,'   if(paid)msg.textContent=', '   let busy=false,committed=false', '')
+    s=between(s,'   const keep=button(home?', "   if(scene)button('继续剧情'",
+              "   button('暂时保留',close)\n")
+    s=between(s,'   if(paid){\n     let armed=', '   if(cancel)button(scene?', '')
+    return s
 
 
 def strip_browser_quests482(base):
     """Drop the separate browser-only QuestStub branches, keeping the CN AJAX paths."""
+    index=base/'index.html'
+    if index.is_file():
+        source=index.read_text(encoding='utf8')
+        index.write_text(re.sub(r'<body[^>]*>正在加载离线数据…','<body>',source),encoding='utf8')
     rules={
         'formation/FormationQuest':r'if\(window\.isBrowser\)[^;{}]+?\.sendCommand\("QuestStub"\);else',
         'formation/DeckFormationUtil':r'if\(window\.isBrowser\)[^;{}]+?\.sendCommand\("QuestStub"\);else ',
@@ -233,6 +244,31 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
      const old=marker48
      marker48=null
      try{await flush()}catch(e){if(!marker48)marker48=old;throw e}
+   },
+   async restartQuest483(row){
+     const {userQuestBattleResultId:id,questBattleId:quest,recoveryEpoch:epoch}=row
+     if(!ordinaryPaid(requireReservation(id,quest,epoch)))throw Error('invalid restart')
+     const start=recovery('restart',{userQuestBattleResultId:id,recoveryEpoch:epoch})
+     const current=requireReservation(id,quest,epoch+1)
+     const record=start.userQuestBattleResultList?.[0],params=start.offlineRecoveryStartParams
+     if(!ordinaryPaid(current)||record?.id!==id||record.questBattle?.questBattleId!==quest||
+        params?.questBattleId!==quest)throw Error('restart mismatch')
+     // Read the engine's frozen LOTTERY response before pushing Qb. Never start
+     // a second reservation or replay the caller's stale native request fields.
+     const reply=session.dispatch('POST','/magica/api/quest/native/get',JSON.stringify({userQuestBattleResultId:id}))
+     if(reply.status!==200||reply.body?.resultCode==='error'){
+       const code=String(reply.body?.errorCode||'error').replace(/[^a-zA-Z0-9_]/g,'').slice(0,27)
+       window.__mgStory18?.('failed','271_fetch_'+code,reply.status)
+       throw Error('restart read failed')
+     }
+     const web=reply.body?.webData,paid=web?.userQuestBattleResultList?.[0]
+     if(web?.gameUser?.userQuestBattleResultId!==id||
+        web.userQuestBattleResultList?.length!==1||paid?.id!==id||paid.userId!==record.userId||
+        paid.questBattleStatus!=='LOTTERY'||paid.questBattle?.questBattleId!==quest)
+       throw Error('restart data unavailable')
+     await flush()
+     requireReservation(id,quest,epoch+1)
+     return {reply,params,quest:record.questBattle}
    },
    async questAPI(path,body,row){
      if(!['/magica/api/quest/native/get','/magica/api/quest/native/result/send'].includes(path))

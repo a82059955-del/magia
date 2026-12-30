@@ -55,13 +55,17 @@ MENU = """ function recoveryMenu32(row,mirror){
        return
      }
      const resume=!mirror&&!confirm&&!committed&&typeof window.__mgResumeQuest32==='function'
-     const exit=prepared?'放弃准备':'退出本场'
+     const exit=prepared?'取消准备':'放弃战斗'
+     const original=resume&&!prepared
+     const message=original?'重新开始进行中的副本吗？<br> 如果不重新开始，只会消耗AP。<br> 若使用其他设备进行过战斗操作，请选择放弃战斗。':
+       committed?'请重新保存战斗记录。':confirm?'确定要'+exit+'吗？<br>'+description:
+       mirror?description:'是否继续准备出击？'
      // PopupClass owns the visible dialog. It may replace it without a close callback.
      active=false
      const popup=new app.PopupClass({
        popupId:'offlineBattleRecovery',popupType:'typeC',
-       title:mirror?'镜界战斗':prepared?'恢复战斗准备':'恢复未完成战斗',
-       content:error+(mirror?'镜界战斗尚未接通。':'关卡 '+row.questBattleId+'。')+description,
+       title:original?'重新开始副本':confirm?exit:mirror?'镜界战斗':'出击准备',
+       content:error+message,
        decideBtnText:committed?'重试保存':resume?'继续战斗':'确认'+exit,
        closeBtnText:committed?'稍后重试':resume?exit:confirm?'返回':'保留记录',
        decideBtnEvent:async event=>{
@@ -85,7 +89,13 @@ MENU = """ function recoveryMenu32(row,mirror){
              committed=true
            }
            active=true
-           await leave('MyPage')
+           await game.flush()
+           active=false
+           if(page()!=='MyPage')return
+           const user=app.storage?.gameUser
+           if(user?.get?.('userQuestBattleResultId')===id)user.unset?.('userQuestBattleResultId')
+           app.androidKeyStop=false
+           if(!app.g_popup_instance)app.tapBlock?.(false)
          }catch{
            busy=false;active=true
            show(confirm,committed?'保存失败，请重试。<br>':'操作未完成，请重试。<br>')

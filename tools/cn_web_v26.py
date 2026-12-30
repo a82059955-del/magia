@@ -298,6 +298,13 @@ def mission35(source,bulk):
     # CN counts touchmove events even when the finger stays still. For reward
     # controls only, measure the actual excursion and keep CN's request locks.
     obj,common,button,event=('b','a','#allReserve','b') if bulk else ('a','b','.missionBtn','a')
+    fn='allReserve:function(b)' if bulk else 'missionBtn:function(a)'
+    source=touch_guard483(source,obj,common,button,fn)
+    guard='a.isScrolled()||b.currentTarget.classList.contains("off")||0<this.tapCount' if bulk else '!b.isScrolled()&&!l'
+    return once(source,guard,guard.replace(common+'.isScrolled()','this.claimScrolled35('+event+')'))
+
+
+def touch_guard483(source,obj,common,button,fn):
     start='events:function(){var '+obj+'={};'
     touch="""if(COMMON.cgti==="touchend"){
       MAP["touchstart BUTTON"]=function(e){
@@ -319,10 +326,9 @@ def mission35(source,bulk):
       return !p||!end||t.touches.length>0||end.identifier!==p.id||
         Math.max(Math.abs(end.clientX-p.x),Math.abs(end.clientY-p.y))>=16
     },""".replace('COMMON',common)
-    fn='allReserve:function(b)' if bulk else 'missionBtn:function(a)'
-    source=once(source,fn,check+fn)
-    guard='a.isScrolled()||b.currentTarget.classList.contains("off")||0<this.tapCount' if bulk else '!b.isScrolled()&&!l'
-    return once(source,guard,guard.replace(common+'.isScrolled()','this.claimScrolled35('+event+')'))
+    return once(source,fn,check+fn)
+
+
 
 def selectable34(source):
     # Resolve the selected card before CN builds buttons, stats or the SD view.
@@ -890,3 +896,49 @@ def quest46(d):
           'window.__mgBeforeView47?.(a);e=a.questNativeResponse;a.setStyle(h);')
     patch('js/view/quest/QuestResultView.js','this.allInitialized();this.createDom()}else a.tapBlock',
           'this.allInitialized();this.createDom();window.__mgShown47?.(this.model)}else a.tapBlock')
+
+    page=d/'js/view/quest/QuestResultView.js'
+    page.write_text(result_taps483(page.read_text(encoding='utf8')),encoding='utf8')
+
+
+def result_taps483(s):
+    # Run CN's own callbacks once, whether the wait expires or a tap wins.
+    # The rank display and follow decision have independent deadlines.
+    s=touch_guard483(s,'b','a','#tapAction','tapSkip:function(b)')
+    s=once(s,'tapSkip:function(b){if(!a.isScrolled()&&(b.currentTarget.dataset||b.currentTarget.dataset.nowFunc)){',
+        """wait483:function(run,delay){
+          if(this.model.questLoop)return setTimeout(run,delay);
+          var view=this,el=a.doc.getElementById("tapAction"),queue=this.waiting483||(this.waiting483=[]);
+          var step=function(){
+            var index=queue.indexOf(step);
+            if(index<0)return;
+            queue.splice(index,1);
+            clearTimeout(step.timer);
+            if(!queue.length){
+              a.removeClass(el,"active");
+              el.dataset.nowFunc="noneActive";
+            }
+            if(view===d&&el===a.doc.getElementById("tapAction"))run()
+          };
+          queue.push(step);
+          el.dataset.nowFunc="wait483";
+          a.addClass(el,"active");
+          return step.timer=setTimeout(step,delay)
+        },tapSkip:function(b){
+          var el=b.currentTarget,mode=el.dataset.nowFunc;
+          if(this.claimScrolled35(b)||!el.classList.contains("active"))return;
+          if(mode==="wait483"){
+            b.preventDefault();
+            (this.waiting483||[]).slice().forEach(function(step){step()});
+            return
+          }
+          if(["charaExp","charaEp","nextBtn","nextPageBtn","EventGaugeUp"].includes(mode)){""")
+    # The outer handler already validated the gesture. Do not test it twice.
+    s=once(s,'this.nextBtnFunc(b);','this.nextBtnFunc();')
+    s=once(s,'this.setEventGaugeUpSec(b)','this.setEventGaugeUpSec()')
+    for anchor in ('firstStep:function(){d.setSe();', '},2500);', 'epExpFunc:function(){d.unitEpUpFlag=!1;d.timeOuts='):
+        s=once(s,anchor+'setTimeout(function(){',anchor+'d.wait483(function(){')
+    s=once(s,'d.timeOuts=setTimeout(function(){h.startSe(1007);for(var c=',
+             'd.timeOuts=d.wait483(function(){h.startSe(1007);for(var c=')
+    return once(s,'removeView:function(){this.trigger("removeChild',
+        'removeView:function(){(this.waiting483||[]).splice(0).forEach(function(step){clearTimeout(step.timer)});this.trigger("removeChild')
