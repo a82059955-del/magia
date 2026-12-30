@@ -547,6 +547,8 @@ def optimize39(d):
 
 
 def character38(d):
+    from cn_general42 import stage_general42
+    stage_general42(d)
     engine=d/'engine.js'
     marker="await launchSlots33(P,catalog)"
     engine.write_text(once(engine.read_text(),marker,marker+"\n window.mgCharacters41=catalog.tables?.chara"),encoding='utf8')

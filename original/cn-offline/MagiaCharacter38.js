@@ -71,11 +71,27 @@ const mgCharacter38=(()=>{
  function cancelMotion(){
    ++playback;clearTimeout(stepTimer)
  }
+ async function loadStory42(id){
+   const paths=['/magica/resource/scenario/json/general/']
+   if(window.mgGeneral42?.includes(id))paths.unshift('/magica/talk/general42/')
+   for(const path of paths){
+     try{
+       const response=await advLoad(path+id+'.json')
+       if(!response.ok)continue
+       const story=(await response.json())?.story
+       if(story&&Object.values(story).some(Array.isArray))return story
+     }catch{}
+   }
+   return {}
+ }
  function script(id){
    if(!scripts.has(id)){
      if(scripts.size>=8)scripts.delete(scripts.keys().next().value)
-     scripts.set(id,advLoad('/magica/resource/scenario/json/general/'+id+'.json')
-       .then(r=>r.ok?r.json():null).then(data=>data?.story||{}).catch(()=>({})))
+     const pending=loadStory42(id)
+     scripts.set(id,pending)
+     pending.then(story=>{
+       if(!Object.keys(story).length&&scripts.get(id)===pending)scripts.delete(id)
+     })
    }
    return scripts.get(id)
  }
@@ -83,7 +99,7 @@ const mgCharacter38=(()=>{
    hydrate(key)
    cancelMotion()
    const ticket=playback,page=location.hash,start=performance.now()
-   const cue=/^vo_char_(\d{4})_(\d{2})_\d{2}$/.exec(key)
+   const cue=/^vo_char_(\d{4})_(\d{2})_\d{2,3}$/.exec(key)
    if(!cue||!/^\d{6}$/.test(id)||String(id).slice(0,4)!==cue[1]||typeof advLoad!=='function')return
    const valid=()=>ticket===playback&&location.hash===page&&!document.hidden
    for(const model of new Set([String(id),cue[1]+cue[2],cue[1]+'00'])){
@@ -185,7 +201,8 @@ const mgCharacter38=(()=>{
    const key=d?.voice||d?.key
    if(!/^vo_char_\d+_\d+_\d+$/.test(key)){stop();return c}
    if(d.txtVisible===false||d.txtVisible==='false'){stop();return c}
-   if(show(key))return c.slice(0,9)+JSON.stringify({...d,txtVisible:'false'})
+   // The installed native scenario may predate JS101 even for a one-line caption.
+   if(show(key,window.mgAdded42?.has(key)))return c.slice(0,9)+JSON.stringify({...d,txtVisible:'false'})
    return c
  }
  function hide(key){if(current&&current===key)stop()}
