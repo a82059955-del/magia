@@ -61,7 +61,46 @@ def native_engine482(text):
         text=once(text,text[pos:text.index(right,pos)+len(right)],'')
         text=once(text,'setupGame(P,S,catalog,function(runtime){window.mgQuestRuntime=runtime})',
                   'setupGame(P,S,catalog)')
-    return text
+    return isolate_engine484(text)
+
+
+def isolate_engine484(s):
+    # engine.js runs before document.write loads CN jQuery. Its JSON.parse
+    # translates even private clone() calls, including the save codec.
+    start='(function(){const factories={}, cache={};'
+    s=once(s,start,start+r"""
+const JSON={parse:globalThis.JSON.parse,stringify:globalThis.JSON.stringify};
+// A V48.3 save may already contain CN labels. Accept only an exact projection
+// of this same master, never fields copied from the untrusted saved value.
+function localized484(master,key){
+  if(!master||typeof window==='undefined'||typeof window.__MAGIACN_TRANSLATE__!=='function')return null;
+  const copy=JSON.parse(JSON.stringify(master));
+  window.__MAGIACN_TRANSLATE__(copy,key);
+  return copy;
+}
+""")
+    s=once(s,'var old=canonical(saved);if(old===canonical(current))return true;',
+        """var old=canonical(saved);if(old===canonical(current))return true;
+  if(saved&&current&&old===canonical(localized484(current,'questBattle')))return true;""")
+    s=once(s,"    check(JSON.stringify(ch.emotionSkillList||[])===JSON.stringify(sum.emotionSkillList),'spirit_skill_definition_mismatch');",
+        """    var actual484=JSON.stringify(ch.emotionSkillList||[]);
+    check(actual484===JSON.stringify(sum.emotionSkillList)||
+          actual484===JSON.stringify(localized484(sum.emotionSkillList,'emotionSkillList')),
+          'spirit_skill_definition_mismatch');""")
+    # A paid ordinary battle owns a frozen roster, not the live AP inventory.
+    # Keep the original inventory transaction and all other session locks.
+    a=s.index('    function useApItem(saved,id,catalog,params) {')
+    b=s.index('    function compose(saved, id, catalog, params)',a)
+    return s[:a]+once(s[a:b],"if(saved.profile.battleSession)throw Error('battle_in_progress');",
+        """var active484=saved.profile.battleSession;
+      if(active484){
+        var game484=saved.profile.state.gameUser,record484=active484.record;
+        if(active484.kind||active484.phase!=='LOTTERY'||saved.profile.scene0Session||
+           active484.museumEventId||active484.exterminationEventId||!record484||
+           record484.questBattleStatus!=='LOTTERY'||record484.userId!==game484.userId||
+           !active484.id||record484.id!==active484.id||game484.userQuestBattleResultId!==active484.id||
+           !['QUEST','NO_CONTINUE'].includes(record484.battleType))throw Error('battle_in_progress');
+      }""")+s[b:]
 
 
 def native_entry482(s):
@@ -106,12 +145,34 @@ def native_entry482(s):
     return s
 
 
+def costume_view484(src):
+    # Filter only the view copy. Both the character and costume tabs assume
+    # each saved row still resolves to a section or quest in this client.
+    src=once(src,'e=z.getPageJson();u=a.doc.createDocumentFragment();',
+        '''e=z.getPageJson();e=Object.assign({},e,{
+          userSectionList:(e.userSectionList||[]).filter(function(row){return row&&row.section}),
+          userQuestBattleList:(e.userQuestBattleList||[]).filter(function(row){return row&&row.questBattle})
+        });u=a.doc.createDocumentFragment();''')
+    return once(src,'d=a.storage.userLive2dList.findWhere({charaId:l,live2dId:d});c.section.live2d=d.toJSON();',
+            '''var outfit484=a.storage.userLive2dList.findWhere({charaId:l,live2dId:d})||
+              a.storage.userLive2dList.find(function(row){return String(row.get("charaId"))===String(l)&&
+                String(row.get("live2dId")).padStart(2,"0")===d});
+            if(!outfit484)return;
+            c.section.live2d=outfit484.toJSON();''')
+
+
 def strip_browser_quests482(base):
     """Drop the separate browser-only QuestStub branches, keeping the CN AJAX paths."""
     index=base/'index.html'
     if index.is_file():
         source=index.read_text(encoding='utf8')
         index.write_text(re.sub(r'<body[^>]*>正在加载离线数据…','<body>',source),encoding='utf8')
+    # The original costume view assumes every saved section has a current
+    # outfit. Keep the section in storage, and match padded Live2D ids.
+    costume=base/'js/quest/CharaQuest.js'
+    if costume.is_file():
+        src=costume.read_text(encoding='utf8')
+        costume.write_text(costume_view484(src),encoding='utf8')
     rules={
         'formation/FormationQuest':r'if\(window\.isBrowser\)[^;{}]+?\.sendCommand\("QuestStub"\);else',
         'formation/DeckFormationUtil':r'if\(window\.isBrowser\)[^;{}]+?\.sendCommand\("QuestStub"\);else ',

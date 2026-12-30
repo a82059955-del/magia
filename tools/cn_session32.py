@@ -54,7 +54,7 @@ MENU = """ function recoveryMenu32(row,mirror){
        setTimeout(()=>show(confirm,error),150)
        return
      }
-     const resume=!mirror&&!confirm&&!committed&&typeof window.__mgResumeQuest32==='function'
+     const resume=!mirror&&!confirm&&!committed
      const exit=prepared?'取消准备':'放弃战斗'
      const original=resume&&!prepared
      const message=original?'重新开始进行中的副本吗？<br> 如果不重新开始，只会消耗AP。<br> 若使用其他设备进行过战斗操作，请选择放弃战斗。':
@@ -108,6 +108,8 @@ MENU = """ function recoveryMenu32(row,mirror){
        else if(confirm&&!mirror&&!committed)setTimeout(()=>show(false),0)
      })
    }
-   show()
+   const failed=window.__mgFailedRestart484===id
+   window.__mgFailedRestart484=null
+   show(false,failed?'未能重新开始副本，战斗记录已保留。<br>':'')
  }
 """

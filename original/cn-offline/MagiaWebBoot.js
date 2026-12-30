@@ -921,6 +921,7 @@
       }catch(_){
         if(resume46===req){
           window.__mgStory18?.('failed','271_restart483',req.quest);
+          window.__mgFailedRestart484=req.id;
           home46();
         }
       }finally{
