@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V31}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-43-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-45-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -122,7 +122,7 @@ with zipfile.ZipFile(ipa) as z:
     print("Verified web entry and",len(scripts),"scripts")
 if os.environ["MG_RESOURCE_AUDIT24"]=="1" and b"audit24_done" not in data:
     sys.exit("Missing V31 audit support")
-for marker in [build, "index_built", "story_probe31", "mini_bundle27", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
+for marker in [build, "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
     if marker.encode() not in data and marker.encode("utf-16le") not in data:
         sys.exit("Missing V31 marker: " + marker)
 PY

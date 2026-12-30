@@ -293,3 +293,60 @@ async function mgLoad44(src,options){
    return actor
  }
 }
+
+// Measure visible Cubism meshes once per actor. Reusing these bounds prevents
+// camera movement on each blink, breath or expression change.
+const mgBounds45=new WeakMap()
+function mgMeasure45(actor){
+ const m=actor.internalModel,core=m.coreModel
+ if(mgBounds45.has(actor))return mgBounds45.get(actor)
+ const fallback={left:-m.width/2,right:m.width/2,top:0,bottom:m.height}
+ if(!core?.getDrawableCount||!m.getDrawableVertices||!m.localTransform)return fallback
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+ const matrix=m.localTransform
+ for(let i=0;i<core.getDrawableCount();i++){
+   if(core.getDrawableOpacity?.(i)<=0)continue
+   const points=m.getDrawableVertices(i)
+   for(let j=0;j<points.length;j+=2){
+     const x=points[j]*matrix.a+matrix.tx-m.width/2,y=points[j+1]*matrix.d+matrix.ty
+     left=Math.min(left,x);right=Math.max(right,x)
+     top=Math.min(top,y);bottom=Math.max(bottom,y)
+   }
+ }
+ if(!(right>left&&bottom>top))return fallback
+ const bounds={left,right,top,bottom}
+ mgBounds45.set(actor,bounds)
+ return bounds
+}
+function mgLayout45(host,engine,actor,partner,offset,pref){
+ const w=host.clientWidth,h=host.clientHeight
+ if(!w||!h)return
+ const parent=host.offsetParent
+ const left=Math.max(0,host.offsetLeft||0),top=Math.max(0,host.offsetTop||0)
+ const width=Math.max(w+left,parent?.clientWidth||0),height=Math.max(h+top,parent?.clientHeight||0)
+ const view=engine.view
+ host.style.setProperty('overflow','visible','important')
+ if(engine.screen?.width!==width||engine.screen?.height!==height)engine.renderer.resize(width,height)
+ for(const [key,value] of Object.entries({width,height,left:-left,top:-top}))
+   view.style.setProperty(key,value+'px','important')
+ view.style.setProperty('max-width','none','important')
+ view.style.setProperty('max-height','none','important')
+ const center=left+w*(.5+(Number(pref.shift)||0)/100)
+ const dx=partner?Math.sign(offset||-1)*Math.min(w*.23,h*.245):0
+ function place(model,cx){
+   const b=mgMeasure45(model),pad=height*.025
+   const span=b.right-b.left,tall=b.bottom-b.top
+   const desired=h*1.76*(Number(pref.scale)||100)/100/model.internalModel.height
+   // Preserve the normal portrait framing of tall characters. Fit compact
+   // forms and extra-wide accessories without cutting off the head or sides.
+   const compact=tall/span<1.55
+   const scale=Math.min(desired,(width-2*pad)/span,compact?(height-2*pad)/tall:Infinity)
+   if(!(scale>0))return
+   model.scale.set(scale)
+   const x=Math.max(pad-b.left*scale,Math.min(cx,width-pad-b.right*scale))
+   const y=compact?(height-tall*scale)/2-b.top*scale:Math.max(top-h*.065,pad-b.top*scale)
+   model.position.set(x,y)
+ }
+ place(actor,center-dx)
+ if(partner)place(partner,center+dx)
+}

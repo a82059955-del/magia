@@ -409,8 +409,7 @@ def stage(root,audit=False):
    if(engine.renderer.gl?.isContextLost())return
    const view=engine.view
    view.style.display='block'
-   view.style.width=target.clientWidth+'px'
-   view.style.height=target.clientHeight+'px'""")
+   // resize() owns both frame dimensions.""")
     s=once(s,'observer=new ResizeObserver(resize)',"""observer=new ResizeObserver(()=>{
        if(request===seq&&inHome())window.mgHomeRefresh23()
      })""")
@@ -545,6 +544,27 @@ def optimize39(d):
         if(!disposable39)saved.profile=copyPiece(saved.profile);""")
     p.write_text(s,encoding='utf8')
 
+
+def home45(s):
+    # Keep CN's original hit target. The transparent drawing surface may extend
+    # beyond it and follows the target when the menu slides horizontally.
+    return between(s,' function resize(){\n   if(!host?.isConnected||!actor)return',' function portrait(){',r""" function resize(){
+   if(!host?.isConnected||!actor||!engine)return
+   mgLayout45(host,engine,actor,partner,offset,mgTalk.pref)
+ }
+""")
+
+def captions45(s):
+    # Never create the old cream panel on MyPage, even for an empty cue.
+    s=between(s," const el=document.createElement('div')\n el.id='mgCaption'"," el.textContent=line;",r""" if(!gallery){
+   if(key22&&line)window.mgPages38?.show(key22,true)
+   return
+ }
+ const el=document.createElement('div')
+ el.id='mgCaption'
+ el.style.cssText='position:absolute;z-index:20001;left:4%;right:4%;bottom:108px;max-height:38%;overflow:auto;pointer-events:none;color:#562c49;text-shadow:0 0 3px white,1px 1px 2px white,-1px -1px 2px white;white-space:pre-wrap;text-align:center;font:14px/1.4 system-ui'
+""")
+    return s
 
 def character38(d):
     from cn_general42 import stage_general42
@@ -721,13 +741,26 @@ def character38(d):
    view.style.setProperty('opacity','1','important')""")
     s=once(s,"   engine.view.style.visibility='visible'\n   engine.view.style.opacity='1'","   actor.visible=true;actor.alpha=1")
     s=once(s,"   if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)","""   const rect=view.getBoundingClientRect()
-   if((!rect.width||!rect.height||!actor.worldAlpha)&&retry<24)""")
+   if(rect.width&&rect.height&&actor.worldAlpha){
+     if(retry)window.__mgStory18?.('homeCanvas',active,Math.round(rect.width))
+   }else if(retry<24)""")
     s=once(s,"   if(host!==target){host=target;tap=0;engine?.view.remove()}","""   if(host!==target){
      if(host){delete host.dataset.pending;delete host.dataset.render}
      host=target;tap=0;engine?.view.remove()
    }""")
     s=once(s,"           host=null;wanted='';engine.stop();mgTalk.stop()","""           delete host.dataset.render;delete host.dataset.pending
            host=null;wanted='';engine.stop();mgTalk.stop()""")
+    s=once(s," let homeTimer25", """ let homeTimer25
+ function resumeHome45(){
+   if(!document.hidden&&location.hash.split('?')[0]==='#/MyPage')
+     requestAnimationFrame(()=>window.mgHomeRefresh23())
+ }
+ document.addEventListener('visibilitychange',resumeHome45)
+ window.addEventListener('pageshow',resumeHome45)
+ document.addEventListener('transitionend',event=>{
+   if(event.target===host||event.target?.id==='MyPage')resumeHome45()
+ })""")
+    s=home45(s)
     s=s.replace('const from=src=>PIXI.live2d.Live2DModel.from(src,','const from=src=>mgLoad44(src,')
     p.write_text(s,encoding='utf8')
     p=d/'talk/talk.js'
@@ -745,9 +778,7 @@ def character38(d):
    if(at>=0){Promise.resolve(actor.motion(group,at,3)).catch(()=>{});break}
   }""")
     s=once(s,"x.File.endsWith('/'+line?.[1])","x.File.split('/').pop()===line?.[1]?.split('/').pop()")
-    s=once(s," const el=document.createElement('div')\n el.id='mgCaption'",""" if(!gallery&&key22&&window.mgPages38?.show(key22,true))return
- const el=document.createElement('div')
- el.id='mgCaption'""")
+    s=captions45(s)
     s=once(s," window.mgVoice?.stop('talk')"," if(!gallery){window.mgPages38?.stop();window.mgPages38?.cancelMotion()}\n window.mgVoice?.stop('talk')")
     p.write_text(s,encoding='utf8')
     p=d/'js/view/collection/CollectionDetailView.js'
