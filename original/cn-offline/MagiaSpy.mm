@@ -82,7 +82,7 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 static __weak WKWebView *questView;
 static NSString *questID32;
 // Only observe default fatal dispositions during a quest. The handler uses no
-// Foundation, heap, symbolication or stack traversal. Never consume a signal.
+// Foundation, heap or loader calls. Never consume a signal.
 #include <signal.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -147,6 +147,7 @@ struct MGExit46 { int signo, phase; unsigned pc, lr; };
 struct MGExit49 { MGExit46 base; mg49::Site pc,lr; int peak,gap; };
 static volatile sig_atomic_t phase46=0, fd46=-1;
 static uintptr_t main46;
+static int framePipe492[2]={-1,-1};
 static struct sigaction default46;
 static const int signals46[]={SIGTRAP,SIGABRT,SIGBUS,SIGSEGV};
 static unsigned offset46(uintptr_t address){
@@ -165,6 +166,14 @@ static void fault46(int signo,siginfo_t *,void *ctx){
     }
 #endif
     if(fd46>=0)(void)write(fd46,&record,sizeof record);
+#if defined(__arm64__) && !defined(__arm64e__)
+    // Preserve the existing fault record even when no frames are readable.
+    if(signo==SIGTRAP && fd46>=0 && phase46==2 && u && u->uc_mcontext){
+        mg49::Stack492 stack={};
+        stack.collect(images49,u->uc_mcontext->__ss.__sp,u->uc_mcontext->__ss.__fp,framePipe492);
+        if(stack.count)(void)write(fd46,&stack,sizeof stack);
+    }
+#endif
     sigaction(signo,&default46,nullptr);
     raise(signo);
 }
@@ -186,11 +195,27 @@ static void session46(int phase){
             magiaStage(@"battle",@"previous_fault49",NO,[NSString stringWithFormat:@"pc=%s+%x lr=%s+%x peakMiB=%d maxMs=%d",
                 prev.pc.image[0]?prev.pc.image:"unknown",prev.pc.offset,prev.lr.image[0]?prev.lr.image:"unknown",prev.lr.offset,prev.peak,prev.gap]);
         }
+        mg49::Stack492 stack={};
+        if(bytes==sizeof prev && read(fd,&stack,sizeof stack)==sizeof stack && stack.count<=24){
+            for(unsigned i=0;i<stack.count;++i){
+                auto &site=stack.frames[i];
+                site.image[47]=0;
+                magiaStage(@"battle",@"fault_frame492",NO,[NSString stringWithFormat:@"frame=%u image=%s offset=%x",i,site.image,site.offset]);
+            }
+        }
         if(ftruncate(fd,0)!=0){close(fd);return;}
         default46.sa_handler=SIG_DFL;
         sigemptyset(&default46.sa_mask);
         main46=(uintptr_t)_dyld_get_image_header(0);
         snapshot49();
+        int pair[2];
+        if(pipe(pair)==0){
+            if(fcntl(pair[0],F_SETFL,O_NONBLOCK)==0 && fcntl(pair[1],F_SETFL,O_NONBLOCK)==0 &&
+               fcntl(pair[0],F_SETFD,FD_CLOEXEC)==0 && fcntl(pair[1],F_SETFD,FD_CLOEXEC)==0){
+                framePipe492[0]=pair[0];
+                framePipe492[1]=pair[1];
+            }else{close(pair[0]);close(pair[1]);}
+        }
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
             pulse49.pause();
         }];

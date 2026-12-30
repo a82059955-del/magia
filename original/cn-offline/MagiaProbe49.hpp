@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <unistd.h>
 
 namespace mg49 {
 // Build once before installing signal handlers. No loader calls in a handler.
@@ -25,6 +26,28 @@ struct Images {
             for (unsigned j=0;j<sizeof out.image;++j)
                 if (!(out.image[j]=r.name[j])) break;
             return;
+        }
+    }
+};
+// Only the kernel reads candidate frame records. A corrupt frame pointer
+// must not fault the crash handler. No raw pointers go to the log or disk.
+struct Stack492 {
+    unsigned count;
+    Site frames[24];
+    void collect(const Images &images, uintptr_t sp, uintptr_t fp, const int *fds) {
+        count=0;
+        if(!sp || fds[0]<0 || fds[1]<0)return;
+        for(unsigned i=0;i<24 && fp>=sp && fp-sp<1024*1024 && !(fp&15);++i){
+            uintptr_t pair[2];
+            if(write(fds[1],reinterpret_cast<const void *>(fp),sizeof pair)!=sizeof pair ||
+               read(fds[0],pair,sizeof pair)!=sizeof pair)break;
+            // Shared system code may save signed return addresses on arm64.
+            Site &site=frames[count];
+            site.image[0]=0;
+            images.locate(pair[1]&0x0000ffffffffffffULL,site);
+            if(site.image[0])++count;
+            if(pair[0]<=fp)break;
+            fp=pair[0];
         }
     }
 };

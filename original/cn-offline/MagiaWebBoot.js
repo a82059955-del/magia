@@ -515,8 +515,14 @@
     // even if delivered twice, after scene pop, or during the next quest.
     if(b?.mgReceipt491!==undefined){
       if(receipt46 && b.mgReceipt491===receipt46.epoch && b.quest===receipt46.quest &&
-         receipt46.epoch===epoch37 && battle?.userQuestBattleResultId===receipt46.id)
+         receipt46.epoch===epoch37 && battle?.userQuestBattleResultId===receipt46.id){
+        const t=transition47;
+        if(t?.saved===receipt46 && !t.ack492 && receipt46.status==='SUCCESSFUL'){
+          t.ack492=true;
+          t.until492=Date.now()+100;
+        }
         trace46('callback491');
+      }
       return false;
     }
     if(!battle&&!receipt46)return true;
@@ -527,6 +533,24 @@
     if(!Array.isArray(rows)||!rows[0])return false;
     return matches48(rows[0],receipt46||{id:battle.userQuestBattleResultId,quest:battle.questBattleId})&&
       !(receipt46&&b.webData);
+  };
+  // WebKit's opaque Script error immediately after the Qb echo can race
+  // the result route. Keep the error event logged, defer only its reload UI.
+  window.__mgWaitResult492=(args,report)=>{
+    const [message,source,line,col,error]=args;
+    const t=transition47;
+    if(!t?.ack492 || t.wait492 || Date.now()>t.until492 || t.saved!==receipt46 ||
+       !battle || t.saved.epoch!==epoch37 || t.saved.id!==battle.userQuestBattleResultId ||
+       !['#/QuestBackground','#/QuestResult'].includes(route48()) ||
+       !/^Script error[.]?$/i.test(message) || source || line || col || error!=null)return false;
+    t.wait492=true;
+    trace46('wait492');
+    t.timer492=setTimeout(()=>{
+      if(t!==transition47 || epoch37!==t.saved.epoch || receipt46!==t.saved)return;
+      trace46('timeout492');
+      report.apply(window,args);
+    },5000);
+    return true;
   };
   function deliver47(saved){
     // A late WK injection may have missed QuestBackground.init.
@@ -560,6 +584,7 @@
     if(ending&&battle?.userQuestBattleResultId===saved.id)ending.shown482=true;
     receipt46=null;
     window.iosGame.ackResult48?.(saved.id).catch(()=>trace46('ackFailed48'));
+    if(t?.wait492){clearTimeout(t.timer492);trace46('confirmed492')}
     trace46('shown47');
     transition47=null;
   };

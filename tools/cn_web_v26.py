@@ -937,6 +937,13 @@ def quest46(d):
     def patch(name,before,after):
         page=d/name
         page.write_text(once(page.read_text(encoding='utf8'),before,after),encoding='utf8')
+    # A committed Qb receipt is a bridge acknowledgement. Do not broadcast
+    # it to purchase, movie, or other listeners on the shared commandDiv.
+    patch('js/_common/base.js','nativeCallback=function(a){console.log("nativeCallback:function:",a);',
+          'nativeCallback=function(a){if(a?.mgReceipt491!==undefined&&window.__mgCallback48?.(a)===false)return;')
+    patch('js/_common/base.js','window.onerror=function(message,source,line,column,error){',
+          'window.onerror=function cnError492(message,source,line,column,error){'
+          'if(window.__mgWaitResult492?.(arguments,cnError492))return true;')
     patch('js/quest/QuestBackground.js','init:function(){h()},startCommand:',
           'init:function(){h();window.__mgBackground47?.(a);window.__mgReady46?.()},startCommand:')
     patch('js/quest/QuestBackground.js','console.log("background:NativeCallback:",b);',
