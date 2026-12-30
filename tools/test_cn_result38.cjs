@@ -22,7 +22,10 @@ const boot=fs.readFileSync(path.join(__dirname,'../original/cn-offline/MagiaWebB
  report.userQuestBattleResultId=''
  const send=r=>window.__mgBattleAPI(base+'native/result/send',JSON.stringify(r))
  await assert.rejects(send({...report,userQuestBattleResultId:'unrelated'}))
- const reply=await send(report)
+ await assert.rejects(send({data:JSON.stringify({...report,userQuestBattleResultId:'unrelated'})}))
+ await assert.rejects(send({result:'SUCCESSFUL'}))
+ const reply=await send({result:JSON.stringify(report)})
+ assert.equal(await send({data:report}),reply)
  const settled=JSON.parse(reply)
  assert.equal(settled.status,200,settled.body.errorCode)
  assert.equal(settled.body.resultCode,'success')

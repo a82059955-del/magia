@@ -102,6 +102,13 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
             id sent=input[@"userQuestBattleResultId"];
             NSString *state=[expected isEqual:sent]?@"match":(!sent || [sent isEqual:@""] || sent==NSNull.null)?@"empty":@"different";
             magiaStage(@"battle",@"result38",YES,[NSString stringWithFormat:@"id=%@ fields=%lu",state,(unsigned long)[input count]]);
+            if ([input count]==1) {
+                NSString *field=[[input allKeys] firstObject];
+                id payload=input[field];
+                NSString *key=[field rangeOfString:@"^[A-Za-z_]{1,40}$" options:NSRegularExpressionSearch].location==0?field:@"other";
+                NSString *kind=[payload isKindOfClass:NSString.class]?@"string":[payload isKindOfClass:NSDictionary.class]?@"object":@"other";
+                magiaStage(@"battle",@"result40",YES,[NSString stringWithFormat:@"key=%@ type=%@ bytes=%lu",key,kind,(unsigned long)[body lengthOfBytesUsingEncoding:NSUTF8StringEncoding]]);
+            }
         } else if (![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
     } else if (!live || ![path hasPrefix:@"/magica/api/"]) return NO;
     if (@available(iOS 14.0, *)) {

@@ -284,7 +284,13 @@
       trace('native_attack',art.artId);
       return true;
     }
-    for(const list of ['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList','fieldArtList']){
+    const lists40=['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList','fieldArtList'];
+    const refs40=new Map();
+    for(const list of lists40)if(Array.isArray(data[list]))for(const row of data[list]){
+      if(Array.isArray(row?.artList))for(const key of row.artList)
+        refs40.set(String(key),(refs40.get(String(key))||0)+1);
+    }
+    for(const list of lists40){
       if(!Array.isArray(data[list]))continue;
       out[list]=[];
       for(const skill of data[list]){
@@ -366,11 +372,14 @@
               Number.isSafeInteger(x.effect)&&x.effect>0&&x.effect<=1000000&&
               Number.isSafeInteger(x.growPoint??0)&&Math.abs(x.growPoint??0)<=100000;
             if(keep.filter(k=>k===plain||k===element).length===2&&safe(a)&&safe(b)&&a.turn===b.turn&&Number.isInteger(a.turn)&&a.turn>0){
-              const id=1800000000+added.length;
-              if(!arts.has(String(id))){
-                added.push({...a,artId:id,effect:a.effect+b.effect,growPoint:(a.growPoint??0)+(b.growPoint??0)});
+              // Reuse the private source definition. Keep shared definitions
+              // untouched, including passive owners of the plain attack.
+              const id=[element,plain].find(k=>refs40.get(String(k))===1);
+              if(id!=null){
+                mapped.set(String(id),{...a,artId:id,effect:a.effect+b.effect,growPoint:(a.growPoint??0)+(b.growPoint??0)});
                 keep=keep.filter(k=>k!==element).map(k=>k===plain?id:k);
-                trace('merged38',skill.memoriaId);
+                isolated37.add(String(id===plain?element:plain));
+                trace('merged40',id);
               }
             }
           }
@@ -470,7 +479,19 @@
   let battle=null,ending=null,resumed35=false,epoch37=0;
   let roster38=null;
   function resultBody38(body,current){
-    const report=JSON.parse(body),id=current.userQuestBattleResultId;
+    let report=JSON.parse(body);
+    const id=current.userQuestBattleResultId;
+    // Some CN sends wrap the complete native receipt in one JSON value.
+    // Never interpret a scalar outcome, a foreign ID or a partial score as a win.
+    for(let depth=0;depth<2&&report&&typeof report==='object'&&!Array.isArray(report);depth++){
+      const keys=Object.keys(report);
+      if(keys.length!==1||keys[0]==='userQuestBattleResultId')break;
+      let inner=report[keys[0]];
+      if(typeof inner==='string'&&inner.trimStart().startsWith('{'))inner=JSON.parse(inner);
+      if(!inner||typeof inner!=='object'||Array.isArray(inner))break;
+      report=inner;body=JSON.stringify(report);
+      window.__mgStory18?.('loaded','271_envelope40',Object.keys(report).length);
+    }
     if(!report||Array.isArray(report)||typeof report!=='object')throw Error('invalid result');
     if(report.userQuestBattleResultId===id)return body;
     // Do not redirect another battle's explicit ID or infer a win.

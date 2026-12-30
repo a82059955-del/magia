@@ -36,6 +36,64 @@ const mgCharacter38=(()=>{
    }catch{}
    return c
  }
+ // General scripts contain timed poses even when the translation omits textHome.
+ const scripts=new Map()
+ let playback=0,stepTimer
+ function cancelMotion(){
+   ++playback;clearTimeout(stepTimer)
+ }
+ function script(id){
+   if(!scripts.has(id)){
+     if(scripts.size>=8)scripts.delete(scripts.keys().next().value)
+     scripts.set(id,advLoad('/magica/resource/scenario/json/general/'+id+'.json')
+       .then(r=>r.ok?r.json():null).then(data=>data?.story||{}).catch(()=>({})))
+   }
+   return scripts.get(id)
+ }
+ async function animate(key,id,apply,sub=true){
+   cancelMotion()
+   const ticket=playback,page=location.hash,start=performance.now()
+   const cue=/^vo_char_(\d{4})_(\d{2})_\d{2}$/.exec(key)
+   if(!cue||!/^\d{6}$/.test(id)||String(id).slice(0,4)!==cue[1]||typeof advLoad!=='function')return
+   const valid=()=>ticket===playback&&location.hash===page&&!document.hidden
+   for(const model of new Set([String(id),cue[1]+cue[2],cue[1]+'00'])){
+     const story=await script(model)
+     if(!valid())return
+     for(const group of Object.values(story)){
+       if(!Array.isArray(group))continue
+       const first=group.findIndex(row=>Array.isArray(row?.chara)&&row.chara.some(c=>c?.voice===key))
+       if(first<0)continue
+       const speaker=group[first].chara.find(c=>c?.voice===key)
+       if(speaker.textHome&&!line(key)&&typeof speaker.textHome==='string'&&window.mgLines){
+         window.mgLines[key]=[speaker.textHome,speaker.face||'',speaker.motion||0]
+         if(sub)show(key,true)
+       }
+       let at=first,due=start
+       function step(){
+         if(!valid()||at>=group.length)return
+         const row=group[at++],actor=Array.isArray(row?.chara)&&row.chara.find(c=>c?.id===speaker.id)
+         if(actor?.voice&&actor.voice!==key)return
+         if(actor&&(actor.face||Number.isInteger(actor.motion)))apply(actor)
+         due+=Math.min(60,Math.max(0,Number(row?.autoTurnFirst)||0))*1000
+         if(at<group.length)stepTimer=setTimeout(step,Math.max(0,due-performance.now()))
+       }
+       step();return
+     }
+   }
+ }
+ function homeMotion(key,actor,id,sub){
+   animate(key,id,frame=>{
+     if(!actor||actor.destroyed||!actor.internalModel)return
+     const refs=actor.internalModel.settings.json.FileReferences
+     const face=frame.face?.split('/').pop().replace('.exp.json','.exp3.json')
+     const j=face?refs.Expressions?.findIndex(x=>x.File.split('/').pop()===face):-1
+     if(j>=0)Promise.resolve(actor.expression(j)).catch(()=>{})
+     if(Number.isInteger(frame.motion))for(const [group,items] of Object.entries(refs.Motions||{})){
+       const i=items.findIndex(m=>m.File.endsWith('motion_'+String(frame.motion).padStart(3,'0')+'.motion3.json'))
+       if(i>=0){Promise.resolve(actor.motion(group,i,3)).catch(()=>{});break}
+     }
+   },sub)
+ }
  function pages(text,width){
    const rows=[]
    for(const row of text.split('\n')){
@@ -86,8 +144,10 @@ const mgCharacter38=(()=>{
    return c
  }
  function hide(key){if(current&&current===key)stop()}
+ window.addEventListener('hashchange',cancelMotion)
+ window.addEventListener('pagehide',cancelMotion)
  window.addEventListener('hashchange',stop)
  window.addEventListener('pagehide',stop)
- return {show,stop,line,pages,native,hide,command,resolve}
+ return {animate,homeMotion,cancelMotion,show,stop,line,pages,native,hide,command,resolve}
 })()
 window.mgPages38=mgCharacter38

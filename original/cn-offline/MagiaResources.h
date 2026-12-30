@@ -119,13 +119,17 @@ static inline int mg221fallback(const char *base,const char *path){
     char mapped[512];
     int family=mg221map(path,mapped);
     if(family<0||!mgResourceAllowed(path))return -1;
-    for(int pass=0;pass<3;pass++){
+    // Keep the exact model and sheet number across resolution variants.
+    const char *scales[]={"1024","4096","512"};
+    for(int pass=0;pass<=6;pass++){
+        const char *source=pass&&!(pass&1)?path:mapped;
         char file[512];
-        snprintf(file,sizeof file,"%s",pass==2?path:mapped);
-        if(pass){
-            char *scale=strstr(file,"/model.2048/texture_");
-            if(family!=3||!scale||!mg221suffix(file,".png"))continue;
-            memcpy(scale+7,"1024",4);
+        if(!pass)snprintf(file,sizeof file,"%s",source);
+        else{
+            const char *scale=strstr(source,"/model.2048/texture_");
+            if(family!=3||!scale||!mg221suffix(source,".png"))break;
+            snprintf(file,sizeof file,"%.*s%s%s",(int)(scale-source)+7,source,
+                     scales[(pass-1)/2],scale+11);
         }
         int fd=mgResourceAt(base,file);
         if(fd>=0){

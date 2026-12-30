@@ -487,6 +487,7 @@ if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     finish_story(d)
     character38(d)
     optimize39(d)
+    exchange40(d)
 
 def optimize39(d):
     p=d/'engine.js'
@@ -559,7 +560,9 @@ def character38(d):
         "if(owner26&&[312,481,482].includes(op))return generalStory(op===481?mgCharacter38.native(c):c,op)")
     s=once(s,'function gameCommand(c){',"""function gameCommand(c){
   c=mgCharacter38.command(c)
-  if(c==='game:121'||c==='game:312'||typeof c==='string'&&c.startsWith('game:311,'))mgCharacter38.stop()""")
+  if(c==='game:121'||c==='game:312'||typeof c==='string'&&c.startsWith('game:311,')){
+    mgCharacter38.cancelMotion();mgCharacter38.stop()
+  }""")
     s=once(s,"    const cue=c.slice(9)","""    const cue=c.slice(9).split(',')[0]
     if(/^vo_char_/.test(cue)&&/^#\\/(CharaCollection|CollectionTop|BackgroundSet)/.test(location.hash)){
       window.mg99?.command?.('game:120,'+cue)
@@ -578,6 +581,7 @@ def character38(d):
          if(i>=0){Promise.resolve(partner.motion(group,i,3)).catch(()=>{});break}
        }
      }
+     mgCharacter38.homeMotion(voice,partner,partner.outfit,mgTalk.pref.sub)
      window.mgVoice?.play(voice,'talk')
      if(mgTalk.pref.sub)mgCharacter38.show(voice,true)
      return true
@@ -585,7 +589,8 @@ def character38(d):
     s=once(s,"   if(host.dataset.pending!=='yes')deliver()", """   if(host.dataset.pending!=='yes')deliver()
    return true""")
     s=once(s,"   if(mgTalk.fromGame(event.voice,event.source)){","""   if(!mgTalk.fromGame(event.voice,event.source)){
-     mgTalk.stop();window.mgVoice?.play(event.voice,'talk')
+     mgTalk.stop();mgCharacter38.homeMotion(event.voice,actor,active,mgTalk.pref.sub)
+     window.mgVoice?.play(event.voice,'talk')
    }else{""")
     s=once(s,"return window.homeVoice?.(data.voice,'touch',data.id)","return window.homeVoice?.(data.voice||data.key,'touch',data.id)")
     s=once(s,"   if(!ok)try{\n    const ids=await window.webkit.messageHandlers.magiaPacks","   try{\n    const ids=await window.webkit.messageHandlers.magiaPacks")
@@ -648,17 +653,55 @@ def character38(d):
    const group=['Tap',...names.filter(n=>n!=='Tap')].find(n=>refs.Motions?.[n]?.some(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json')))
    const j=refs.Motions?.[group]?.findIndex(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json'))""")
     s=once(s,"Promise.resolve(a.motion('Tap',j,3))","Promise.resolve(a.motion(group,j,3))")
-    s=once(s,"   if(!s||!line||!s.panel.isConnected)return","   if(!s||!line||!s.panel.isConnected||!mgCharacter38.line(key))return")
+    s=once(s,"   if(!s||!line||!s.panel.isConnected)return","   if(!s||!s.panel.isConnected||!/^vo_char_/.test(key))return")
     s=once(s,'   const role=s.cast.find(x=>x[1]===String(id))||s.cast[0]',"""   const role=s.cast.find(x=>x[1].slice(0,4)===key.slice(8,12))||s.cast.find(x=>x[1]===String(id))
    if(!role)return""")
+    s=once(s,"   role[2]=Number(",r"""   mgCharacter38.animate(key,role[1],frame=>{
+     if(scene!==s||!s.panel.isConnected)return
+     const face=/mtn_ex_(\d+)/.exec(frame.face)
+     if(face)role[2]=Number(face[1])
+     if(Number.isInteger(frame.motion))role[3]=frame.motion
+     s.stage.draw([s.cast,[]],role[0])
+   })
+   if(!line)return
+   role[2]=Number(""")
     s=between(s,'   clearTimeout(s.timer)\n   s.line.textContent=',"\n }\n function command(c){","   mgCharacter38.show(key,true)")
     s=once(s,"     if(c.startsWith('game:481,')){const d=JSON.parse(c.slice(9));pose(d.voice||d.key,d.id)}","""     if(c.startsWith('game:481,')){
        const d=JSON.parse(c.slice(9)),k=d.voice||d.key
        mgCharacter38.stop();pose(k,d.id)
      }""")
+    s=once(s,"   if(engine.renderer.gl?.isContextLost())return","""   if(engine.renderer.gl?.isContextLost()){
+     if(retry<24)homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)
+     return
+   }""")
+    s=once(s,"       engine.view.addEventListener('webglcontextlost',()=>{engine.view.remove();portrait()})","""       engine.view.addEventListener('webglcontextlost',event=>{
+         event.preventDefault();engine.stop()
+         if(inHome()){engine.view.hidden=true;portrait()}
+       })
+       engine.view.addEventListener('webglcontextrestored',()=>{
+         if(!inHome())return
+         host.style.background='none';host.dataset.render='live'
+         requestAnimationFrame(()=>window.mgHomeRefresh23())
+       })""")
+    s=once(s,"   if(!target||target.dataset.pending==='yes'||!target.clientWidth||!target.clientHeight){","""   if(target&&target!==host&&target.dataset.pending==='yes')delete target.dataset.pending
+   if(!target||target.dataset.pending==='yes'||!target.clientWidth||!target.clientHeight){""")
+    s=once(s,"   view.style.display='block'","""   view.style.setProperty('display','block','important')
+   view.style.setProperty('visibility','visible','important')
+   view.style.setProperty('opacity','1','important')""")
+    s=once(s,"   engine.view.style.visibility='visible'\n   engine.view.style.opacity='1'","   actor.visible=true;actor.alpha=1")
+    s=once(s,"   if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)","""   const rect=view.getBoundingClientRect()
+   if((!rect.width||!rect.height||!actor.worldAlpha)&&retry<24)""")
+    s=once(s,"   if(host!==target){host=target;tap=0;engine?.view.remove()}","""   if(host!==target){
+     if(host){delete host.dataset.pending;delete host.dataset.render}
+     host=target;tap=0;engine?.view.remove()
+   }""")
+    s=once(s,"           host=null;wanted='';engine.stop();mgTalk.stop()","""           delete host.dataset.render;delete host.dataset.pending
+           host=null;wanted='';engine.stop();mgTalk.stop()""")
     p.write_text(s,encoding='utf8')
     p=d/'talk/talk.js'
     s=p.read_text(encoding='utf8')
+    s=once(s," window.mgVoice?.play(k,'talk')",""" if(!gallery)window.mgPages38?.homeMotion(k,actor,curr,pref.sub)
+ window.mgVoice?.play(k,'talk')""")
     s=once(s,"  if(window.mgLines[k])map.set(i,k)","  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
     s=once(s," const k=keys.find(id=>id.endsWith('_'+voice.slice(-2)))",""" const k=window.mgLines?.[voice]&&voice.slice(8,12)===curr.slice(0,4)?voice:null""")
     s=once(s,"  if(pose>=0)actor.motion('Tap',pose,3)","""  if(pose>=0)Promise.resolve(actor.motion('Tap',pose,3)).catch(()=>{})
@@ -670,7 +713,7 @@ def character38(d):
     s=once(s," const el=document.createElement('div')\n el.id='mgCaption'",""" if(!gallery&&key22&&window.mgPages38?.show(key22))return
  const el=document.createElement('div')
  el.id='mgCaption'""")
-    s=once(s," window.mgVoice?.stop('talk')"," if(!gallery)window.mgPages38?.stop()\n window.mgVoice?.stop('talk')")
+    s=once(s," window.mgVoice?.stop('talk')"," if(!gallery){window.mgPages38?.stop();window.mgPages38?.cancelMotion()}\n window.mgVoice?.stop('talk')")
     p.write_text(s,encoding='utf8')
     p=d/'js/view/collection/CollectionDetailView.js'
     if p.exists():
@@ -681,3 +724,81 @@ def character38(d):
    (d.live2dList||[]).find(c=>String(c.live2dId).slice(-2)===suffix);
  return {voicePrefixNo:String(match?.voicePrefixNo??window.mgVoiceIndex?.banks?.[id]??"00").padStart(2,"0")}""")
         p.write_text(s,encoding='utf8')
+
+def exchange40(d):
+    # The local XHR owns open(), so the prototype translator cannot observe
+    # these requests. Apply the same CN rules on the mutable page response.
+    p=d/'js/libs/jquery-3.7.1.min.js'
+    s=p.read_text(encoding='utf8')
+    # Only cache the deterministic translation of the current two lists.
+    # Match full input per row and never hand a cached mutable object to Backbone.
+    s=once(s,'    function tr(o,p){',"""    var page40=null, translated40=Object.create(null);
+    function tr(o,p){
+        if(page40&&(p==='userCharaList'||p==='userCardList')&&page40[p]===o&&Array.isArray(o)){
+            var before=translated40[p]||[],next=[],budget=12*1024*1024;
+            for(var i40=0;i40<o.length;i40++){
+                if(budget<=0){tr(o[i40],p);continue}
+                var raw=JSON.stringify(o[i40]),hit=before[i40];
+                if(hit&&hit.raw===raw){
+                    o[i40]=_op(hit.text);
+                    next.push(hit);
+                }else{
+                    tr(o[i40],p);
+                    next.push({raw:raw,text:JSON.stringify(o[i40])});
+                }
+                budget-=raw.length+next[i40].text.length;
+            }
+            translated40[p]=next;
+            return;
+        }""")
+    s=once(s,'window.__MAGIACN_TRANSLATE__=tr;', """window.__MAGIACN_TRANSLATE__=tr;
+    window.mgTranslatePage40=function(body){
+      var previous=homeLookupFast,oldPage=page40;
+      try{
+        homeLookupFast=body&&body.resultCode==='success'&&Array.isArray(body.userCharaList)&&Array.isArray(body.userCardList);
+        page40=homeLookupFast?body:null;
+        tr(body,null);
+      }catch(e){console.warn('CN page translation',e)}
+      finally{homeLookupFast=previous;page40=oldPage}
+      return body;
+    };""")
+    p.write_text(s,encoding='utf8')
+    # jQuery's XHR transport reports non-text responses as "binary".
+    # Use its JSON converter only for local pages with owned response objects.
+    p=d/'js/_common/ajaxControl.js'
+    s=p.read_text(encoding='utf8')
+    anchor='a={url:"/magica/api/page/"+c.location,type:e,dataType:"json",data:t};'
+    s=once(s,anchor,anchor+"""
+if(window.XMLHttpRequest.mgObjects40&&/^(MyPage|CollectionTop|CharaListTop|CharaListCompose|CharaListComposeMagia|CharaListCustomize|CharaListEquip|MemoriaTop|MemoriaList|PieceArchive|ItemListTop)$/.test(c.location)){
+ a.xhrFields={responseType:"json"};a.converters={"binary json":window.mgTranslatePage40||true};
+}
+""")
+    p.write_text(s,encoding='utf8')
+    p=d/'engine.js'
+    s=p.read_text(encoding='utf8')
+    s=once(s,'root.XMLHttpRequest=XHR;', 'XHR.mgObjects40=true;root.XMLHttpRequest=XHR;')
+    # Backbone may annotate a nested master. Make independently mutable rows
+    # just as the text transport does, without constructing a multi-MB string.
+    s=once(s,'    function answer(info,method,body){',"""    function pageObject40(v){
+      if(v===null||typeof v!=='object')return v;
+      if(Array.isArray(v))return v.map(pageObject40);
+      var out={};
+      for(var key of Object.keys(v)){
+        var item=v[key];
+        if(item===undefined||typeof item==='function')continue;
+        if(key==='__proto__')Object.defineProperty(out,key,{value:pageObject40(item),enumerable:true,writable:true,configurable:true});
+        else out[key]=pageObject40(item);
+      }
+      return out;
+    }
+    function answer(info,method,body){""")
+    s=once(s,'result=response.body;text=JSON.stringify(result);',
+          "result=response.body;if(type==='json')result=pageObject40(result);else text=JSON.stringify(result);")
+    # A home read with nothing to commit can project its own freshly decoded
+    # profile. Keep the unprojected original for attendance, gifts and markers.
+    s=once(s,'''        if(!disposable39)saved.profile=copyPiece(saved.profile);
+        prepareHomeVisit(saved,loginEntrySaved,catalog);''','''        if(!disposable39&&!loginEntrySaved)saved.profile=copyPiece(saved.profile);
+        prepareHomeVisit(saved,loginEntrySaved,catalog);''')
+    s=once(s,"      if(mark){p=Object.assign({},p);p.fourthAnniversaryHome=mark;", """      if(mark||entry.post||gift&&gift.changed)saved.profile=projectionCopy(entry.profile);
+      if(mark){p=Object.assign({},p);p.fourthAnniversaryHome=mark;""")
+    p.write_text(s,encoding='utf8')

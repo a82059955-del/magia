@@ -250,8 +250,8 @@ assert(!JSON.stringify(traces).includes('private'))
    memoriaList:[{type:'SKILL',memoriaId:1502113,artList:[power.artId,water.artId,123]},
      {type:'ABILITY',memoriaId:2,artList:[power.artId]}]}
  const merged=project(pair38,1011011,true,{})
- assert.deepEqual(merged.memoriaList[0].artList,[1800000000,123])
- assert.deepEqual(merged.artList.at(-1),{...power,artId:1800000000,effect:250,growPoint:50})
+ assert.deepEqual(merged.memoriaList[0].artList,[water.artId,123])
+ assert.deepEqual(merged.artList[1],{...power,artId:water.artId,effect:250,growPoint:50})
  assert.deepEqual(merged.artList[0],power)
  assert.equal(project({...pair38,artList:[power,{...water,turn:5},blast]},1,true,{}).memoriaList[0].artList.length,3)
  assert.deepEqual(project({...pair38,playerList:[{align:'FIRE',memoriaList:[1502113]}]},1,true,{}).memoriaList[0].artList,[power.artId,123])

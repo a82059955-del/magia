@@ -80,25 +80,19 @@ static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrdered
 static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle,int variant){
     NSString *tag=variant==1?@"m_":variant==2?@"d_":@"";
     BOOL mini=ident!=nil;
-    BOOL packaged=mini&&!battle&&mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])&&
-        mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.png",ident] UTF8String])&&
-        mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]);
-    if(battle){
+    // 430 needs the same atlas set as battle, including pages after r0.
+    // A bundle-only install may have no writable anime parent.
+    if(mini&&parent>=0){
         int ready=mg34battle(parent,bundle,ident.UTF8String,enemy,variant);
         if(ready<0)return nil;
-        magiaStage(@"resource",enemy?@"enemy_sd32":@"player_sd32",ready,[ident stringByAppendingString:tag]);
+        magiaStage(@"resource",battle?(enemy?@"enemy_sd32":@"player_sd32"):@"mini40",ready,[ident stringByAppendingString:tag]);
         if(!ready)return nil;
-    }else if(!packaged&&(parent<0||!mg22prepare(parent,ident.UTF8String,bundle)||(!mini&&!mg22backImage(parent))))return nil;
+    }else if(mini){
+        if(battle||!mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])||
+           !mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.png",ident] UTF8String])||
+           !mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]))return nil;
+    }else if(parent<0||!mg22prepare(parent,NULL,bundle)||!mg22backImage(parent))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
-    if(packaged&&dir>=0){
-        NSString *stem=[NSString stringWithFormat:@"mini_%@_r",ident];
-        BOOL complete=YES;
-        for(NSString *suffix in @[@".ExportJson",@"0.plist",@"0.png",@".vfxj"]){
-            NSString *file=[stem stringByAppendingString:suffix];
-            if(!mg27sibling(dir,bundle,file.UTF8String))complete=NO;
-        }
-        magiaStage(@"resource",@"mini_bundle27",complete,ident);
-    }
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
     NSMutableOrderedSet *effects=[NSMutableOrderedSet orderedSet];
     NSMutableArray *paths=[NSMutableArray array];

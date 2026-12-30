@@ -75,6 +75,13 @@ int check(const char *root,const char *name){
     (root/'live2d_v4/999998').symlink_to(tmp)
     def check(name):return lib.check(os.fsencode(td),('resource/image_native/'+name).encode())
     assert check('live2d/101700/model.2048/texture_00.png')
+    for scale in ['512','4096']:
+        name='live2d_v4/220100/model.'+scale+'/texture_01.png'
+        put(name,content(name))
+        assert check('live2d/220100/model.2048/texture_01.png')
+        assert check('live2d_v4/220100/model.2048/texture_01.png')
+        assert not check('live2d/220100/model.2048/texture_02.png')
+        (root/name).unlink()
     assert check('effect/quest/ef_art1100.vfxb')
     assert not check('live2d/999999/model.moc3')
     assert not check('live2d/../101700/model.moc3')
@@ -117,6 +124,15 @@ int check(const char *root,const char *name){
     assert f(a,b,b'710201')==1
     assert (dst/'mini_710201_l.ExportJson').read_bytes()==b'{"ok":true}'
     assert f(a,b,b'710202')==0 and f(a,b,b'../123')==0
+    # Bundled collaboration with a second atlas. An incomplete pair is unsafe.
+    stem='mini_405100_r'
+    (app/(stem+'.ExportJson')).write_bytes(b'{}')
+    for suffix in ('0.plist','0.png','1.plist','.vfxj'):
+        (app/(stem+suffix)).write_bytes(content(suffix))
+    assert not lib.player(a,b,b'405100')
+    (app/(stem+'1.png')).write_bytes(content('.png'))
+    assert lib.player(a,b,b'405100')
+    assert (dst/(stem+'1.png')).read_bytes()==content('.png')
     # Imported support and Doppel resources may exist only in anime_v2.
     for ident in ('150200','150209'):
         stem='mini_'+ident+'_r'
