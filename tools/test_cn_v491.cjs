@@ -6,12 +6,19 @@ const bridge=src.slice(src.indexOf('  let battle=null'),src.indexOf('  function 
 const js=f=>read(process.argv[2]+'/js/'+f+'.js')
 const base=js('_common/base')
 const callback=base.slice(base.indexOf('nativeCallback=function('),base.indexOf(',saveDataCallback=function('))
-async function play(resume,miss,timeout=false){
+async function play(resume,miss,timeout=false,partial=false,cacheError=false){
  const questBattleId=resume?4000711:1011011,id='run-'+questBattleId
  const row={id,questBattleId,questBattleStatus:'SUCCESSFUL',questBattle:{questBattleId}}
  const saved={resultCode:'success',userQuestBattleResultList:[row],userItemList:[{itemId:'AP',quantity:6}],
    rewards:['金','\n"\\\u2028\u2029', 'x'.repeat(resume?389873:386924)]}
  const app={ready:{hide(){}},content:{append(){}},setStyle(){}}
+ let quantity=2,itemWrites=0
+ app.responseSetStorage=delta=>{
+   ++itemWrites
+   if(cacheError)throw Error("cache unavailable")
+   quantity=delta.userItemList[0].quantity
+   delta.userItemList[0].quantity=-1 // a live collection must not mutate the receipt
+ }
  let broadcasts=0, module,listener,requests=0,view,fetches=0
  const trace=[],acks=[],errors=[]
  const timers=new Map()
@@ -28,6 +35,9 @@ async function play(resume,miss,timeout=false){
        Object.assign(this,o,{$el:{html(){}}});this.initialize()
      }}},underscore:{template:()=>()=>''},command:{setWebView(){}},
      ajaxControl:{getPageJson:()=>({}),pageModelGet(models,_,args){
+       assert.equal(!!models.find(x=>x.id==='userItemList').refresh,cacheError)
+       if(!cacheError)assert.equal(quantity,6)
+       assert.equal(itemWrites,1)
        assert(models.some(m=>m.id==='userItemList'));assert.equal(args.questBattleId,String(questBattleId));fetches++
      }},'js/view/quest/QuestResultView':function(opts){view=opts.model}}
      module=factory(...deps.map(d=>modules[d]))
@@ -76,7 +86,14 @@ async function play(resume,miss,timeout=false){
  }
  assert.equal(acks.length,0)
  c.location.hash='#/QuestResult';c.__mgQuestRoute481()
- run(js('quest/QuestResult'));module.fetch();module.init()
+ if(partial)app.questNativeResponse={userQuestBattleResultList:[{id,questBattleId}]}
+ run(js('quest/QuestResult'));module.fetch()
+ c.__mgBindResult46(app)
+ assert.equal(itemWrites,1)
+ const atFetch=app.questNativeResponse
+ if(!partial)assert.equal(atFetch===before,true,'receipt replaced at fetch')
+ module.init()
+ assert.equal(view===atFetch,true,'receipt replaced before view')
  assert.equal(fetches,1);assert.equal(JSON.stringify(view),JSON.stringify(saved))
  assert(trace.includes('271_bound491'));assert(!trace.includes('271_restore46'))
  c.__mgShown47(view);c.__mgShown47(view)
@@ -84,4 +101,4 @@ async function play(resume,miss,timeout=false){
  assert.equal(c.__mgWaitResult492(opaque,original),false)
  assert.deepEqual(acks,[id]);assert.equal(c.onerror,original);assert.deepEqual(errors,[])
 }
-Promise.all([play(false,false),play(true,false),play(true,true),play(false,false,true)]).then(()=>console.log('V49.2 isolated acknowledgement, error timeout + QuestResult passed'))
+Promise.all([play(false,false),play(true,false),play(true,true),play(false,false,true),play(true,false,false,true),play(false,false,false,false,true)]).then(()=>console.log('V49.3 receipt identity, inventory cache, isolated acknowledgement, error timeout + QuestResult passed'))

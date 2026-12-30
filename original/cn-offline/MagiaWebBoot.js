@@ -552,6 +552,17 @@
     },5000);
     return true;
   };
+  // Keep the same committed model from background to fetch and view.
+  // A partial or altered response can never become the new source of truth.
+  function model493(saved,app){
+    const t=transition47;
+    if(t?.saved===saved && t.model && app.questNativeResponse===t.model){
+      try{if(JSON.stringify(t.model)===saved.body)return t.model}catch(_){}
+    }
+    const model=JSON.parse(saved.body);
+    if(t?.saved===saved)t.model=model;
+    return model;
+  }
   function deliver47(saved){
     // A late WK injection may have missed QuestBackground.init.
     if(!page47&&['#/QuestBackground','#/QuestResult'].includes(route48())){
@@ -559,21 +570,21 @@
     }
     const app=page47;
     if(!app||saved.epoch!==epoch37)return;
-    if(transition47?.saved===saved){transition47.app=app;app.questNativeResponse=JSON.parse(saved.body);return}
+    if(transition47?.saved===saved){transition47.app=app;app.questNativeResponse=model493(saved,app);return}
     const previous=app.questNativeResponse?.userQuestBattleResultList?.[0];
     if(!matches48(previous,saved)){trace46('foreign47');return}
     const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
     if(!r.questBattle||!['SUCCESSFUL','FAILED'].includes(r.questBattleStatus))return;
     app.questNativeResponse=body;
     trace46('handoff47');
-    transition47={saved,app};
+    transition47={saved,app,model:body};
   }
   window.__mgBeforeView47=app=>{
     const t=transition47;
     if(!t||t.app!==app)return;
     const existing=app.questNativeResponse?.userQuestBattleResultList?.[0];
     if(!matches48(existing,t.saved))return;
-    app.questNativeResponse=JSON.parse(t.saved.body);
+    app.questNativeResponse=model493(t.saved,app);
     trace46('viewModel47');
   };
   window.__mgShown47=model=>{
@@ -639,9 +650,23 @@
     }
     if(transition47?.saved===saved)transition47.app=app;
     else if(route48()==='#/QuestResult')transition47={saved,app};
-    const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
-    // A matching partial callback can still lack the rewards or master data.
+    const body=model493(saved,app),r=body.userQuestBattleResultList[0];
     app.questNativeResponse=body;
+    // A warm pageModelGet reuses cached collections. Compact Qb replies do
+    // not run QuestBackground's item handler. Update only its display cache,
+    // never dispatch a second settlement or share rows with the saved reply.
+    const t=transition47;
+    if(t?.saved===saved && t.compact && !t.items493 && Array.isArray(body.userItemList) &&
+       body.userItemList.length){
+      t.items493=true;
+      try{
+        app.responseSetStorage({userItemList:JSON.parse(JSON.stringify(body.userItemList))});
+        trace46('items493');
+      }catch(_){
+        t.refreshItems493=true;
+        trace46('itemsFailed493');
+      }
+    }
     trace46(row?.id===saved.id && row?.questBattleId===saved.quest ? 'bound491' : 'restore46');
     if(saved.resumed&&r.questBattle&&(!app.questBattleModel||app.questBattleModel.questBattle?.questBattleId!==r.questBattleId)){
       // The original team-selection screen did not run in this process.
@@ -649,6 +674,7 @@
       app.questBattleModel={...r.questBattle,questBattle:r.questBattle,cleared:false};
     }
     if(route48()!=='#/QuestResult')receipt46=null;
+    return t?.saved===saved && t.refreshItems493===true;
   };
   let offering48=false;
   window.__mgOfferResult48=()=>{
@@ -768,10 +794,11 @@
       }
       // QbSceneJsonSendServer checks resultCode then evaluates
       // nativeCallback(<response>). Keep the committed data in this web view.
-      // QuestResult.fetch requests fresh item models via pageModelGet.
+      // Bind the item delta before QuestResult queries its local cache.
       // Preserve defeat/retirement, unbound responses and error contracts.
       if(saved?.status==='SUCCESSFUL' && saved===receipt46 && transition47?.saved===saved &&
          Number.isSafeInteger(saved.quest) && Number.isSafeInteger(saved.epoch)){
+        transition47.compact=true;
         trace46('compact491');
         return JSON.stringify({...result,body:{resultCode:'success',mgReceipt491:saved.epoch,quest:saved.quest}});
       }

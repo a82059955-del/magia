@@ -951,7 +951,9 @@ def quest46(d):
     patch('js/quest/QuestResult.js','a.questNativeResponse&&a.questNativeResponse.userQuestBattleResultList[0]&&',
           'a.questNativeResponse?.userQuestBattleResultList?.[0]&&')
     patch('js/quest/QuestResult.js','fetch:function(b){f=b||null;',
-          'fetch:function(b){window.__mgBindResult46?.(a);f=b||null;')
+          'fetch:function(b){const refreshItems493=window.__mgBindResult46?.(a);f=b||null;')
+    patch('js/quest/QuestResult.js','g.pageModelGet(this.needModelIdObj,null,b)',
+          'g.pageModelGet(refreshItems493?this.needModelIdObj.map(x=>x.id==="userItemList"?{...x,refresh:true}:x):this.needModelIdObj,null,b)')
     patch('js/view/quest/QuestResultView.js','h.endQuest();h.nativeReload("#/TopPage")',
           'h.endQuest();if(window.__mgResultHome46)return window.__mgResultHome46();h.nativeReload("#/TopPage")')
 
