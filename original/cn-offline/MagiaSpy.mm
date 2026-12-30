@@ -81,6 +81,77 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 
 static __weak WKWebView *questView;
 static NSString *questID32;
+// Only observe default fatal dispositions during a quest. The handler uses no
+// Foundation, heap, symbolication or stack traversal. Never consume a signal.
+#include <signal.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/ucontext.h>
+#include <mach/mach.h>
+struct MGExit46 { int signo, phase; unsigned pc, lr; };
+static volatile sig_atomic_t phase46=0, fd46=-1;
+static uintptr_t main46;
+static struct sigaction default46;
+static const int signals46[]={SIGTRAP,SIGABRT,SIGBUS,SIGSEGV};
+static unsigned offset46(uintptr_t address){
+    // Only retain main-image offsets, never system or heap addresses.
+    return address>=main46 && address-main46<0xf00000u?(unsigned)(address-main46):0;
+}
+static void fault46(int signo,siginfo_t *,void *ctx){
+    MGExit46 record={signo,(int)phase46,0,0};
+#if defined(__arm64__) && !defined(__arm64e__)
+    auto u=static_cast<ucontext_t *>(ctx);
+    if(u&&u->uc_mcontext){
+        record.pc=offset46(u->uc_mcontext->__ss.__pc);
+        record.lr=offset46(u->uc_mcontext->__ss.__lr);
+    }
+#endif
+    if(fd46>=0)(void)write(fd46,&record,sizeof record);
+    sigaction(signo,&default46,nullptr);
+    raise(signo);
+}
+static void session46(int phase){
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        NSString *cache=NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject;
+        if(!cache.length)return;
+        NSString *file=[cache stringByAppendingPathComponent:@"magia-quest46.bin"];
+        int fd=open(file.fileSystemRepresentation,O_CREAT|O_RDWR|O_APPEND|O_CLOEXEC|O_NOFOLLOW,0600);
+        if(fd<0)return;
+        MGExit46 r={};
+        if(read(fd,&r,sizeof r)==sizeof r)
+            magiaStage(@"battle",@"previous_fault46",NO,[NSString stringWithFormat:@"signal=%d phase=%d pc=%x lr=%x",r.signo,r.phase,r.pc,r.lr]);
+        if(ftruncate(fd,0)!=0){close(fd);return;}
+        default46.sa_handler=SIG_DFL;
+        sigemptyset(&default46.sa_mask);
+        main46=(uintptr_t)_dyld_get_image_header(0);
+        fd46=fd;
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+            if(phase46)magiaStage(@"battle",@"memory_warning46",NO,@(phase46).stringValue);
+        }];
+    });
+    phase46=phase;
+    if(fd46<0)return;
+    for(int signo:signals46){
+        struct sigaction old={},action={};
+        if(sigaction(signo,nullptr,&old)!=0)continue;
+        if(!phase){
+            if((old.sa_flags&SA_SIGINFO)&&old.sa_sigaction==fault46)sigaction(signo,&default46,nullptr);
+        }else if(old.sa_handler==SIG_DFL){
+            action.sa_flags=SA_SIGINFO;
+            action.sa_sigaction=fault46;
+            sigemptyset(&action.sa_mask);
+            sigaction(signo,&action,nullptr);
+        }
+    }
+    if(phase){
+        task_vm_info_data_t info={};
+        mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
+        if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)==KERN_SUCCESS)
+            magiaStage(@"battle",@"memory46",YES,[NSString stringWithFormat:@"phase=%d footprintMiB=%llu",phase,(unsigned long long)(info.phys_footprint>>20)]);
+    }
+}
+
 static unsigned questEpoch37;
 static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
@@ -121,6 +192,7 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
             if (!watch || !activeIndex(view,watch,token)) { reply(failure); return; }
             if(battle && epoch!=questEpoch37){reply(failure);return;}
             BOOL settling=battle && [path hasSuffix:@"/result/send"];
+            if(settling)session46(3);
             if(settling)magiaStage(@"battle",@"result37",YES,@"begin");
             BOOL active=battle && [path hasSuffix:@"/native/get"] && magiaActiveSkillsAvailable();
             [view callAsyncJavaScript:(battle ? @"return await window.__mgBattleAPI(path,body,active,hits)" : @"return await window.__mgSlotAPI33(method,path,body)")
@@ -131,6 +203,7 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
                     if(battle && !settling && (!allowed() || epoch!=questEpoch37 || ![expected isEqual:questID32]))ok=NO;
                     if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
                     magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
+                    if(battle && !settling && ok)session46(2);
                     if(active && ok)magiaActiveSkills(value);
                     reply(ok ? (NSString *)value : failure);
                 }];
@@ -188,6 +261,7 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
     if ([d[@"kind"] isEqual:@"questSession"] && view==questView) {
         NSString *qid=d[@"id"];
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
+        session46(qid.length?1:0);
         magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
         magiaActiveSkills(nil);
         @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=qid.length ? [qid copy] : nil; }
@@ -357,6 +431,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.scrollView.backgroundColor=UIColor.clearColor;
     magiaActiveSkills(nil);
     @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=NO; }
+    session46(0);
     questView=view;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);

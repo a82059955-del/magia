@@ -484,6 +484,7 @@ this.$el.html(this.template({model:m}));
 var img=this.el.querySelector('img[data-nativeimgkey]');
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     finish_story(d)
+    quest46(d)
     character38(d)
     optimize39(d)
     exchange40(d)
@@ -869,3 +870,14 @@ if(window.XMLHttpRequest.mgObjects40&&/^(MyPage|CollectionTop|CharaListTop|Chara
       if(mark){p=Object.assign({},p);p.fourthAnniversaryHome=mark;""")
     p.write_text(s,encoding='utf8')
 
+
+def quest46(d):
+    def patch(name,before,after):
+        page=d/name
+        page.write_text(once(page.read_text(encoding='utf8'),before,after),encoding='utf8')
+    patch('js/quest/QuestBackground.js','init:function(){h()},startCommand:',
+          'init:function(){h();window.__mgReady46?.()},startCommand:')
+    patch('js/quest/QuestResult.js','fetch:function(b){f=b||null;',
+          'fetch:function(b){window.__mgBindResult46?.(a);f=b||null;')
+    patch('js/view/quest/QuestResultView.js','h.endQuest();h.nativeReload("#/TopPage")',
+          'h.endQuest();if(window.__mgResultHome46)return window.__mgResultHome46();h.nativeReload("#/TopPage")')

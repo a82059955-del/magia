@@ -489,6 +489,46 @@
   }
   let battle=null,ending=null,resumed35=false,epoch37=0;
   let roster38=null;
+  let resume46=null,receipt46=null;
+  function trace46(tag){
+    try{window.__mgStory18?.('loaded','271_'+tag,46)}catch(_){}
+  }
+  function keep46(current,result){
+    const body=result?.body,rows=body?.userQuestBattleResultList;
+    if(current!==battle||result?.status!==200||body?.resultCode!=='success'||
+       rows?.length!==1||rows[0]?.id!==current.userQuestBattleResultId||
+       rows[0].questBattleId!==current.questBattleId)return;
+    // Capture the committed, complete reply, never the raw score sent by Qb.
+    receipt46={id:rows[0].id,body:JSON.stringify(body),resumed:resumed35};
+    trace46('receipt46');
+  }
+  window.__mgBindResult46=app=>{
+    const saved=receipt46;
+    if(!saved||!app)return;
+    const row=app.questNativeResponse?.userQuestBattleResultList?.[0];
+    if(row?.id&&row.id!==saved.id){receipt46=null;return}
+    const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
+    if(!row||row.questBattleStatus!==r.questBattleStatus||!row.questBattle||
+       app.questNativeResponse.webData||!Array.isArray(app.questNativeResponse.userQuestBattleResultList)){
+      app.questNativeResponse=body;
+      trace46('restore46');
+    }
+    if(saved.resumed&&!app.questBattleModel&&r.questBattle){
+      // The original team-selection screen did not run in this process.
+      // Do not enable auto-repeat without the previous deck request.
+      app.questBattleModel={...r.questBattle,questBattle:r.questBattle,cleared:false};
+    }
+    receipt46=null;
+  };
+  function home46(){
+    command('game:400,true');
+    location.replace('/magica/index.html?return='+Date.now()+'#/MyPage');
+  }
+  window.__mgResultHome46=async()=>{
+    if(battle)nativeQuest32('game:272');
+    try{await window.iosGame.flush()}catch(_){trace46('flushError46');window.iosGame.notice?.('存档写入失败，请保留当前页面');return}
+    home46();
+  };
   function resultBody38(body,current){
     let report=JSON.parse(body);
     const id=current.userQuestBattleResultId;
@@ -543,6 +583,7 @@
     pending.promise=Promise.resolve().then(async()=>{
       if(ending!==pending||battle!==current)throw Error('quest closed');
       const result=await window.iosGame.questAPI(path,body,current);
+      keep46(current,result);
       window.__mgStory18?.(result.status===200&&result.body?.resultCode==='success'?'loaded':'failed',
         '271_result38_'+String(result.body?.errorCode||'reply').replace(/[^a-zA-Z0-9_]/g,'').slice(0,48),result.status);
       if(result.status!==200||result.body?.resultCode!=='success'){
@@ -614,6 +655,7 @@
       ending=null;
       roster38=null;
       ++epoch37;
+      receipt46=null;
       battle=row;
       try{cnPost(c)}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;
@@ -624,25 +666,49 @@
   if(window.__mgQuestWK&&cnPost){
     window.__mgResumeQuest32=questId=>{
       if(battle)return resumed35&&battle.userQuestBattleResultId===questId;
-      const accepted=nativeQuest32('game:271,'+JSON.stringify({
-        questId,resultUrl:'/magica/index.html#/QuestResult',
-        retireUrl:'/magica/index.html#/MainQuest',questLoop:false
-      }));
-      if(!accepted)return false;
-      resumed35=true;
-      command('game:400,false');
-      if(location.hash?.split('?')[0]==='#/MyPage'){
-        try{window.gameCommand('game:312')}catch(_){}
-      }
+      if(resume46)return resume46.id===questId;
+      const row=window.iosGame.checkPreparation();
+      if(!row||row.userQuestBattleResultId!==questId||row.recoveryKind||row.scene0StoryOnly||
+         row.tutorialPreparation||!(window.iosGame.canCancelPreparation(row)||window.iosGame.ordinaryPaid(row)))return false;
+      const req=resume46={id:questId,quest:row.questBattleId,epoch:row.recoveryEpoch};
+      // QuestBackground owns the CN nativeCallback subscription. MyPage must
+      // finish removing its handlers before Qb starts consuming commands.
+      req.timer=setTimeout(()=>{
+        if(resume46!==req)return;
+        resume46=null;
+        if(location.hash.split('?')[0]==='#/QuestBackground')home46();
+      },15000);
+      location.hash='#/QuestBackground';
       return true;
     };
+    window.__mgReady46=()=>{
+      const req=resume46;
+      if(!req||location.hash.split('?')[0]!=='#/QuestBackground')return;
+      clearTimeout(req.timer);resume46=null;
+      const row=window.iosGame.checkPreparation();
+      if(!row||row.questBattleId!==req.quest||row.recoveryEpoch!==req.epoch||
+        row.userQuestBattleResultId!==req.id)return home46();
+      const accepted=nativeQuest32('game:271,'+JSON.stringify({
+        questId:req.id,resultUrl:'/magica/index.html#/QuestResult',
+        retireUrl:'/magica/index.html#/MainQuest',questLoop:false
+      }));
+      if(!accepted)return home46();
+      resumed35=true;
+      command('game:400,false');
+      trace46('resume46');
+    };
+    window.addEventListener('hashchange',()=>{
+      if(resume46&&location.hash.split('?')[0]!=='#/QuestBackground'){
+        clearTimeout(resume46.timer);resume46=null;
+      }
+    });
   }
   function attach() {
     const original=window.gameCommand;
     if (typeof original!=='function' || s.wrapped) return;
     const relay=function(c) {
       if(nativeQuest32(c))return true;
-      if(resumed35&&c==='game:400,true'&&location.hash?.split('?')[0]==='#/MyPage')return true;
+      if(resumed35&&c==='game:400,true'&&['#/MyPage','#/QuestBackground'].includes(location.hash?.split('?')[0]))return true;
       command(c);
       return original.apply(this,arguments);
     };
