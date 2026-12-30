@@ -167,6 +167,17 @@ extern "C" int magiaMovieVisible22(void) {
     return api.exists(manager,21) && api.visible(manager,21) ? 1 : 0;
 }
 
+// A hidden quest layer still belongs to the result view. Unknown state
+// cannot authorize a return to MyPage. Independent of the diagnostic timer.
+extern "C" BOOL magiaQuestPopped481(void) {
+    if (![NSThread isMainThread] || !api.manager || !api.exists || !api.visible) return NO;
+    void *manager=*api.manager;
+    constexpr int web=2, quest=13, loading=26, error=27, networkError=28;
+    return manager && api.exists(manager,web) && api.visible(manager,web) &&
+        !api.exists(manager,quest) && !api.exists(manager,loading) &&
+        !api.exists(manager,error) && !api.exists(manager,networkError);
+}
+
 static void sampleScenes(BOOL force) {
     static NSString *previous;
     static const char *names[] = {

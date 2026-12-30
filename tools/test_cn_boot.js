@@ -70,7 +70,7 @@ assert(!JSON.stringify(traces).includes('private'))
  const row={userQuestBattleResultId:'offline-progress-4',questBattleId:10110101,recoveryEpoch:0,preparationOnly:true}
  const w={__mgQuestWK:true,__MAGIA_OFFLINE_DOCUMENT__:true,location:{...ctx.location,hash:"#/MyPage"},navigator:{},
   gameCommand:c=>original.push(c),webkit:{messageHandlers:{mgWebVisibility15:{postMessage:v=>visibility.push(v)},magiaPacks:{async postMessage(m){models.push(m.op+":"+m.id);return 1}},mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
-  addEventListener(){},setTimeout(){},MutationObserver:ctx.MutationObserver,
+  addEventListener(){},setTimeout(){},clearTimeout(){},MutationObserver:ctx.MutationObserver,
   document:{open(){},getElementById(){},addEventListener(){}},
   iosGame:{checkPreparation:()=>row,canCancelPreparation:p=>p.preparationOnly,ordinaryPaid:()=>false,
    async questAPI(path,body,p){assert.equal(p,row);requests.push(path);return {status:200,body:path.endsWith('/get')?payload:{resultCode:'success'}}}}}
@@ -79,17 +79,19 @@ assert(!JSON.stringify(traces).includes('private'))
  w.document.open()
  const req={questId:row.userQuestBattleResultId,resultUrl:'/magica/index.html#/QuestResult',retireUrl:'/magica/index.html#/MainQuest',questLoop:false}
  const c='game:271,'+JSON.stringify(req)
+ const entered=c.replace('#/MainQuest','#/MyPage')
  w.gameCommand(c.replace('progress','wrong'))
  assert.equal(w.__mgResumeQuest32('wrong'),false)
  row.recoveryKind='ARENA'
  assert.equal(w.__mgResumeQuest32(req.questId),false)
  delete row.recoveryKind
  assert.equal(w.__mgResumeQuest32(req.questId),true)
+ w.__mgReady46()
  w.gameCommand(c);w.gameCommand(c)
- assert.deepEqual(original,[c.replace('progress','wrong'),'game:312'])
+ assert.deepEqual(original,[c.replace('progress','wrong')])
  w.gameCommand('game:400,true')
  assert.deepEqual(visibility,['hide'])
- assert.deepEqual(native,[c])
+ assert.deepEqual(native,[entered])
  const get='/magica/api/quest/native/get',end='/magica/api/quest/native/result/send'
  const out=JSON.parse(await w.__mgBattleAPI(get,'{}')).body
  assert.deepEqual(models,['playerMini:150200','playerMini:150209','playerMini:710200','enemyMini:710200'])
@@ -111,31 +113,35 @@ assert(!JSON.stringify(traces).includes('private'))
  await assert.rejects(w.__mgBattleAPI(end,'{"changed":true}'))
  w.gameCommand('game:272')
  w.gameCommand('game:272')
- assert.deepEqual(native,[c,'game:272'])
+ assert.deepEqual(native,[entered,'game:272'])
  assert.deepEqual(visibility,['hide','show'])
  await assert.rejects(w.__mgBattleAPI(end,'{}'))
  await assert.rejects(w.__mgBattleAPI(get,'{}'))
  assert.deepEqual(requests,[get,end])
  w.iosGame.questAPI=async()=>({status:409,body:{resultCode:'error'}})
  assert.equal(w.__mgResumeQuest32(req.questId),true)
+ w.__mgReady46()
  assert.equal(JSON.parse(await w.__mgBattleAPI(get,'{}')).status,409)
- assert.deepEqual(native,[c,'game:272',c,'game:272'])
+ assert.deepEqual(native,[entered,'game:272',entered,'game:272'])
  assert.deepEqual(visibility,['hide','show','hide','show'])
  // A resumed quest can reuse both the ID and the exact same row object.
  let finish
  w.iosGame.questAPI=()=>new Promise(resolve=>{finish=resolve})
  assert.equal(w.__mgResumeQuest32(req.questId),true)
+ w.__mgReady46()
  const late=w.__mgBattleAPI(get,'{}')
  w.gameCommand('game:272')
  assert.equal(w.__mgResumeQuest32(req.questId),true)
+ w.__mgReady46()
  finish({status:200,body:payload})
  await assert.rejects(late,/quest closed/)
- assert.equal(native.at(-1),c)
+ assert.equal(native.at(-1),entered)
  w.iosGame.questAPI=async()=>({status:200,body:payload})
  assert.equal(JSON.parse(await w.__mgBattleAPI(get,'{}')).status,200)
  const stale=w.__mgBattleAPI(end,report)
  w.gameCommand('game:272')
  assert.equal(w.__mgResumeQuest32(req.questId),true)
+ w.__mgReady46()
  await assert.rejects(stale,/quest closed/)
  const player={pos:1,cardId:10012,hp:25000}
  const input={playerList:[player],webData:{gameUser:{userQuestBattleResultId:req.questId},

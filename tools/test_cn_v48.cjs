@@ -59,7 +59,7 @@ async function play(mode){
  assert.equal(sent.length,1)
  c.iosGame.flush=async()=>{}
  await c.__mgResultHome46()
- assert.deepEqual(sent,[req,'game:272'])
+ assert.deepEqual(sent,[req.replace('#/MainQuest','#/MyPage'),'game:272'])
  assert(routes[0].endsWith('#/MyPage'))
 }
 function replay(){

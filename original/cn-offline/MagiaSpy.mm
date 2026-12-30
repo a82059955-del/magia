@@ -152,6 +152,7 @@ static void session46(int phase){
     }
 }
 
+extern "C" BOOL magiaQuestPopped481(void);
 static unsigned questEpoch37;
 static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
@@ -256,6 +257,33 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
     NSDictionary *d=message.body;
     if ([d[@"kind"] isEqual:@"slotsLive33"] && view==questView) {
         @synchronized([MagiaVisibility15 class]) { slotsLive33=YES; }
+        return;
+    }
+    if ([d[@"kind"] isEqual:@"questExitCheck481"] && view==questView) {
+        // A FAILED result alone is not a retirement. Wait for the CN scene
+        // manager to confirm removal. Never issue a second native pop.
+        if (@available(iOS 14.0, *)) {
+            NSString *qid=d[@"id"];
+            NSNumber *jsEpoch=d[@"epoch"];
+            if (![qid isKindOfClass:NSString.class] || ![qid isEqual:questID32] ||
+                ![jsEpoch isKindOfClass:NSNumber.class]) return;
+            unsigned epoch=questEpoch37;
+            MagiaWebObserver *watch=objc_getAssociatedObject(view,&observerKey);
+            unsigned token=watch.requestID;
+            __weak WKWebView *weakView=view;
+            const int delays[]={650,1800,4200};
+            for (int ms : delays) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)ms*NSEC_PER_MSEC),
+                               dispatch_get_main_queue(), ^{
+                    WKWebView *current=weakView;
+                    if (epoch!=questEpoch37 || current!=questView || ![qid isEqual:questID32] ||
+                        !activeIndex(current,watch,token) || !magiaQuestPopped481()) return;
+                    [current callAsyncJavaScript:@"return await window.__mgRetired481?.(id,epoch)"
+                        arguments:@{@"id":qid,@"epoch":jsEpoch} inFrame:nil
+                        inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+                });
+            }
+        }
         return;
     }
     if ([d[@"kind"] isEqual:@"questSession"] && view==questView) {

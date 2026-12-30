@@ -88,7 +88,8 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
         """   if(home&&!row&&!issue&&page()==='MyPage'&&window.__mgOfferResult48?.())return
    if(home&&((!row&&!issue)||page()!=='MyPage'))return""")
     s=once(s," if(!issue&&row&&!row.scene0StoryOnly&&window.mgQuestRuntime&&window.mgQuestRunner&&typeof window.resolveNativeBattle==='function'){",
-        """ const runnable=!issue&&match&&row&&(cancel||paid)&&!row.recoveryKind&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
+        """ const native481=!!window.__mgQuestWK
+ const runnable=!native481&&!issue&&match&&row&&(cancel||paid)&&!row.recoveryKind&&!row.scene0StoryOnly&&window.mgQuestRuntime&&
    typeof window.mgQuestRunner==='function'&&typeof window.resolveNativeBattle==='function'
  const mirror=window.iosGame.mirror32?.(row)
  if(home&&!resume&&!issue&&!scene&&(cancel||paid||mirror))
@@ -99,6 +100,9 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
  if(!home||resume){
    window.gameCommand('game:400,true')
    trace32(launch32?'requested':'fallback')
+ }
+ if(native481&&!home&&match&&row&&!row.scene0StoryOnly&&!row.recoveryKind&&!row.tutorialPreparation){
+   return showBlocked('未能打开原生战斗，已保留当前出击记录。请返回主页继续或取消。')
  }
  if(launch32){""")
     s=once(s,'   window.mgQuestRuntime.open(row,window.mgQuestRunner()).then(()=>{',
