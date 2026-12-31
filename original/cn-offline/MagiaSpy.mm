@@ -15,6 +15,7 @@ extern "C" void magiaFileLog(NSString *fmt, ...);
 #import "MagiaWebHTTP.h"
 #include "MagiaBootSource.h"
 #include "MagiaVisibility.h"
+#include "MagiaWin61.hpp"
 extern "C" NSString *magiaWebTicket(void);
 extern "C" BOOL magiaDeferBoot51(dispatch_block_t resume);
 extern "C" void magiaBootIssue51(NSString *reason);
@@ -533,6 +534,9 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
         const BOOL watching=qid.length&&[d[@"replay60"] isEqual:@YES];
         if(!watching)magiaReplayClear60();
+        const auto *playImage=qid.length&&!watching?
+            reinterpret_cast<const uint8_t*>(_dyld_get_image_header(0)):nullptr;
+        if(!mgwin61::configure(playImage))magiaStage(@"battle",@"win_tap61",NO,@"layout");
         BOOL loading=[d[@"checkpoint532"] isEqual:@1]&&[armed532 isEqual:qid];
         armed532=nil;
         if(!loading){
@@ -732,6 +736,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     armed532=nil;
     magiaActiveSkills(nil,nil);
     magiaReplayClear60();
+    mgwin61::configure(nullptr);
     @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=mirror60=viewing60=draining60=NO; }
     session46(0);
     questView=view;

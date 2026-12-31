@@ -102,7 +102,8 @@ function create(initial,bank){
  ctx.window=ctx
  vm.runInNewContext(cut(src,' let retry48=null',' const snapshot=')+
    cut(src,' function recovery(action,params){','   support,\n   async setSupport(')+
-   'checkPreparation,ordinaryPaid,canCancelPreparation,flush};'+cut(boot,'  let battle=null','  function attach()'),ctx)
+   'checkPreparation,ordinaryPaid,canCancelPreparation,flush};'+cut(boot,'  function battleText61','  async function prepareBattle32')+
+   cut(boot,'  let battle=null','  function attach()'),ctx)
  return {g:ctx.iosGame,ctx,sent,app,data,snapshot:()=>store.load('progress').profile}
 }
 const api='/magica/api/quest/native/'

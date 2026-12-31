@@ -9,7 +9,7 @@ async function play(mode,kind){
   const quest=kind?4200911:1011011,id='paid-'+quest
   const row={userQuestBattleResultId:id,questBattleId:quest,recoveryEpoch:1,preparationOnly:false}
   if(kind)Object.assign(row,{recoveryKind:kind,canResumeNative:true,attemptCharged:true})
-  const player={pos:1,cardId:10015,hp:30129,memoriaList:[42],rateGainMpAtk:1200,rateGainMpDef:900}
+  const player={name:'環いろは',pos:1,cardId:10015,hp:30129,memoriaList:[42],rateGainMpAtk:1200,rateGainMpDef:900}
   const reply={status:200,body:{
     webData:{gameUser:{userQuestBattleResultId:id,userId:'local'},userQuestBattleResultList:[
       {id,userId:'local',battleType:kind||'NORMAL',questBattleId:quest,questBattleStatus:'LOTTERY',questBattle:{questBattleId:quest}}]},
@@ -33,6 +33,10 @@ async function play(mode,kind){
         api.push([path,JSON.parse(body)])
         return path.endsWith('/get')?reply:{status:200,body:{resultCode:'success'}}
       }}}
+  c.mgBattleText61=(data,level)=>{
+    if(level!==quest)throw Error('wrong quest')
+    return {...data,playerList:data.playerList.map(p=>({...p,name:'环彩羽'}))}
+  }
   c.window=c
   vm.runInNewContext(bridge+';window.launch=nativeQuest32',c)
   if(mode==='manual'){
@@ -57,9 +61,14 @@ async function play(mode,kind){
   assert.deepEqual(messages.map(m=>m.op),mode==='old'?['probe']:['probe','arm'])
   if(mode!=='old'){
     const armed=JSON.parse(messages[1].response).body
+    assert.equal(armed.playerList[0].name,'环彩羽')
     assert.deepEqual(armed.artList.map(a=>[a.sub,a.effect]),[['MP_PLUS_BLAST',10000],['MP_PLUS_BLAST',2]])
   }
-  if(mode!=='saved')await c.__mgBattleAPI('/magica/api/quest/native/get',JSON.stringify({userQuestBattleResultId:id}))
+  if(mode!=='saved'){
+    const answer=await c.__mgBattleAPI('/magica/api/quest/native/get',JSON.stringify({userQuestBattleResultId:id}))
+    assert.equal(JSON.parse(answer).body.playerList[0].name,'环彩羽')
+  }
+  assert.equal(JSON.stringify(reply),original)
   const report={userQuestBattleResultId:'',result:'SUCCESSFUL',waveList:[],playerList:[{pos:1,cardId:10015,hp:30129}]}
   await c.__mgBattleAPI('/magica/api/quest/native/result/send',JSON.stringify(report))
   assert.equal(api.at(-1)[1].userQuestBattleResultId,id)

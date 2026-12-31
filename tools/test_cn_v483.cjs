@@ -29,6 +29,7 @@ async function check(questBattleId){
  vm.runInNewContext(cut(src,' function recovery(action,params){',' function resumeScene(id,quest,prepared){')+
   'window.iosGame={checkPreparation,ordinaryPaid,abandonPaid,canCancelPreparation:()=>false,questAPI(){throw Error("duplicate get")},'+
   cut(patch,'   async restartQuest483(row){','   async questAPI(')+'};'+
+  cut(boot,'  function battleText61','  async function prepareBattle32')+
   cut(boot,'  let battle=null','  function attach()'),ctx)
  const g=ctx.iosGame,prior=g.checkPreparation()
  assert(ctx.__mgResumeQuest32('test'))

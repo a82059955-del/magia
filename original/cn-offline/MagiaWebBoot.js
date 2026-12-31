@@ -593,6 +593,15 @@
       w?.enemyList?{...w,enemyList:owners(w.enemyList)}:w);
     return out;
   }
+  // The web translator never walks the combat model. Localize only the
+  // display fields of the final native reply, after the skill projection.
+  function battleText61(data,quest){
+    try{
+      if(typeof window.mgBattleText61==='function')return window.mgBattleText61(data,quest)||data;
+    }catch(_){}
+    window.__mgStory18?.('failed','271_text61',Number(quest)||0);
+    return data;
+  }
   async function prepareBattle32(data){
     const packs=handlers().magiaPacks;
     if(!packs?.postMessage)return;
@@ -1167,7 +1176,7 @@
       if(getting&&result.status!==200)window.__mgStory18?.('failed','271_get483',result.status);
       if(getting&&epoch!==epoch37)throw Error('quest closed');
       if(getting&&result.status===200&&result.body&&result.body.resultCode!=='error'){
-        const payload=questEffects32(result.body,current.questBattleId,active,hits);
+        const payload=battleText61(questEffects32(result.body,current.questBattleId,active,hits),current.questBattleId);
         await prepareBattle32(payload);
         if(epoch!==epoch37||battle!==current)throw Error('quest closed');
         const reply=JSON.stringify({...result,body:payload});
@@ -1229,7 +1238,7 @@
          rows?.length!==1||r?.id!==req.id||r.questBattleStatus!=='LOTTERY'||
          (r.questBattleId??r.questBattle?.questBattleId)!==req.quest||!body.playerList?.length)return null;
       if(!restored)req.paidReply532=reply;
-      const payload=questEffects32(body,req.quest,true,hits);
+      const payload=battleText61(questEffects32(body,req.quest,true,hits),req.quest);
       await prepareBattle32(payload);
       if(resume46!==req||battle||route48()!=='#/QuestBackground')return null;
       const players=body.playerList.map(({pos,cardId,hp,rateGainMpAtk,rateGainMpDef})=>({pos,cardId,hp,rateGainMpAtk,rateGainMpDef}));

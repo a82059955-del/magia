@@ -49,6 +49,14 @@ function score(id,payload,win){
 }
 async function run(){
   const {game:g,session,post,reopen}=await setup(new Uint8Array(read('master.bin')).buffer,process.argv[3]||'progress')
+  const dictionary=read('js/libs/jquery-3.7.1.min.js').toString()
+  if(dictionary.includes('window.mgBattleText61=')){
+    const start=dictionary.indexOf('(function(){\n    var cn = ')
+    const end=dictionary.indexOf('/* cn-title-fit-',start)
+    assert(start>=0&&end>start)
+    vm.runInContext(dictionary.slice(start,end),ctx)
+    assert.equal(typeof ctx.mgBattleText61,'function')
+  }
   const gems=()=>g.state().userItemList.find(x=>x.itemId==='PRESENTED_MONEY')?.quantity||0
   const beforeGems=gems()
   function balance(){
@@ -140,6 +148,12 @@ async function run(){
     assert.equal(reads[0],reads[1])
     const payload=success(JSON.parse(reads[0])),active=g.checkPreparation()
     assert(g.arena59(active)&&!active.preparationOnly)
+    if(ctx.mgBattleText61){
+      for(const player of payload.playerList){
+        assert.doesNotMatch(player.name,/[ぁ-ゖァ-ヶ]/)
+        assert.doesNotMatch(player.endMessage,/[ぁ-ゖァ-ヶ]/)
+      }
+    }
     assert.deepEqual(balance(),{...before,bp:before.bp-1})
     assert(!ctx.__mgCallback48({webData:{userQuestBattleResultList:[{id}]}}))
     assert(ctx.__mgCallback48({webData:payload.webData}))
