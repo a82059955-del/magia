@@ -2,6 +2,7 @@
 import gzip
 from cn_sd44 import sd44
 from cn_general50 import update_plan
+from cn_split51 import external_update51
 import hashlib
 import json
 import re
@@ -61,16 +62,22 @@ def voices43(dest, files):
             row.update(bytes=len(raw),sha=digest(raw))
     return aliases, sorted(unavailable-set(aliases))
 
-def stage43(web, root=ROOT):
+def stage43(web, root=ROOT, *, snapshot=None):
     dest=Path(web)/'updates43'
     dest.mkdir(parents=True,exist_ok=False)
-    manifest=json.loads((root/'index.json').read_bytes())
+    raw_index=(root/'index.json').read_bytes()
+    manifest=json.loads(raw_index)
+    index_id=digest(raw_index)
     files=manifest['files']
     seen=set()
     for name,expected in manifest['parts'].items():
         if not re.fullmatch(r'data-[0-9]{3}\.zip',name):raise ValueError(name)
         volume=root/name
-        if digest(volume.read_bytes())!=expected: raise ValueError('V43 corrupt volume '+name)
+        reuse=False
+        if snapshot is not None:
+            reuse=snapshot.verified_volume(volume,index_id,expected)
+        elif digest(volume.read_bytes())!=expected:
+            raise ValueError('V43 corrupt volume '+name)
         with ZipFile(volume) as z:
             for item in z.infolist():
                 path=item.filename
@@ -78,12 +85,18 @@ def stage43(web, root=ROOT):
                 seen.add(path)
                 row=files[path]
                 if row['policy'] not in ('delta','known','exact','missing','motion'):raise ValueError(path)
+                if reuse and external_update51(path,row):
+                    if item.file_size!=row['bytes']:raise ValueError('V43 length mismatch '+path)
+                    snapshot.omitted_updates[path]=(row['sha'],row['bytes'])
+                    continue
                 data=z.read(item)
                 if len(data)!=row['bytes'] or digest(data)!=row['sha']:raise ValueError(path)
                 target=dest/path
                 target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(data)
     if seen!=files.keys() or len(seen)!=2821:raise ValueError('V43 incomplete payload')
+    if snapshot and snapshot.omitted_updates:
+        print('V55.1 external update files skipped',len(snapshot.omitted_updates))
     update_plan(files, dest)
     files.update(sd44(dest))
     aliases,unavailable=voices43(dest,files)

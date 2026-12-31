@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V51}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-55.0-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-55.1-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -20,6 +20,9 @@ if [[ "${MG_VERIFY51:-0}" != 0 && "${MG_VERIFY51:-0}" != 1 ]]; then
 fi
 if [[ "${MG_CACHE51:-1}" != 0 && "${MG_CACHE51:-1}" != 1 ]]; then
   echo 'MG_CACHE51 must be 0 or 1' >&2; exit 2
+fi
+if [[ "${MG_CODE_ONLY51:-0}" != 0 && "${MG_CODE_ONLY51:-0}" != 1 ]]; then
+  echo 'MG_CODE_ONLY51 must be 0 or 1' >&2; exit 2
 fi
 base51="${4:-${MG_BASE51:-}}"
 if [[ -n "$base51" && "$base51" != /* ]]; then base51="$PWD/$base51"; fi
@@ -86,7 +89,12 @@ codesign -f -s - "$lib"
 args51=("$BIN" "$tmp/MagiaCN53" "$lib" "$tmp/new.ipa" offline-web --web-v31)
 if [[ "$mode" == slim ]]; then
   args51+=(--slim51 "$base51")
-  if [[ "${MG_CACHE51:-1}" == 1 ]]; then args51+=(--cache53 "$PWD/.magia-split53.zip" --defer-cache53); fi
+  if [[ "${MG_CACHE51:-1}" == 1 ]]; then
+    args51+=(--cache53 "$PWD/.magia-split53.zip" --defer-cache53)
+    if [[ "${MG_CODE_ONLY51:-0}" == 1 && "${MG_VERIFY51:-0}" != 1 ]]; then
+      args51+=(--published55 "$OUT.mgpack")
+    fi
+  fi
 fi
 "$PY" ../../tools/repack_cn_ipa.py "${args51[@]}"
 if [[ "$mode" == slim && "${MG_VERIFY51:-0}" == 1 ]]; then
@@ -178,13 +186,18 @@ for marker in [build, "resources51", "lifetime497", "inventory_cache497", "fallb
 PY
 mv "$lib" MagiaOffline.dylib
 if [[ "$mode" == slim ]]; then
-  mv "$tmp/MagiaDelta51.mgpack" "$OUT.mgpack"
+  if [[ ! -f "$tmp/reuse55.json" ]]; then mv "$tmp/MagiaDelta51.mgpack" "$OUT.mgpack"; fi
+  if [[ "${MG_CACHE51:-1}" == 1 ]]; then
+    "$PY" ../../tools/cn_incremental55.py .magia-split53.zip "$OUT.mgpack" "$tmp/reuse55.json"
+  else
+    shasum -a 256 "$OUT.mgpack"
+  fi
   mv "$tmp/resources51.json" "$OUT.resources51.json"
   if [[ -s "$tmp/MagiaUpgrade51.mgpack" ]]; then
     mv "$tmp/MagiaUpgrade51.mgpack" "$OUT.upgrade.mgpack"
     shasum -a 256 "$OUT.upgrade.mgpack"
   fi
-  shasum -a 256 "$OUT.mgpack" "$OUT.resources51.json"
+  shasum -a 256 "$OUT.resources51.json"
 fi
 mv "$tmp/new.ipa" "$OUT.ipa"
 if [[ -s "$tmp/split53.pending" ]]; then

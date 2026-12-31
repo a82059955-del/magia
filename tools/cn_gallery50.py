@@ -143,24 +143,106 @@ def stage_gallery50(root):
           "     s.stage.draw([s.cast,[]],role[0])\n   })",
           "if(face)target50[2]=Number(face[1])\n     if(Number.isInteger(frame.motion))target50[3]=frame.motion\n"
           "     s.stage.draw([s.cast,[]],target50[0])\n   },true,s.cast.map(row=>row[1]))")
-    # A delayed model scan used to restart the hidden home renderer while a
-    # gallery scene already owned the screen. On return, refresh the live host.
+    # Pixi Applications have independent WebGL contexts, but the shipped
+    # Cubism renderer has a single shader owner. A cached actor can have the
+    # right outfit and a visible canvas and still point at the last scene's GL.
     patch("if((expanded||looseModels18.size)&&gameModel)restore()",
           "if((expanded||looseModels18.size)&&gameModel&&location.hash.split('?')[0]==='#/MyPage')restore()")
     patch("if(!inHome()||!actor||!engine||actor.outfit!==active){restore();return}",
           "if(!inHome()||!target.dataset.render||!actor||!engine||actor.outfit!==active){restore();return}")
+    patch(" let gameModel=''", """ let gameModel='',returnModel551='',returnTimer551,recovered551=false
+ function cancelReturn551(){
+   clearTimeout(returnTimer551)
+   returnModel551=''
+ }
+ function pauseHome551(){
+   clearTimeout(homeTimer25);pending=null;engine?.stop()
+   // Live2D uses Ticker.shared, not the application ticker.
+   if(actor)actor.autoUpdate=false
+   if(partner)partner.autoUpdate=false
+ }
+ function resumeActors551(){
+   for(const item of [actor,partner])if(item&&!item.autoUpdate)item.autoUpdate=true
+ }
+ function leaveForGallery551(){
+   if(gameModel)returnModel551=gameModel
+   gameModel=''
+   waitForHome18?.disconnect();waitForHome18=null;clearTimeout(waitTimer18)
+   pauseHome551()
+   window.mgVoice?.stop('talk')
+   if(host||actor||partner)window.mgStoryStart21?.()
+ }
+ function requestHome551(){
+   // Let MyPage's 311 select the current primary and partner first. A
+   // cached MyPage without a new 311 still needs a bounded fallback.
+   if(returnModel551&&!gameModel){
+     const ticket=seq
+     returnTimer551=setTimeout(()=>{
+       if(!returnModel551||gameModel||ticket!==seq||location.hash.split('?')[0]!=='#/MyPage')return
+       gameModel=returnModel551;cancelReturn551()
+       restore()
+     },650)
+   }
+   requestAnimationFrame(()=>window.mgHomeRefresh23())
+ }""")
+    patch(" window.mgNativeHome26=()=>{"," window.mgNativeHome26=()=>{\n   cancelReturn551()")
+    patch(" window.homeCharacter=info=>{"," window.homeCharacter=info=>{\n   cancelReturn551()")
     patch("if(location.hash.split('?')[0]==='#/BackgroundSet')window.mgStoryStart21?.()\n"
           "   else requestAnimationFrame(()=>window.mgHomeRefresh23())",
-          """const page50=location.hash.split('?')[0]
+          r"""const page50=location.hash.split('?')[0]
+   clearTimeout(returnTimer551);recovered551=false
    if(page50==='#/BackgroundSet')window.mgStoryStart21?.()
-   else if(page50==='#/MyPage')requestAnimationFrame(()=>window.mgHomeRefresh23())
+   else if(page50==='#/MyPage')requestHome551()
+   else if(/^#\/(CollectionTop|CharaCollection)(?:\/|$)/.test(page50))leaveForGallery551()
    else if(host){
-     clearTimeout(homeTimer25);pending=null;engine?.stop()
+     pauseHome551()
      window.mgVoice?.stop('talk')
      if(host.dataset.pending==='yes'){
        ++seq;delete host.dataset.pending;delete host.dataset.render
      }
    }""")
+    patch("host=null;wanted='';engine.stop();mgTalk.stop()",
+          "host=null;wanted='';pauseHome551();mgTalk.stop()")
+    patch("if(host&&!host.isConnected){\n           ++seq;pending=null",
+          "if(host&&!host.isConnected){\n           ++seq;pending=null;observer?.disconnect()")
+    patch("   const target=document.querySelector('#MyPage .live2dArea')\n   if(id&&!target&&gameModel){",
+          """   if(!gameModel||location.hash.split('?')[0]!=='#/MyPage')return
+   const target=document.querySelector('#MyPage .live2dArea')
+   if(id&&!target&&gameModel){""")
+    patch("resize();engine?.start()", "resumeActors551();resize();engine?.start()")
+    patch("     if(partner)target.dataset.partner=partner.outfit",
+          "     resumeActors551()\n     if(partner)target.dataset.partner=partner.outfit")
+    patch("   actor.visible=true;actor.alpha=1",
+          """   resumeActors551()
+   actor.visible=true;actor.alpha=1
+   if(partner){partner.visible=true;partner.alpha=1}""")
+    patch("   if(engine.renderer.gl?.isContextLost())return retryHome54(retry)",
+          """   if(engine.renderer.gl?.isContextLost())return retryHome54(retry)
+   const renderer=engine.renderer,gl=renderer.gl
+   const shader=window.PIXI?.live2d?.CubismShader_WebGL?.getInstance?.()
+   const stale=item=>item&&(item.destroyed||!item.internalModel||item.parent!==engine.stage||
+     item.renderable===false||!item.textures?.length||item.textures.some(tex=>!tex?.valid||!tex.baseTexture?.valid)||
+     (gl&&shader?.gl&&shader.gl!==gl&&item.glContextID===renderer.CONTEXT_UID))
+   if(stale(actor)||stale(partner)){
+     if(!recovered551){
+       recovered551=true
+       window.__mgStory18?.('homeRebind',active,0)
+       window.mgStoryStart21()
+       restore()
+     }else retryHome54(retry)
+     return
+   }""")
+    patch("if(view.isConnected&&rect.width>0&&rect.height>0&&actor.visible&&actor.worldAlpha>0&&",
+          """const bound=item=>!item||(item.visible&&item.worldAlpha>0&&(!gl||
+     (item.glContextID===renderer.CONTEXT_UID&&(!shader?.gl||shader.gl===gl)&&
+      item.textures.every(tex=>tex.baseTexture._glTextures?.[renderer.CONTEXT_UID]?.texture))))
+   if(view.isConnected&&rect.width>0&&rect.height>0&&bound(actor)&&bound(partner)&&""")
+    patch("if(reported54!==seq||retry)window.__mgStory18?.('homeCanvas',active,Math.round(rect.width))",
+          """if(reported54!==seq||retry){
+       window.__mgStory18?.('homeBound',active,actor.textures.length+(partner?.textures?.length||0))
+       window.__mgStory18?.('homeCanvas',active,Math.round(rect.width))
+     }""")
+    patch("     reported54=seq", "     reported54=seq;recovered551=false")
     path.write_text(src, encoding='utf8')
     path = root/'talk/talk.js'
     src = path.read_text(encoding='utf8')

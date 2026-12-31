@@ -1,4 +1,5 @@
 """Exercise native movie alias reimports and the actual staged JS scene owner."""
+import gzip
 import os
 from pathlib import Path
 import subprocess
@@ -81,6 +82,65 @@ def aliases(root):
     assert run() == (1, 0, 0)
     assert flat.read_bytes() == old and high.read_bytes() == new + b'high'
     assert low.is_symlink() and low.read_bytes() == new
+
+
+def frame_origins(root):
+    # Ten left USMs in the merged pack have an action only on the right.
+    # The film header and the source of its frame metadata are independent.
+    harness = r"""
+#include "MagiaMovieFrames54.h"
+#include <assert.h>
+int main(int argc,char **argv){
+    assert(argc==2);
+    MGFrameRoot551 roots[]={{open("anime",O_DIRECTORY|O_RDONLY),"anime"},
+                            {open("anime_v2",O_DIRECTORY|O_RDONLY),"anime_v2"}};
+    MGFrameOrigin551 origin;
+    MGFrameInfo54 info;
+    char stem[11];
+    assert(mg54movieStem(argv[1],stem));
+    int ok=mg551movieFrames(roots,2,stem,&info,&origin);
+    printf("%s %d %c %s %d %d %d\n",stem,ok,origin.side,origin.source,
+           origin.gzip,info.first,info.second);
+    for(unsigned i=0;i<2;i++)close(roots[i].dir);
+}
+"""
+    runner = root/'frames'
+    subprocess.run([os.environ.get('CC','cc'), '-Wall','-Wextra','-Werror','-I',str(SRC),
+                    '-x','c','-', '-o',str(runner),'-lz'], input=harness, text=True, check=True)
+    legacy, current = root/'anime', root/'anime_v2'
+    legacy.mkdir()
+    current.mkdir()
+
+    def inspect(stem, expected):
+        out = subprocess.check_output([runner, 'movie_'+stem+'.usm'], cwd=root, text=True)
+        assert out.strip() == stem+' '+expected, out
+
+    right = b'{"frames":[{"fi":205,"evt":"playMovie"},{"evt":"playMovie_1","fi":620}]}'
+    left = b'{"frames":[{"fi":14,"evt":"playMovie"}]}'
+    for ident in ('130200','130300','130900','150100','250200'):
+        for form in ('m','d'):
+            name = ident+'_'+form
+            (current/('mini_'+name+'_r.ExportJson.gz')).write_bytes(gzip.compress(right))
+            for side in ('l','r'):
+                inspect(name+'_'+side, '1 r anime_v2 1 205 620')
+    inspect('130301_d_l', '0 - none 0 -1 -1')
+    (legacy/'mini_130200_m_r.ExportJson').write_bytes(right)
+    target = current/'mini_130200_m_l.ExportJson.gz'
+    target.write_bytes(gzip.compress(left))
+    inspect('130200_m_l', '1 l anime_v2 1 14 -1')
+    broken = legacy/'mini_130200_m_l.ExportJson'
+    for data in (b'', b'no JSON', b'{"unfinished":1'):
+        broken.write_bytes(data)
+        inspect('130200_m_l', '0 l anime 0 -1 -1')
+    broken.unlink()
+    broken.symlink_to(target)
+    inspect('130200_m_l', '0 l anime 0 -1 -1')
+    broken.unlink()
+    target.write_bytes(gzip.compress(left)[:-5])
+    inspect('130200_m_l', '0 l anime_v2 1 -1 -1')
+    target.unlink()
+    inspect('130200_m_l', '1 r anime 0 205 620')
+    assert not target.exists() and not broken.exists()
 
 
 def visibility(root):
@@ -242,6 +302,7 @@ run().catch(e=>{console.error(e);process.exitCode=1})
 if __name__ == '__main__':
     with TemporaryDirectory() as tmp:
         aliases(Path(tmp))
+        frame_origins(Path(tmp))
         visibility(Path(tmp))
     subprocess.run(['node', '-'], input=MOVIE + SCENES, text=True, check=True)
-    print('V54 USM replacement, variant preservation, playback, skip and late callback checks passed')
+    print('V54 frame origins, USM replacement, variant preservation, playback, skip and late callback checks passed')

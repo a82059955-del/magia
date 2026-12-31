@@ -101,6 +101,31 @@ class Split(unittest.TestCase):
             self.assertEqual(info['updates'][key]['path'], external(key))
         self.assertEqual(list(read_pack(folder/'MagiaDelta51.mgpack')), [])
 
+    def test_retained_alias_generation(self):
+        # These original files can suppress a native alias even though
+        # they are not supplied by the split pack.
+        key = 'resource/image_native/live2d/100100/default.json'
+        movie = 'resource/movie/char/high/title.usm'
+        self.files[key] = b'{"v":1}'
+        self.files[movie] = b'CRID' + bytes(48)
+        _, original, removed = self.build('v1')
+        self.assertNotIn(key, removed)
+        self.assertNotIn(movie, removed)
+        self.files[WEB+'engine.js'] = b'new JavaScript'
+        self.files['Game'] = b'new executable'
+        _, code, _ = self.build('v2')
+        self.assertEqual(original, code)
+        self.files[key] = b'{"v":2}'
+        _, model, _ = self.build('v3')
+        self.assertNotEqual(model['aliasInputs551'], original['aliasInputs551'])
+        self.files[movie] = b'CRID' + bytes(47) + b'!'
+        _, film, _ = self.build('v4')
+        self.assertNotEqual(film['aliasInputs551'], model['aliasInputs551'])
+        self.files[NATIVE] += b'changed'
+        _, external, _ = self.build('v5')
+        self.assertEqual(film['aliasInputs551'], external['aliasInputs551'])
+        self.assertNotEqual(film['native'], external['native'])
+
     def test_upgrade(self):
         old = self.build('old')[0]/'resources51.json'
         same = self.build('same', old)[0]

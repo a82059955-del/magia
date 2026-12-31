@@ -59,12 +59,11 @@ static inline int mg54events(char *text,MGFrameInfo54 *info){
     }
     return 1;
 }
-static inline int mg54scanFrames(int dir,const char *stem,MGFrameInfo54 *info){
-    char name[64];
-    snprintf(name,sizeof name,"mini_%s.ExportJson",stem);
-    if(!mg221has(dir,name))strcat(name,".gz");
+// As in mg54form, only a genuinely missing export permits a side change.
+// In particular, a broken link, empty file or failed inflate is not a miss.
+static inline int mg54readFrames(int dir,const char *name,MGFrameInfo54 *info){
     int fd=openat(dir,name,O_RDONLY|O_NONBLOCK|O_NOFOLLOW);
-    if(fd<0)return 0;
+    if(fd<0)return errno==ENOENT?-1:0;
     struct stat st;
     gzFile gz=NULL;
     if(!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<=4194304)gz=gzdopen(fd,"rb");
@@ -88,8 +87,40 @@ static inline int mg54scanFrames(int dir,const char *stem,MGFrameInfo54 *info){
     while(len&&(!text[len-1]||strchr(" \t\r\n",text[len-1])))len--;
     if(ok&&len&&text[len-1]=='}'&&!memchr(text,0,len)){
         text[len]=0;
-        ok=mg54events(text,info);
+        char *begin=text+(len>=3&&!memcmp(text,"\xef\xbb\xbf",3)?3:0);
+        begin+=strspn(begin," \t\r\n");
+        ok=*begin=='{'&&mg54events(begin,info);
     }else ok=0;
     free(text);
     return ok;
+}
+
+typedef struct {int dir; const char *name;} MGFrameRoot551;
+typedef struct {const char *source; char side; int gzip;} MGFrameOrigin551;
+// A left USM may use a mirrored right skeleton. Look for the original side
+// in every loader root first. Never substitute a film or infer a play time.
+static inline int mg551movieFrames(const MGFrameRoot551 *roots,size_t count,const char *stem,
+                                  MGFrameInfo54 *info,MGFrameOrigin551 *origin){
+    *info=(MGFrameInfo54){0,0,0,-1,-1};
+    *origin=(MGFrameOrigin551){"none",'-',0};
+    char action[11];
+    if(!stem||strlen(stem)!=10||strspn(stem,"0123456789")!=6||stem[6]!='_'||
+       !strchr("md",stem[7])||stem[8]!='_'||!strchr("lr",stem[9]))return 0;
+    memcpy(action,stem,sizeof action);
+    for(int pass=0;pass<2;pass++){
+        // mg32part prefers raw entries before attempting compressed data.
+        for(int gzip=0;gzip<=1;gzip++){
+            char file[64];
+            snprintf(file,sizeof file,"mini_%s.ExportJson%s",action,gzip?".gz":"");
+            for(size_t i=0;i<count;i++){
+                if(roots[i].dir<0)continue;
+                int result=mg54readFrames(roots[i].dir,file,info);
+                if(result<0)continue;
+                *origin=(MGFrameOrigin551){roots[i].name,action[9],gzip};
+                return result;
+            }
+        }
+        action[9]=action[9]=='r'?'l':'r';
+    }
+    return 0;
 }

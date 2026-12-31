@@ -28,18 +28,31 @@ def main():
     root, patched_bin, dylib, out = sys.argv[1:5]
     if '--web-v31' not in sys.argv[6:]:
         return repack(root,patched_bin,dylib,out)
-    # Do not write to the user's extracted app. Copy only the input tree.
-    # Exclude a previous build's staged web tree before copying its replacement.
-    with tempfile.TemporaryDirectory(prefix="cn51-",dir=Path(out).resolve().parent) as temp:
-        def ignore(directory,names):
-            p=Path(directory)
-            return ['offline-web'] if p.suffix=='.app' and p.parent.name=='Payload' else []
-        copied=Path(temp)/'app'
-        shutil.copytree(root,copied,symlinks=True,ignore=ignore)
-        return repack(str(copied),patched_bin,dylib,out)
+    incremental = '--slim51' in sys.argv[6:] and '--cache53' in sys.argv[6:]
+    refresh = os.environ.get('MG_VERIFY51') == '1'
+    if incremental:
+        from cn_incremental55 import Rebuild55
+    while True:
+        with tempfile.TemporaryDirectory(prefix='cn51-',dir=Path(out).resolve().parent) as temp:
+            def ignore(directory,names):
+                p=Path(directory)
+                if p.suffix=='.app' and p.parent==Path(root)/'Payload':
+                    return ['offline-web','resource'] if incremental else ['offline-web']
+                return []
+            copied=Path(temp)/'app'
+            shutil.copytree(root,copied,symlinks=True,ignore=ignore)
+            if not incremental:
+                return repack(str(copied),patched_bin,dylib,out)
+            try:
+                return repack(str(copied),patched_bin,dylib,out,Path(root).resolve(),refresh)
+            except Rebuild55 as error:
+                if refresh:
+                    raise
+                print('V55.1 full split fallback:', error)
+                refresh=True
 
 
-def repack(root,patched_bin,dylib,out):
+def repack(root,patched_bin,dylib,out,source=None,refresh=False):
     extra = sys.argv[5] if len(sys.argv) > 5 else None
     payload = os.path.join(root, 'Payload')
     apps = [d for d in os.listdir(payload) if d.endswith('.app')]
@@ -74,6 +87,13 @@ def repack(root,patched_bin,dylib,out):
     with open(plist_path, 'wb') as fh:
         plistlib.dump(plist, fh)
     print('已开启文件共享（UIFileSharingEnabled）')
+    native=None
+    if source is not None:
+        from cn_cache53 import NativeInputs, split_rules
+        base=Path(sys.argv[sys.argv.index('--slim51')+1])
+        cache=Path(sys.argv[sys.argv.index('--cache53')+1])
+        native=NativeInputs(source/'Payload'/apps[0]/'resource',Path(app),base,cache,
+                            refresh,os.environ.get('MG_CODE_ONLY51')=='1',split_rules())
     if extra:
         extra_dst = os.path.join(app, 'offline-web')
         if os.path.exists(extra_dst):
@@ -85,9 +105,10 @@ def repack(root,patched_bin,dylib,out):
             from cn_frontend50 import stage_frontend50
             from cn_web_v26 import stage
             stage_offline50(extra_dst)
-            stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1")
+            stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1",
+                  native_catalog=native.catalog if native else None)
             from cn_resources43 import stage43
-            stage43(extra_dst)
+            stage43(extra_dst, snapshot=native)
             web = Path(extra_dst)/'www/magica'
             stage_gallery50(web)
             stage_frontend50(web)
@@ -115,8 +136,10 @@ def repack(root,patched_bin,dylib,out):
             proof={}
             base=sys.argv[sys.argv.index('--slim51')+1]
             cache=Path(sys.argv[sys.argv.index('--cache53')+1]) if '--cache53' in sys.argv[6:] else None
+            current=(Path(sys.argv[sys.argv.index('--published55')+1])
+                     if '--published55' in sys.argv[6:] and native and native.hot else None)
             removed,index,publish=prepare_split(app,base,folder,os.environ.get('MG_PREVIOUS51'),
-                                                cache,os.environ.get('MG_VERIFY51')=='1',verified=proof)
+                                                cache,refresh,verified=proof,native=native,published=current)
             skip={app_prefix+k for k in removed}
             if skip.intersection(overrides):
                 raise ValueError('SD44 override selected for removal')
@@ -152,9 +175,11 @@ def repack(root,patched_bin,dylib,out):
             verify_native44(staged,app_prefix)
             prefix=app_prefix+'offline-web/www/magica/'
             if slim:
-                from cn_split51 import verify51
+                from cn_split51 import verify51,dump
                 verify51(staged,prefix,folder,index,verified=verified_sizes(
-                    proof,folder/'MagiaDelta51.mgpack',(folder/'resources51.json').read_bytes()))
+                    proof,proof.get('pack',folder/'MagiaDelta51.mgpack'),(folder/'resources51.json').read_bytes()))
+                if 'reuse' in proof:
+                    (folder/'reuse55.json').write_bytes(dump(proof['reuse']))
             verify43(staged,prefix)
         if publish:
             if '--defer-cache53' in sys.argv[6:]:

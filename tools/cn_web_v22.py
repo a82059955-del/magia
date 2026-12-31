@@ -5,22 +5,97 @@ from cn_web_v17 import once
 from cn_session32 import API, GUARD, MENU
 from cn_web_v21 import stage as previous, between, DRAW, MEDIA
 
-DRAW22=between(DRAW,'b.setWebView(!1);','if(!done)timer=',r'''var sent=false;
-function start22(ready){
- if(done)return;
+DRAW22=r"""/* mg22_draw */
+if(cancelDraw551)cancelDraw551();
+var page=location.href,payload=a.gachaResultJson,div=$("#commandDiv");
+var done=false,sent=false,timer,missing=0,unknown=0;
+cancelDraw551=cancel;
+function clean(){
+ done=true;
  clearTimeout(timer);
- if(location.href!==page)return cancel();
- if(ready!==1&&ready!==true)return finish(true);
- b.setWebView(!1);
- try{sent=window.gameCommand("game:231,"+JSON.stringify(a.gachaResultJson))===true}catch(_){}
- ''')+'''
+ if(cancelDraw551===cancel)cancelDraw551=null;
+ div.off(".mgDraw551");
+ window.removeEventListener("hashchange",moved);
+ window.removeEventListener("pagehide",cancel);
 }
-timer=setTimeout(function(){finish(true)},30000);
-try{
- window.webkit.messageHandlers.magiaPacks.postMessage({key:"22",op:"gacha"})
- .then(start22,function(){finish(true)})
-}catch(_){finish(true)}'''
-DRAW22=DRAW22.replace('mg21_draw','mg22_draw').replace('if(fallback)b.', 'if(fallback&&sent)b.').replace('cleanup();b.end','cleanup();if(sent)b.end')
+function state(phase){
+ try{return Promise.resolve(window.webkit.messageHandlers.magiaPacks.postMessage({
+  key:"22",op:"gachaState551",phase:phase
+ })).catch(function(){return -1})}catch(_){return Promise.resolve(-1)}
+}
+function cancel(){
+ if(done)return;
+ clean();
+ if(sent){b.endGachaAnimation();b.setWebView(!0);state(4)}
+}
+function owns(){
+ if(done)return false;
+ if(location.href!==page||payload!==a.gachaResultJson){cancel();return false}
+ return true;
+}
+function finish(phase){
+ if(!owns())return;
+ clean();
+ // A real GachaResult callback follows CN's own pop of layer 17.
+ // Never pop it twice or let a stale query touch the next draw.
+ if(phase===5&&sent)b.endGachaAnimation();
+ b.setWebView(!0);
+ state(phase);
+ if(a.tutorialId)a.tutorialUtil[a.tutorialId]();else location.href="#/GachaResult";
+}
+function inspect(){
+ if(!owns())return;
+ var received=false;
+ function result(layer){
+  if(received||!owns())return;
+  received=true;clearTimeout(timer);
+  missing=layer===0?missing+1:0;
+  unknown=layer===1||layer===2||layer===0?0:unknown+1;
+  if(missing>=2)return finish(3);
+  if(unknown>=4)return finish(5);
+  timer=setTimeout(inspect,missing?3000:unknown?30000:15000);
+ }
+ timer=setTimeout(function(){result(-1)},5000);
+ state(1).then(result);
+}
+function start(ready){
+ if(!owns())return;
+ clearTimeout(timer);
+ if(ready!==1&&ready!==true)return finish(6);
+ div.on("nativeCallback.mgDraw551",function(_,result){
+  if(result==="GachaResult")finish(2);
+ });
+ b.setWebView(!1);
+ try{sent=window.gameCommand("game:231,"+JSON.stringify(payload))===true}catch(_){}
+ if(!done)timer=setTimeout(sent?inspect:function(){finish(7)},sent?15000:0);
+}
+function prepare(){
+ if(!owns())return;
+ timer=setTimeout(function(){finish(6)},30000);
+ var g=payload.gachaAnimation||{},rows=Array.isArray(g.gachaResultList)?g.gachaResultList:[];
+ var cards=rows.filter(function(r){return r&&r.type==="CARD"});
+ var ids=cards.filter(function(r){return r.isNew===true&&Number.isInteger(r.charaId)&&r.charaId>0})
+              .map(function(r){return r.charaId});
+ try{
+  window.webkit.messageHandlers.magiaPacks.postMessage({key:"22",op:"gacha",
+   total:rows.length,cards:cards.length,newIds:ids.slice(0,10),
+   first:g.direction1||0,second:g.direction2||0,third:g.direction3||0})
+  .then(start,function(){finish(6)})
+ }catch(_){finish(6)}
+}
+function moved(){if(location.href!==page)cancel()}
+window.addEventListener("hashchange",moved);
+window.addEventListener("pagehide",cancel);
+timer=setTimeout(prepare,500);
+"""
+
+def patch_draw551(text):
+    # Own the 500 ms delay as well as the native command and its callback.
+    before='var c,k=function(){a.gachaResultJson.tips={type:2};setTimeout(function(){'+DRAW+'},500);window.isBrowser'
+    after='var c,cancelDraw551,k=function(){a.gachaResultJson.tips={type:2};'+DRAW22+'window.isBrowser'
+    text=once(text,before,after)
+    return once(text,'remove:function(a){c&&','remove:function(a){if(cancelDraw551)cancelDraw551();c&&')
+
 
 MOVIE=r"""
 /* MG22_MEDIA */
@@ -268,7 +343,8 @@ def stage(root):
     def patch(path,old,new):
         p=base/path
         p.write_text(once(p.read_text(encoding='utf8'),old,new),encoding='utf8')
-    patch('js/gacha/GachaAnimation.js',DRAW,DRAW22)
+    p=base/'js/gacha/GachaAnimation.js'
+    p.write_text(patch_draw551(p.read_text(encoding='utf8')),encoding='utf8')
     p=base/'entry.js'
     s=once(p.read_text(encoding='utf8'),MEDIA,MOVIE)
     p.write_text(s,encoding='utf8')

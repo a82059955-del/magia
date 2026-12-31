@@ -251,7 +251,7 @@ def movable55(path):
                                 path.endswith(('.png', '.plist', '.json', '.ExportJson')))))
 
 
-def native_sources55(app, index, reserved):
+def native_sources55(app, index, reserved, *, input_paths=None):
     """Identify exact providers per file. All providers must pass one launch gate.
 
     Unlike the base-only selector, there is no need to substitute an entire
@@ -272,6 +272,8 @@ def native_sources55(app, index, reserved):
             dirs[:] = sorted(set(dirs) & {'image_native', 'sound_native', 'movie', 'scenario'})
         for name in files:
             key = (Path(folder) / name).relative_to(app).as_posix()
+            if input_paths is not None:
+                input_paths.add(key)
             folded = key.casefold()
             if folded in paths:
                 blocked.add(folded)

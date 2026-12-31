@@ -380,7 +380,7 @@ def selectable34(source):
         'if(!c||!c.defaultCard){this.selectableCardId=null;return}c={attack:')
 
 
-def stage(root,audit=False):
+def stage(root,audit=False,native_catalog=None):
     previous(root,audit=audit)
     d=Path(root)/'www/magica'
     # Work only on the staging copy. Keep the CN raw scenario tree and player.
@@ -401,7 +401,7 @@ def stage(root,audit=False):
     # Discard the legacy page-wide blue background override on failed export lookup.
     s=''.join(line for line in s.splitlines(True) if not (
         "if(filename.endsWith('.ExportJson'))document.body.style.background=" in line and 'web_0002.jpg' in line))
-    models=bundled_models(root)
+    models=native_catalog[0] if native_catalog is not None else bundled_models(root)
     s=once(s,'new Set(MODELS26)','new Set('+json.dumps(models)+')')
     if 'class="portrait99"' in s:
         s=between(s,'<img class="portrait99"','<div class="stage"','')
@@ -512,7 +512,7 @@ var img=this.el.querySelector('img[data-nativeimgkey]');
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     finish_story(d)
     quest46(d)
-    character38(d,quest_poses52(root,models))
+    character38(d,native_catalog[1] if native_catalog is not None else quest_poses52(root,models))
     optimize39(d)
     exchange40(d)
 
@@ -791,9 +791,12 @@ def character38(d,poses52=None):
  }
 const mgQuest52=(()=>{""")
     for ident,indent in [('id','       '),('sub','         ')]:
+        # A loose v4 URL belongs to the shared PIXI cache, even for an ID
+        # absent from mgLocalModels. A losing request owns only its blob URLs.
+        s=once(s,'       const remote=!mgLocalModels.has('+ident+')\n','')
         pos=s.index(indent+'const src=remote?await mgStagePacks.model('+ident+',tmp,valid)')
         end=s.index(indent+'if(!valid()){next.destroy',pos)
-        s=s[:pos]+indent+'const next=await homeModel38('+ident+',tmp,valid)\n'+indent+'if(!next)return\n'+s[end:]
+        s=s[:pos]+indent+'const next=await homeModel38('+ident+',tmp,valid)\n'+indent+'if(!next)return\n'+indent+'const remote=tmp.length>0\n'+s[end:]
     s=once(s,"   mount(outfits().includes(chosen)?chosen:standard())","   mount(!displayOnly&&outfits().includes(requested)?requested:outfits().includes(chosen)?chosen:standard())")
     s=once(s,"   if(!id.endsWith('00'))return ''","   if(!id.endsWith('00')&&!pairs.has(id))return ''")
     s=s.replace("   if(!mgLocalModels.has(id)){\n    try{\n     const settings=await mgStagePacks.model(id,r.urls,valid)", """   if(window.mgPatchedModels43?.has(id)&&valid()){

@@ -22,6 +22,11 @@ int main(int argc,char **argv){
     fclose(f);
     unsigned mask=aliasMask52(&old,&now);
     assert(aliasMask52(NULL,&now)==MGAll52);
+    assert(now.rules==MGAliasRules551);
+    MGAliases52 stale=now;
+    stale.rules++;
+    assert(aliasMask52(&stale,&now)==MGAll52);
+    assert(!aliasStable52(&stale,&now,MGAll52));
     printf("%u\n",mask);
     if(!strcmp(argv[1],"repair")){
         assert(mask==(1u<<2));
@@ -112,7 +117,8 @@ def main():
 
     # Foundation receipt handling and dispatch stay in the iOS translation unit.
     boot = code.split('BOOL magiaPublish51(BOOL changed)')[1]
-    for marker in ('receipt=changed?nil:', 'unsigned mask=MGAll52', '[receipt[@"build"] isEqual:@MAGIA_BUILD_ID]',
+    assert 'MAGIA_BUILD_ID' not in boot
+    for marker in ('receipt=changed?nil:', 'unsigned mask=MGAll52',
                    'data.length==sizeof old', 'crc32(0,data.bytes,sizeof old)', 'mask=aliasMask52(&old,&before)',
                    'if(writes)changed=YES'):
         assert marker in boot, marker
@@ -123,6 +129,8 @@ def main():
     assert pub.index('mg221install(base.fileSystemRepresentation,"magica/"') < pub.index('publishQuest521(base,bundle,retryQuest)')
     assert 'if([receipt[@"retryQuest521"] isEqual:@YES])mask|=1u<<1;' in boot
     assert '@"retryQuest521":@(retryQuest)' in boot
+    full = code.split('static void scheduleInventory51(')[1].split('void magiaInventoryStart(')[0]
+    assert full.index('if(!slim)') < full.index('unlink(receipt.fileSystemRepresentation)') < full.index('publishPaths51(')
     print('V52 alias families, both prefixes, hard-link repair and concurrent changes passed')
 
 

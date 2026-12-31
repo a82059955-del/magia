@@ -473,8 +473,12 @@ static BOOL questChanged54(NSString *base,NSString *state){
 // A mini or gacha request can materialize files in a legacy directory.
 // Keep both sides of each mapping in the receipt so lost aliases still heal.
 enum { MGMovies52=1u<<MG221_COUNT, MGAll52=(MGMovies52<<1)-1 };
+// Bump only when the rules for publishing aliases change. The verified51
+// receipt already changes for modified plan/base/external/bundle inputs.
+enum { MGAliasRules551=1 };
 typedef uint64_t MGIdentity52[5];
 typedef struct {
+    uint64_t rules;
     MGIdentity52 common[3],source[MG221_COUNT][2],legacy[MG221_COUNT][2],movies[12];
 } MGAliases52;
 
@@ -495,6 +499,7 @@ static int aliasIdentity52(const char *path,MGIdentity52 id52,int file,int requi
 static int aliasStamp52(const char *base,const char *state,MGAliases52 *out){
     char path[1024];
     memset(out,0,sizeof *out);
+    out->rules=MGAliasRules551;
     if(strlen(base)>sizeof path-128||strlen(state)>sizeof path-128)return 0;
     if(!aliasIdentity52(base,out->common[0],0,1))return 0;
     const char *markers[]={"installed.plist","verified51.plist"};
@@ -519,7 +524,7 @@ static int aliasStamp52(const char *base,const char *state,MGAliases52 *out){
 }
 
 static unsigned aliasMask52(const MGAliases52 *old,const MGAliases52 *now){
-    if(!old||memcmp(old->common,now->common,sizeof old->common))return MGAll52;
+    if(!old||old->rules!=now->rules||memcmp(old->common,now->common,sizeof old->common))return MGAll52;
     unsigned mask=memcmp(old->movies,now->movies,sizeof old->movies)?MGMovies52:0;
     for(int i=0;i<(int)MG221_COUNT;i++)
         if(memcmp(old->source[i],now->source[i],sizeof old->source[i])||
@@ -538,7 +543,8 @@ static int aliasDirsStable52(const MGIdentity52 *a,const MGIdentity52 *b,int cou
 static int aliasStable52(const MGAliases52 *before,const MGAliases52 *after,unsigned writes){
     for(int i=0;i<(int)MG221_COUNT;i++)
         if(!aliasDirsStable52(before->legacy[i],after->legacy[i],2))return 0;
-    return !memcmp(before->common,after->common,sizeof before->common)&&
+    return before->rules==after->rules&&
+           !memcmp(before->common,after->common,sizeof before->common)&&
            !memcmp(before->source,after->source,sizeof before->source)&&
            aliasDirsStable52(before->movies,after->movies,12)&&
            !(aliasMask52(before,after)&~writes);
@@ -580,33 +586,41 @@ static BOOL publishPaths51(unsigned *writes,unsigned mask,BOOL *retryQuest) {
 // Check only the installed mini/movie set on a cold import. Do not add a
 // directory walk, JSON parse or movie probe to the combat/render thread.
 static void movieFrames54(NSString *base){
+    const char *root=base.fileSystemRepresentation;
+    const char *bundle=NSBundle.mainBundle.resourcePath.fileSystemRepresentation;
+    MGFrameRoot551 roots[]={
+        {mgOpen(root,MG221_ROOT "mini/anime",1),"anime"},
+        {mgOpen(bundle,MG221_ROOT "mini/anime",1),"bundle"},
+        {mgOpen(root,MG221_ROOT "mini/anime_v2",1),"anime_v2"},
+        {mgOpen(root,"magica/" MG221_ROOT "mini/anime",1),"magica/anime"},
+        {mgOpen(root,"magica/" MG221_ROOT "mini/anime_v2",1),"magica/anime_v2"}
+    };
+    size_t count=sizeof roots/sizeof *roots;
     for(NSString *prefix in @[@"",@"magica/"]){
-        NSString *path=[prefix stringByAppendingString:@"resource/image_native/mini"];
-        int parent=mgOpen(base.fileSystemRepresentation,path.UTF8String,1);
-        if(parent<0)continue;
-        int fd=mg221child(parent,"movie");
-        int dir=mg221child(parent,"anime_v2");
-        close(parent);
+        NSString *path=[prefix stringByAppendingString:@"resource/image_native/mini/movie"];
+        int fd=mgOpen(root,path.UTF8String,1);
         DIR *movies=fd>=0?fdopendir(fd):NULL;
         if(!movies&&fd>=0)close(fd);
         struct dirent *entry;
         unsigned checked=0;
-        while(movies&&dir>=0&&checked<128&&(entry=readdir(movies))) @autoreleasepool {
+        while(movies&&checked<128&&(entry=readdir(movies))) @autoreleasepool {
             char stem[11];
             if(!mg54movieStem(entry->d_name,stem))continue;
             checked++;
             int movie=openat(fd,entry->d_name,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
             int valid=mg34usm(movie);
             if(movie>=0)close(movie);
-            MGFrameInfo54 info={0,0,0,-1,-1};
-            int parsed=mg54scanFrames(dir,stem,&info);
+            MGFrameInfo54 info;
+            MGFrameOrigin551 origin;
+            int parsed=mg551movieFrames(roots,count,stem,&info,&origin);
             magiaStage(@"resource",@"movie_frames54",parsed&&valid,[NSString stringWithFormat:
-                @"form=%s crid=%d parsed=%d events=%u movie=%u first=%d second=%d other=%u",
-                stem,valid,parsed,info.events,info.movies,info.first,info.second,info.other]);
+                @"form=%s crid=%d parsed=%d events=%u movie=%u first=%d second=%d other=%u actionSide=%c source=%s gzip=%d mirrored=%d",
+                stem,valid,parsed,info.events,info.movies,info.first,info.second,info.other,
+                origin.side,origin.source,origin.gzip,parsed&&origin.side!=stem[9]]);
         }
         if(movies)closedir(movies);
-        if(dir>=0)close(dir);
     }
+    for(size_t i=0;i<count;i++)if(roots[i].dir>=0)close(roots[i].dir);
 }
 static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
     static dispatch_queue_t queue;
@@ -614,7 +628,15 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
     dispatch_once(&once,^{queue=dispatch_queue_create("magia.resource.compat",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(queue,^{ @autoreleasepool {
         unsigned writes=0;
-        if(!slim)publishPaths51(&writes,MGAll52,NULL);
+        if(!slim){
+            // A full build can publish a different set of bundle aliases.
+            // Invalidate the split-only receipt before the first such write.
+            NSString *state=[basePath().stringByDeletingLastPathComponent stringByAppendingPathComponent:@"MagiaUpdates43"];
+            NSString *receipt=[state stringByAppendingPathComponent:@"aliases51.plist"];
+            if(unlink(receipt.fileSystemRepresentation)&&errno!=ENOENT)
+                magiaStage(@"resource",@"aliases52_invalidate",NO,@"full");
+            publishPaths51(&writes,MGAll52,NULL);
+        }
         // On a warm split launch the image reader already walks the same six
         // safe locations on demand. No reason to enumerate the entire tree.
         if(!indexed){magiaWebIndexBuild();movieFrames54(basePath());}
@@ -633,7 +655,7 @@ BOOL magiaPublish51(BOOL changed) {
     BOOL valid=aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&before);
     NSData *data=receipt[@"ids52"];
     unsigned mask=MGAll52;
-    if(valid&&[receipt[@"build"] isEqual:@MAGIA_BUILD_ID]&&[data isKindOfClass:NSData.class]&&
+    if(valid&&[data isKindOfClass:NSData.class]&&
        data.length==sizeof old&&[receipt[@"crc"] isEqual:@(crc32(0,data.bytes,sizeof old))]){
         [data getBytes:&old length:sizeof old];
         mask=aliasMask52(&old,&before);
@@ -656,7 +678,7 @@ BOOL magiaPublish51(BOOL changed) {
         if(valid&&aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&after)&&
            aliasStable52(&before,&after,writes)){
             NSData *ids=[NSData dataWithBytes:&after length:sizeof after];
-            NSDictionary *next=@{@"build":@MAGIA_BUILD_ID,@"ids52":ids,@"retryQuest521":@(retryQuest),@"crc":@(crc32(0,ids.bytes,sizeof after))};
+            NSDictionary *next=@{@"ids52":ids,@"retryQuest521":@(retryQuest),@"crc":@(crc32(0,ids.bytes,sizeof after))};
             saved=[next writeToFile:path atomically:YES];
         }
         magiaStage(@"resource",@"aliases51_saved",saved,[NSString stringWithFormat:@"mask=%u",mask]);

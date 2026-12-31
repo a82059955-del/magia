@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import struct
 import tempfile
 import zlib
@@ -222,6 +223,44 @@ def reuse55(info, index, reserved):
             break
 
 
+def alias_inputs551(app, retained):
+    """Hash the retained bundle inputs to mg221install and mg34movies.
+
+    The signed split manifest already covers all removed files and staged
+    overrides. Reuse the cold planner's path list. Hot builds reuse the
+    resulting manifest without walking any native directories here.
+    """
+    prefixes = tuple('resource/image_native/'+old+'/' for old,_ in PAIRS) + (
+        'resource/movie/char/', 'resource/movie/other/')
+    digest = hashlib.sha256()
+    for key in sorted(retained):
+        if not key.startswith(prefixes) or not safe(key):
+            continue
+        path = app/key
+        st = path.lstat()
+        if stat.S_ISLNK(st.st_mode):
+            digest.update(dump([key,'link',os.readlink(path)])+b'\n')
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError('Unexpected alias input '+key)
+        content = hashlib.sha256()
+        with os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW),'rb') as src:
+            if not os.path.samestat(st,os.fstat(src.fileno())):
+                raise ValueError('Changed alias input '+key)
+            for chunk in iter(lambda:src.read(1 << 20), b''):
+                content.update(chunk)
+            if src.tell() != st.st_size:
+                raise ValueError('Changed alias length '+key)
+        digest.update(dump([key,st.st_size,content.hexdigest()])+b'\n')
+    return digest.hexdigest()
+
+
+def external_update51(key, row):
+    return (row['layer'] in ('JS101','Pack68','shared-localization')
+            and row['policy'] in ('delta','known')
+            and not key.startswith('resource/scenario/json/general/'))
+
+
 def stage51(app,index,dest,previous=None):
     from cn_native51 import native_sources55
     app,dest=Path(app),Path(dest)
@@ -252,9 +291,7 @@ def stage51(app,index,dest,previous=None):
     # Preserve iOS repairs, SD44, the paired native and gallery scenario files,
     # and all predicates that depend on the contents of the original bundle.
     for key,row in sorted(plan.items()):
-        if row['layer'] not in ('JS101','Pack68','shared-localization') or row['policy'] not in ('delta','known'):
-            continue
-        if key.startswith('resource/scenario/json/general/'):
+        if not external_update51(key,row):
             continue
         path=external(key)
         source='base' if matches(path,row['sha'],row['bytes']) else 'delta'
@@ -281,10 +318,12 @@ def stage51(app,index,dest,previous=None):
             continue
         identity=sha(data),len(data)
         add('web',key,WEB+key,provider,'base' if matches(provider,*identity) else 'delta',identity)
-    for key,provider,source,identity in native_sources55(app,index,reserved):
+    input_paths=set()
+    for key,provider,source,identity in native_sources55(app,index,reserved,input_paths=input_paths):
         if not key.startswith('resource/') or key in reserved or provider in reserved:
             raise ValueError('Conflicting V51 native file '+key)
         add('native',key,key,provider,source,identity)
+    info['aliasInputs551']=alias_inputs551(app,input_paths-skip)
     reuse55(info,index,folded)
     sources={h:sources[h] for h in dependencies(info)}
     baseline=''.join(k+'\n' for k in base_files(index,info['updates'])).encode()

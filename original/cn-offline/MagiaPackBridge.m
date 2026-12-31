@@ -3,6 +3,7 @@
 #import <WebKit/WebKit.h>
 #import "MagiaNative22.h"
 extern int magiaMovieVisible22(void);
+extern int magiaGachaState551(void);
 #import <math.h>
 #include <dirent.h>
 extern int magiaPictureOpen(long long);
@@ -108,6 +109,27 @@ static BOOL backgroundReady23(int dir,NSString *file) {
 }
 
 extern NSString *magiaSceneVoice(NSString *cue);
+// Diagnostics only. Don't pass receipts, reward lists or save information
+// to the bridge. Only first-time character cards can select a movie in CN.
+static void gachaSummary551(NSDictionary *body) {
+    NSArray *ids=body[@"newIds"];
+    if(![ids isKindOfClass:NSArray.class]||ids.count>10)return;
+    for(NSString *key in @[@"total",@"cards",@"first",@"second",@"third"])
+        if(!numberInRange(body[key],100))return;
+    unsigned movies=0;
+    for(id ident in ids){
+        if(!numberInRange(ident,999999)||![ident unsignedIntValue])return;
+        NSString *path=[NSString stringWithFormat:@"resource/movie/char/movie_%u.usm",[ident unsignedIntValue]];
+        int fd=magiaResourceOpen(path.UTF8String);
+        if(fd>=0){if(mg34usm(fd))movies++;close(fd);}
+    }
+    magiaStage(@"scene",@"gacha_draw551",movies==ids.count,[NSString stringWithFormat:
+        @"total=%u cards=%u new=%lu movieFiles=%u direction=%u,%u,%u",
+        [body[@"total"] unsignedIntValue],[body[@"cards"] unsignedIntValue],
+        (unsigned long)ids.count,movies,[body[@"first"] unsignedIntValue],
+        [body[@"second"] unsignedIntValue],[body[@"third"] unsignedIntValue]]);
+}
+
 static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
@@ -152,6 +174,7 @@ static id packRequest(NSDictionary *body) {
         BOOL enemy=[op isEqual:@"enemyMini"];
         BOOL battle=enemy||[op isEqual:@"playerMini"];
         BOOL mini=battle||[op isEqual:@"mini"];
+        if(!mini)gachaSummary551(body);
         NSString *ident=mini?body[@"id"]:nil;
         if(mini&&(![ident isKindOfClass:NSString.class]||ident.length!=6||
            [ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound))return @0;
@@ -345,6 +368,14 @@ API_AVAILABLE(ios(14.0))
     if ([@"24" isEqual:body[@"key"]] && [@"layers" isEqual:body[@"op"]]){
         extern void magiaLayers24(void);
         magiaLayers24();reply(@1,nil);return;
+    }
+    if ([@"22" isEqual:body[@"key"]] && [@"gachaState551" isEqual:body[@"op"]]) {
+        if(!numberInRange(body[@"phase"],7)){reply(nil,@"invalid_phase");return;}
+        int layer=magiaGachaState551(),phase=[body[@"phase"] intValue];
+        magiaStage(@"scene",@"gacha_scene551",phase==1||phase==2||phase==4,
+            [NSString stringWithFormat:@"phase=%d layer=%d",phase,layer]);
+        reply(@(layer),nil);
+        return;
     }
     if ([@"22" isEqual:body[@"key"]] && [@"movie" isEqual:body[@"op"]]) {
         int visible=magiaMovieVisible22();

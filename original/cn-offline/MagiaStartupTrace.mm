@@ -170,6 +170,15 @@ extern "C" int magiaMovieVisible22(void) {
     return api.visible(manager,21) ? 1 : -1;
 }
 
+// Build 92 GachaFinalizeState::initialize pops layer 17 before
+// nativeCallback("GachaResult"). A hidden scene still owns the draw.
+extern "C" int magiaGachaState551(void) {
+    void *manager=api.manager?*api.manager:nullptr;
+    if(!manager||!api.exists||!api.visible)return -1;
+    if(!api.exists(manager,17))return 0;
+    return api.visible(manager,17)?1:2;
+}
+
 // A hidden quest layer still belongs to the result view. Unknown state
 // cannot authorize a return to MyPage. Independent of the diagnostic timer.
 extern "C" BOOL magiaQuestPopped481(void) {

@@ -1,6 +1,9 @@
 // node tools/test_cn_home54.cjs <staged www/magica>
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
 const entry=fs.readFileSync(path.join(process.argv[2],'entry.js'),'utf8')
+const bridge=fs.readFileSync(path.join(__dirname,'../original/cn-offline/MagiaSpy.mm'),'utf8')
+for(const phase of ['homeBound','homeRebind','homeCanvas','homeLost'])
+ assert(bridge.includes('@"'+phase+'"'),phase+' must be accepted by the native logger')
 function section(start,end){
  const a=entry.indexOf(start),b=entry.indexOf(end,a)
  assert(a>=0&&b>a,start)
@@ -47,8 +50,10 @@ function canvas(){
   prepend(v){v.parentNode=this;v.isConnected=true}}
  const view={hidden:true,style:{setProperty(){}},getBoundingClientRect:()=>({width:host.clientWidth,height:400})}
  const ctx={seq:1,host,document:{querySelector:()=>host},location:{hash:'#/MyPage'},
-  active:'220100',gameModel:{},actor:{outfit:'220100',worldAlpha:1},
-  engine:{start(){},renderer:{render(){draws++},gl:{isContextLost:()=>false}},view},
+  active:'220100',gameModel:{},partner:null,resumeActors551(){},
+  actor:{outfit:'220100',worldAlpha:1,internalModel:{},
+   textures:[{valid:true,baseTexture:{valid:true,_glTextures:{1:{texture:{}}}}}],glContextID:1},
+  engine:{start(){},renderer:{CONTEXT_UID:1,render(){draws++},gl:{isContextLost:()=>false}},view},
   setTimeout:f=>(timer=f),clearTimeout:()=>{timer=null},inHome:()=>true,resize(){},
   getComputedStyle:()=>({visibility:'visible'}),__mgStory18:(...args)=>reports.push(args)}
  ctx.window=ctx
@@ -59,7 +64,7 @@ function canvas(){
  host.clientWidth=320
  timer()
  assert(view.isConnected&&!view.hidden&&draws===1)
- assert.deepEqual(reports,[['homeCanvas','220100',320]])
+ assert.deepEqual(reports,[['homeBound','220100',1],['homeCanvas','220100',320]])
  host.clientWidth=0
  ctx.mgHomeRefresh23()
  ctx.seq++
@@ -68,7 +73,7 @@ function canvas(){
  ctx.mgHomeRefresh23()
  for(let i=0;i<24;i++)timer()
  assert.equal(timer,null)
- assert.deepEqual(reports.slice(1),[['homeLost','220100',0]])
+ assert.deepEqual(reports.slice(2),[['homeLost','220100',0]])
  host.clientWidth=640
  ctx.mgHomeRefresh23()
  assert.deepEqual(reports.pop(),['homeCanvas','220100',640])
