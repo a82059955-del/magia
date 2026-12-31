@@ -51,24 +51,41 @@ static inline int mg521embedded(MG251Span file){
     return status==1&&embedded;
 }
 
-// Only replace the hard link published from quest_v2, or the exact output
-// from an earlier pass. A detached override is never a conversion input.
-static inline int mg521file(int dst,int src,int bundle,const char *file,MG521Proof *proof){
-    if(!proof||!mg521name(file)||mg221has(bundle,file))return MG521_SKIP;
+static inline int mg54side(const char *file,char side[144]){
+    if(!mg221safe(file)||strchr(file,'/')||!mg221suffix(file,".vfxb"))return 0;
+    size_t n=strlen(file);
+    if(n>128)return 0;
+    memcpy(side,file,n-5);
+    memcpy(side+n-5,".mobile.vfxt",sizeof ".mobile.vfxt");
+    return 1;
+}
+
+static inline int mg54inputs(int src,const char *file,const MG521Proof *proof){
+    char side[144];
+    if(!proof||!mg54side(file,side)||!mg521unchanged(src,file,proof->source))return 0;
+    MG494Stamp now={0};
+    int has=mg494stamp(src,side,&now);
+    return has==1?mg494same(now,proof->side):has==0&&!proof->side.bytes;
+}
+
+// Mini effects share the same assembler. Their caller owns the rollback
+// boundary for all siblings in a form, unlike an individual quest effect.
+static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,MG261Change *pending){
+    char side[144];
+    if(!proof||!mg54side(file,side))return MG521_SKIP;
     MG521Proof next={0};
     MG494Stamp current={0};
-    if(mg494stamp(dst,file,&current)!=1)return MG521_SKIP;
+    int present=mg494stamp(dst,file,&current);
+    if(present!=1&&!(pending&&present==0))return MG521_SKIP;
     if(mg494stamp(src,file,&next.source)!=1)return MG521_INVALID;
     int managed=mg494same(current,proof->output);
-    if(!managed&&!mg494same(current,next.source))return MG521_SKIP;
-    char side[144];
-    snprintf(side,sizeof side,"%.*s.mobile.vfxt",(int)strlen(file)-5,file);
+    if(present&&!managed&&!mg494same(current,next.source))return MG521_SKIP;
     int hasSide=mg494stamp(src,side,&next.side);
     if(managed&&mg494same(next.source,proof->source)&&
        ((hasSide==1&&mg494same(next.side,proof->side))||
         (hasSide==0&&!proof->side.bytes)))return MG521_CACHED;
 
-    uint8_t *raw=mg521read(src,file,next.source),*tex=NULL,*joined=NULL,*prior=NULL;
+    uint8_t *raw=mg521read(src,file,next.source),*tex=NULL,*joined=NULL;
     size_t length=0;
     MG251Span model={raw,(size_t)next.source.bytes};
     MG261Change change;
@@ -89,15 +106,12 @@ static inline int mg521file(int dst,int src,int bundle,const char *file,MG521Pro
         }
     }
     free(tex);tex=NULL;
-    if(managed){
-        prior=mg521read(dst,file,current);
-        if(!prior)goto done;
-    }
-    if(!mg521unchanged(src,file,next.source)||!mg521unchanged(dst,file,current)||
+    free(raw);raw=NULL;
+    if(!mg521unchanged(src,file,next.source)||(present?!mg521unchanged(dst,file,current):mg221has(dst,file))||
        (hasSide==1&&!mg521unchanged(src,side,next.side)))goto done;
-    // mg485install writes a temporary file and swaps the name, never the
+    // mg54install writes a temporary file and swaps the name, never the
     // contents of a shared inode. Restore the previous name on failure.
-    if(!mg485install(dst,src,file,joined,length,&change,prior,managed?(size_t)current.bytes:0))goto done;
+    if(!mg54install(dst,src,file,joined,length,&change,NULL,0,managed?&current:NULL))goto done;
     // Detaching a hard link changes the source's ctime, not its identity,
     // size or modification time.
     if(!mg261same(dst,file,&change.installed)||
@@ -108,14 +122,21 @@ static inline int mg521file(int dst,int src,int bundle,const char *file,MG521Pro
        sourceAfter.modified.tv_sec!=next.source.modified.tv_sec||
        sourceAfter.modified.tv_nsec!=next.source.modified.tv_nsec||
        (hasSide==1&&!mg521unchanged(src,side,next.side))||
-       !mg485commit(dst,&change)){
+       (!pending&&!mg485commit(dst,&change))){
         mg261restore(dst,src,&change);
         goto done;
     }
+    if(pending)*pending=change;
     next.source=sourceAfter;
     *proof=next;
     status=MG521_WRITTEN;
 done:
-    free(raw);free(tex);free(joined);free(prior);
+    free(raw);free(tex);free(joined);
     return status;
+}
+
+// Only replace the raw alias or the exact output from a prior pass.
+static inline int mg521file(int dst,int src,int bundle,const char *file,MG521Proof *proof){
+    if(!proof||!mg521name(file)||mg221has(bundle,file))return MG521_SKIP;
+    return mg54paired(dst,src,file,proof,NULL);
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <stdlib.h>
 #include "MagiaPaths221.h"
+#include "MagiaEffectCache494.h"
 typedef struct {
     char file[129],backup[64];
     int missing;
@@ -29,8 +30,15 @@ static inline int mg485matches(int dir,const char *file,const struct stat *st,co
     close(fd);
     return ok;
 }
-static inline int mg485install(int dir,int src,const char *file,const void *data,size_t length,
-                              MG261Change *change,const void *legacy,size_t legacySize){
+static inline int mg54owned(int dir,const char *file,const MG494Stamp *previous){
+    MG494Stamp current={0};
+    return previous&&mg494stamp(dir,file,&current)==1&&mg494same(*previous,current);
+}
+// Converted files already have a verified identity. Check it on both sides
+// of the temporary write instead of retaining another complete legacy DDS.
+static inline int mg54install(int dir,int src,const char *file,const void *data,size_t length,
+                              MG261Change *change,const void *legacy,size_t legacySize,
+                              const MG494Stamp *previous){
     if(dir<0||!data||!length||!mg221safe(file)||strlen(file)>128||strchr(file,'/'))return 0;
     struct stat a={0},b={0};
     int source=src>=0&&!fstatat(src,file,&a,AT_SYMLINK_NOFOLLOW);
@@ -39,7 +47,8 @@ static inline int mg485install(int dir,int src,const char *file,const void *data
     int missing=fstatat(dir,file,&b,AT_SYMLINK_NOFOLLOW)!=0;
     if(missing&&(errno!=ENOENT||!source))return 0;
     int detached=!missing&&(!source||a.st_dev!=b.st_dev||a.st_ino!=b.st_ino);
-    if(detached&&(!change||!mg485matches(dir,file,&b,legacy,legacySize)))return 0;
+    if(previous&&(!detached||!mg54owned(dir,file,previous)))return 0;
+    if(detached&&(!change||(!previous&&!mg485matches(dir,file,&b,legacy,legacySize))))return 0;
     if(change)memset(change,0,sizeof *change);
     char tmp[64];snprintf(tmp,sizeof tmp,".mg251-%08x",arc4random());
     int fd=openat(dir,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -58,6 +67,7 @@ static inline int mg485install(int dir,int src,const char *file,const void *data
         strcpy(change->file,file);
     }
     if(close(fd))ok=0;
+    if(ok&&previous&&!mg54owned(dir,file,previous))ok=0;
     int saved=0;
     if(ok&&detached){
         snprintf(change->backup,sizeof change->backup,".mg485-%08x-%08x",arc4random(),arc4random());
@@ -69,6 +79,10 @@ static inline int mg485install(int dir,int src,const char *file,const void *data
     if(!ok&&saved)unlinkat(dir,change->backup,0);
     unlinkat(dir,tmp,0);
     return ok;
+}
+static inline int mg485install(int dir,int src,const char *file,const void *data,size_t length,
+                              MG261Change *change,const void *legacy,size_t legacySize){
+    return mg54install(dir,src,file,data,length,change,legacy,legacySize,NULL);
 }
 static inline int mg261alias(int dir,int src,const char *file,const void *data,size_t length,MG261Change *change){
     return mg485install(dir,src,file,data,length,change,NULL,0);

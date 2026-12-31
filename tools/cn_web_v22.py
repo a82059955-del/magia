@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 from cn_web_v17 import once
 from cn_session32 import API, GUARD, MENU
-from cn_web_v21 import stage as previous, between, DRAW
+from cn_web_v21 import stage as previous, between, DRAW, MEDIA
 
 DRAW22=between(DRAW,'b.setWebView(!1);','if(!done)timer=',r'''var sent=false;
 function start22(ready){
@@ -22,24 +22,67 @@ try{
 }catch(_){finish(true)}'''
 DRAW22=DRAW22.replace('mg21_draw','mg22_draw').replace('if(fallback)b.', 'if(fallback&&sent)b.').replace('cleanup();b.end','cleanup();if(sent)b.end')
 
-MOVIE=r""" // CN registers pushSceneMovie (351) but no 353.
+MOVIE=r"""
+/* MG22_MEDIA */
+let mgMovie54=null
+function mgMedia21(c){
+ // The native movie scene is shared by regular and transformation movies.
+ // Cancel its old watchdog before dispatch, including on explicit pop.
+ if(/^game:(231|233|352)(?:,|$)/.test(c)){
+   if(!/^game:233(?:,|$)/.test(c))mgMovie54?.()
+   return window.__mgDisplay20?.(c)===true
+ }
+ if(!/^game:(351|353|361),/.test(c))return false
+ mgMovie54?.()
+ const page=location.href,div=window.jQuery?.('#commandDiv')
+ let timer,misses=0,sent=false
+ function release(){
+   if(mgMovie54!==release)return
+   mgMovie54=null
+   clearTimeout(timer)
+   div?.off('.mgMovie21')
+   window.removeEventListener('hashchange',release)
+   window.removeEventListener('pagehide',release)
+ }
+ function current(){
+   if(mgMovie54!==release)return false
+   // A view may replace #commandDiv's handlers without changing the URL.
+   if(location.href===page&&div?.[0]===window.jQuery?.('#commandDiv')?.[0]&&
+      div?.triggerHandler('mgMovieOwner54')===release)return true
+   release()
+   return false
+ }
+ function recover(){
+   if(!current())return
+   release()
+   // Rejection and an absent layer both leave nothing for game:352 to pop.
+   window.gameCommand('game:400,true')
+   window.nativeCallback?.({})
+   window.iosGame?.notice?.('影片未能播放，请检查本地影片文件')
+ }
+ async function check(){
+   if(!current())return
+   let visible
+   try{visible=await window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'movie'})}
+   catch{visible=-1}
+   if(!current())return
+   // Layer 21 owns playback. Elapsed time alone must never cut a movie short.
+   misses=visible===0?misses+1:0
+   if(misses===2)return recover()
+   timer=setTimeout(check,misses?3000:60000)
+ }
+ mgMovie54=release
+ div?.on('mgMovieOwner54.mgMovie21',()=>release)
+ div?.one('nativeCallback.mgMovie21',release)
+ window.addEventListener('hashchange',release)
+ window.addEventListener('pagehide',release)
+ // CN registers pushSceneMovie (351) but no 353.
  if(c.startsWith('game:353,'))c='game:351,'+c.slice(9)
  const opening=c==='game:351,resource/movie/other/op_movie3.usm'
- const sent=window.__mgDisplay20?.(c)===true
- if(!done)timer=setTimeout(recover,sent?240000:0)
- if(opening&&sent&&!done){
-   let misses=0
-   const check=async()=>{
-     if(done||location.href!==page)return
-     let visible
-     try{visible=await window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:'movie'})}
-     catch{return}
-     if(done||location.href!==page||visible!==0)return
-     if(++misses===2)return recover()
-     probe=setTimeout(check,3000)
-   }
-   probe=setTimeout(check,4000)
- }
+ try{sent=window.__mgDisplay20?.(c)===true}catch(_){}
+ if(mgMovie54===release)timer=sent?setTimeout(check,opening?4000:240000):setTimeout(recover,0)
+ return true
+}
 """
 
 def native_engine482(text):
@@ -227,10 +270,7 @@ def stage(root):
         p.write_text(once(p.read_text(encoding='utf8'),old,new),encoding='utf8')
     patch('js/gacha/GachaAnimation.js',DRAW,DRAW22)
     p=base/'entry.js'
-    s=once(p.read_text(encoding='utf8'),'MG21_MEDIA','MG22_MEDIA')
-    s=once(s,' let done=false,timer\n function release(){\n   clearTimeout(timer);done=true',
-           ' let done=false,timer,probe\n function release(){\n   clearTimeout(probe);clearTimeout(timer);done=true')
-    s=between(s,' const sent=window.__mgDisplay20?.(c)===true',' return true\n}',MOVIE)
+    s=once(p.read_text(encoding='utf8'),MEDIA,MOVIE)
     p.write_text(s,encoding='utf8')
     # An already open chapter with a single playable section has no visible
     # chapter heading to tap if the keyframe never runs in WKWebView.

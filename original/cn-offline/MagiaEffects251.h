@@ -7,7 +7,8 @@ static NSData *part251(int dir,NSString *name,off_t max){
     if(dir<0||!mg221safe(name.UTF8String)||[name containsString:@"/"])return nil;
     return read24(openat(dir,name.UTF8String,O_RDONLY|O_NONBLOCK|O_NOFOLLOW),max);
 }
-#include "MagiaAlias261.h"
+#include "MagiaEffectSource54.h"
+#include "MagiaBattleForms54.h"
 static BOOL alias251(int dir,int src,NSString *name,NSData *bytes){
     return mg261alias(dir,src,name.UTF8String,bytes.bytes,bytes.length,NULL);
 }
@@ -15,6 +16,18 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
     static MG494Cache cache;
     MG494Stamp before={0},after={0};
     const char *fileName=name.UTF8String;
+    if(fileName&&*count<64){
+        int recorded=0;
+        int pair=mg54mini(dir,src,bundle,fileName,&changes[*count],&recorded);
+        if(pair==MG521_CACHED)return YES;
+        if(pair!=MG521_SKIP){
+            BOOL ready=pair==MG521_WRITTEN;
+            if(ready)(*count)++;
+            magiaStage(@"resource",@"spfx_pair54",ready,[NSString stringWithFormat:
+                @"name=%@ result=%d recorded=%d",name,pair,recorded]);
+            return ready;
+        }
+    }
     BOOL track=battle&&fileName&&mg221safe(fileName)&&!strchr(fileName,'/')&&
         mg494current(dir,bundle,fileName,&before);
     if(track&&mg494known(&cache,before))return YES;
@@ -101,20 +114,18 @@ static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrdered
     }
     return YES;
 }
-static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle,int variant){
+static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle,int variant,int *availability){
     NSString *tag=variant==1?@"m_":variant==2?@"d_":@"";
     BOOL mini=ident!=nil;
     // 430 needs the same atlas set as battle, including pages after r0.
     // A bundle-only install may have no writable anime parent.
-    if(mini&&parent>=0){
-        int ready=mg34battle(parent,bundle,ident.UTF8String,enemy,variant);
+    if(availability)*availability=0;
+    if(mini){
+        int ready=mg54form(parent,bundle,ident.UTF8String,enemy,variant);
+        if(availability)*availability=ready;
         if(ready<0)return nil;
         magiaStage(@"resource",battle?(enemy?@"enemy_sd32":@"player_sd32"):@"mini40",ready,[ident stringByAppendingString:tag]);
         if(!ready)return nil;
-    }else if(mini){
-        if(battle||!mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r.ExportJson",ident] UTF8String])||
-           !mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.png",ident] UTF8String])||
-           !mg221has(bundle,[[NSString stringWithFormat:@"mini_%@_r0.plist",ident] UTF8String]))return nil;
     }else if(parent<0||!mg22prepare(parent,NULL,bundle)||!mg22backImage(parent))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
@@ -126,7 +137,11 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     BOOL ok=YES;
     for(NSString *cfg in configs){
         if(!config251(dir,src,bundle,cfg,effects)){
-            magiaStage(@"resource",@"spfx_config251",NO,cfg);
+            // These skeletons declare no SparkGear file in either the pack
+            // or CN manifest. Still honor new configs and numbered effects.
+            BOOL plain=battle&&([cfg isEqual:@"mini_699999_l.vfxj"]||[cfg isEqual:@"mini_750100_l.vfxj"])&&
+                !mg221has(bundle,cfg.UTF8String)&&!mg221has(dir,cfg.UTF8String)&&!mg221has(src,cfg.UTF8String);
+            if(!plain)magiaStage(@"resource",@"spfx_config251",NO,cfg);
             if(!battle){ok=NO;break;}
             // When a battle config cannot be parsed (e.g. 710300_l), leave
             // interpretation to CN, but prepare its exact numbered siblings.
@@ -136,6 +151,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
                 if(mg221has(bundle,file.UTF8String)||mg221has(dir,file.UTF8String)||mg221has(src,file.UTF8String))
                     [effects addObject:file];
             }
+            if(plain&&!effects.count)continue;
             ok=effects.count>0;
             magiaStage(@"resource",@"spfx_siblings34",ok,cfg);
         }
@@ -171,17 +187,17 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     return ok&&(battle||paths.count)?paths:nil;
 }
 
-// Each form has its own skeleton, atlases and rollback boundary. Never
-// substitute the base model for a missing Magia or Doppel animation.
-static NSArray *prepare251(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle){
-    NSArray *base=prepareForm34(parent,bundle,ident,enemy,battle,0);
-    if(!battle)return base;
-    NSMutableOrderedSet *all=[NSMutableOrderedSet orderedSet];
-    if(base)[all addObjectsFromArray:base];
-    BOOL found=base!=nil;
-    for(int form=1;form<=2;form++){
-        NSArray *extra=prepareForm34(parent,bundle,ident,enemy,YES,form);
-        if(extra){found=YES;[all addObjectsFromArray:extra];}
+// Finish each form's rollback boundary independently. One matching root
+// cannot short-circuit the other forms, which may live in another pack.
+static void prepareBattle54(int parent,int bundle,NSString *ident,BOOL enemy,BOOL reverse,
+                            MG54Forms *forms,NSMutableOrderedSet *paths){
+    unsigned missing=mg54missing(*forms,reverse);
+    for(int form=0;form<3;form++){
+        unsigned bit=1u<<form;
+        if(!(missing&bit))continue;
+        int available=-1;
+        NSArray *files=prepareForm34(parent,bundle,ident,reverse?!enemy:enemy,YES,form,&available);
+        mg54visit(forms,bit,available,files!=nil,reverse);
+        if(files)[paths addObjectsFromArray:files];
     }
-    return found?all.array:nil;
 }

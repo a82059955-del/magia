@@ -3,6 +3,7 @@
 #import "MagiaResources.h"
 #import "MagiaVoice23.h"
 #import "MagiaQuestEffects521.h"
+#import "MagiaMovieFrames54.h"
 #include <sqlite3.h>
 #include <zlib.h>
 #ifndef MAGIA_BUILD_ID
@@ -425,8 +426,40 @@ static BOOL publishQuest521(NSString *base,NSString *bundle,BOOL *retry){
     if(made&&![owners writeToFile:path atomically:YES])failed++;
     magiaStage(@"resource",@"quest_effects521",!invalid&&!failed,[NSString stringWithFormat:
         @"assembled=%u cached=%u invalid=%u failed=%u",made,cached,invalid,failed]);
-    if(failed&&retry)*retry=YES;
+    if((invalid||failed)&&retry)*retry=YES;
     return made>0;
+}
+// An in-place update does not change the directory mtimes in aliases51.
+// Check only previously converted quest pairs, without opening their payloads
+// or rescanning the whole resource tree. Parent changes use normal publication.
+static BOOL questChanged54(NSString *base,NSString *state){
+    NSString *path=[state stringByAppendingPathComponent:@"quest521.plist"];
+    NSDictionary *owners=[NSDictionary dictionaryWithContentsOfFile:path];
+    if(!owners.count)return NO;
+    for(NSString *prefix in @[@"",@"magica/"]){
+        NSString *parent=[prefix stringByAppendingString:@"resource/image_native/effect/"];
+        int src=mgOpen(base.fileSystemRepresentation,[parent stringByAppendingString:@"quest_v2"].UTF8String,1);
+        if(src<0)continue;
+        int dst=mgOpen(base.fileSystemRepresentation,[parent stringByAppendingString:@"quest"].UTF8String,1);
+        BOOL changed=NO;
+        for(NSString *key in owners){
+            if(![key isKindOfClass:NSString.class]||![key hasPrefix:prefix])continue;
+            const char *file=[key substringFromIndex:prefix.length].UTF8String;
+            if(!mg521name(file))continue;
+            NSData *data=owners[key];
+            MG521Proof proof={0};
+            if(![data isKindOfClass:NSData.class]||data.length!=sizeof proof)continue;
+            [data getBytes:&proof length:sizeof proof];
+            if(mg521unchanged(dst,file,proof.output)&&!mg54inputs(src,file,&proof)){
+                changed=YES;
+                break;
+            }
+        }
+        if(dst>=0)close(dst);
+        close(src);
+        if(changed)return YES;
+    }
+    return NO;
 }
 // A mini or gacha request can materialize files in a legacy directory.
 // Keep both sides of each mapping in the receipt so lost aliases still heal.
@@ -535,6 +568,37 @@ static BOOL publishPaths51(unsigned *writes,unsigned mask,BOOL *retryQuest) {
     return ok&&!movies.failed;
 }
 
+// Check only the installed mini/movie set on a cold import. Do not add a
+// directory walk, JSON parse or movie probe to the combat/render thread.
+static void movieFrames54(NSString *base){
+    for(NSString *prefix in @[@"",@"magica/"]){
+        NSString *path=[prefix stringByAppendingString:@"resource/image_native/mini"];
+        int parent=mgOpen(base.fileSystemRepresentation,path.UTF8String,1);
+        if(parent<0)continue;
+        int fd=mg221child(parent,"movie");
+        int dir=mg221child(parent,"anime_v2");
+        close(parent);
+        DIR *movies=fd>=0?fdopendir(fd):NULL;
+        if(!movies&&fd>=0)close(fd);
+        struct dirent *entry;
+        unsigned checked=0;
+        while(movies&&dir>=0&&checked<128&&(entry=readdir(movies))) @autoreleasepool {
+            char stem[11];
+            if(!mg54movieStem(entry->d_name,stem))continue;
+            checked++;
+            int movie=openat(fd,entry->d_name,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+            int valid=mg34usm(movie);
+            if(movie>=0)close(movie);
+            MGFrameInfo54 info={0,0,0,-1,-1};
+            int parsed=mg54scanFrames(dir,stem,&info);
+            magiaStage(@"resource",@"movie_frames54",parsed&&valid,[NSString stringWithFormat:
+                @"form=%s crid=%d parsed=%d events=%u movie=%u first=%d second=%d other=%u",
+                stem,valid,parsed,info.events,info.movies,info.first,info.second,info.other]);
+        }
+        if(movies)closedir(movies);
+        if(dir>=0)close(dir);
+    }
+}
 static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
     static dispatch_queue_t queue;
     static dispatch_once_t once;
@@ -544,7 +608,7 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
         if(!slim)publishPaths51(&writes,MGAll52,NULL);
         // On a warm split launch the image reader already walks the same six
         // safe locations on demand. No reason to enumerate the entire tree.
-        if(!indexed)magiaWebIndexBuild();
+        if(!indexed){magiaWebIndexBuild();movieFrames54(basePath());}
         scan(changed||writes,slim);
     }});
 }
@@ -567,6 +631,7 @@ BOOL magiaPublish51(BOOL changed) {
         // Retry transient publication failures without rescanning unrelated
         // families or preventing the user from opening the game.
         if([receipt[@"retryQuest521"] isEqual:@YES])mask|=1u<<1;
+        if(!(mask&(1u<<1))&&questChanged54(base,state))mask|=1u<<1;
     }
     BOOL cached=!mask;
     if(!cached){

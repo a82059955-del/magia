@@ -164,7 +164,10 @@ static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
 extern "C" int magiaMovieVisible22(void) {
     void *manager = api.manager ? *api.manager : nullptr;
     if (!manager || !api.exists || !api.visible) return -1;
-    return api.exists(manager,21) && api.visible(manager,21) ? 1 : 0;
+    // Only an absent layer may trigger web recovery. A hidden native movie
+    // still owns its decoder and callback during scene transitions.
+    if (!api.exists(manager,21)) return 0;
+    return api.visible(manager,21) ? 1 : -1;
 }
 
 // A hidden quest layer still belongs to the result view. Unknown state

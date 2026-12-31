@@ -76,7 +76,7 @@ assert(!JSON.stringify(traces).includes('private'))
  const saved=JSON.stringify(payload)
  const row={userQuestBattleResultId:'offline-progress-4',questBattleId:10110101,recoveryEpoch:0,preparationOnly:true}
  const w={__mgQuestWK:true,__MAGIA_OFFLINE_DOCUMENT__:true,location:{...ctx.location,hash:"#/MyPage"},navigator:{},
-  gameCommand:c=>original.push(c),webkit:{messageHandlers:{mgWebVisibility15:{postMessage:v=>visibility.push(v)},magiaPacks:{async postMessage(m){models.push(m.op+":"+m.id);return 1}},mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
+  gameCommand:c=>original.push(c),webkit:{messageHandlers:{mgWebVisibility15:{postMessage:v=>visibility.push(v)},magiaPacks:{async postMessage(m){models.push(m.op+":"+m.id+":"+m.forms);return 1}},mgTrace17:{postMessage(){}},gameCommand:{postMessage:c=>native.push(c)}}},
   addEventListener(){},setTimeout(){},clearTimeout(){},MutationObserver:ctx.MutationObserver,
   document:{open(){},getElementById(){},addEventListener(){}},
   iosGame:{checkPreparation:()=>row,canCancelPreparation:p=>p.preparationOnly,ordinaryPaid:()=>false,
@@ -101,7 +101,7 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.deepEqual(native,[entered])
  const get='/magica/api/quest/native/get',end='/magica/api/quest/native/result/send'
  const out=JSON.parse(await w.__mgBattleAPI(get,'{}')).body
- assert.deepEqual(models,['playerMini:150200','playerMini:150209','playerMini:710200','enemyMini:710200'])
+ assert.deepEqual(models,['playerMini:150200:3','playerMini:150209:4','playerMini:710200:1','enemyMini:710200:1'])
  assert.deepEqual(out.fieldArtList,[{artList:[3],artId1:3}])
  assert.deepEqual(out.memoriaList,[{type:'STARTUP',memoriaId:10,artList:[2]}])
  assert.deepEqual(out.playerList[0].memoriaList,[10])

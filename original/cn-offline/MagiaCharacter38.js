@@ -316,36 +316,60 @@ async function mgLoad44(src,options){
      }
    }
  }
- try{return await from(src)}catch(error){
-   if(typeof src!=='string'||!src.endsWith('/model.model3.json'))throw error
-   const response=await fetch(src)
-   if(!response.ok)throw error
-   const json=await response.json(),refs=json.FileReferences
-   if(!Array.isArray(refs?.Textures)||refs.Textures.length<2)throw error
-   const id=src.split('/').at(-2)
+ // 220100 has previously shipped with an unused second page. For this
+ // descriptor inspect the installed moc before starting texture requests.
+ // Only the moc can decide, including after the user updates a costume.
+ if(typeof src!=='string'||!src.endsWith('/model.model3.json'))return from(src)
+ const id=src.split('/').at(-2),preflight=id==='220100'
+ let original
+ if(!preflight){
+   try{return await from(src)}catch(error){original=error}
+ }
+ async function inspect(){
+   // The first home load can arrive before the Cubism runtime is ready.
+   await PIXI.live2d.Live2DFactory?.runtimes?.[0]?.ready?.()
    const core=window.Live2DCubismCore
-   if(!core||refs.Moc!=='model.moc3')throw error
+   if(!core)return
+   const response=await fetch(src)
+   if(!response.ok)return
+   const json=await response.json(),refs=json.FileReferences
+   if(!Array.isArray(refs?.Textures)||refs.Textures.length<2||refs.Moc!=='model.moc3')return
    const data=await fetch(new URL(refs.Moc,src))
-   if(!data.ok)throw error
+   if(!data.ok)return
    const moc=core.Moc.fromArrayBuffer(await data.arrayBuffer())
    let model,count=0
    try{
      model=core.Model.fromMoc(moc)
      const indices=model.drawables.textureIndices
-     if(!indices.length)throw error
+     if(!indices.length)return
      for(const i of indices){
-       if(!Number.isInteger(i)||i<0||i>=refs.Textures.length)throw error
+       if(!Number.isInteger(i)||i<0||i>=refs.Textures.length)return
        count=Math.max(count,i+1)
      }
    }finally{model?.release();moc?._release()}
-   if(!count||count>=refs.Textures.length){
-     window.__mgStory18?.('failed','atlas44_'+id,count)
-     throw error
+   if(!count||count>=refs.Textures.length)return
+   const FileReferences={...refs,Textures:refs.Textures.slice(0,count)}
+   return new PIXI.live2d.Cubism4ModelSettings({...json,FileReferences,url:src})
+ }
+ let retry=false
+ let settings=await inspect().catch(()=>{retry=true;return null})
+ // Reuse the standard loader for updated models and unsupported descriptors.
+ // A referenced page that is genuinely missing must still fail the load.
+ if(!settings&&original)throw original
+ try{
+   let actor
+   try{actor=await from(settings||src)}catch(error){
+     if(!preflight||!retry)throw error
+     settings=await inspect().catch(()=>null)
+     if(!settings)throw error
+     actor=await from(settings)
    }
-   refs.Textures=refs.Textures.slice(0,count)
-   const actor=await from(new PIXI.live2d.Cubism4ModelSettings({...json,url:src}))
-   window.__mgStory18?.('loaded','atlas44_'+id,count)
+   if(settings||preflight)window.__mgStory18?.('loaded',id+'_atlas54',
+     settings?.textures?.length??settings?.FileReferences?.Textures?.length??actor?.textures?.length??0)
    return actor
+ }catch(error){
+   window.__mgStory18?.('failed',id+'_atlas54',0)
+   throw error
  }
 }
 const mgPending521=new WeakMap()

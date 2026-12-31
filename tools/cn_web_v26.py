@@ -835,10 +835,7 @@ const mgQuest52=(()=>{""")
        const d=JSON.parse(c.slice(9)),k=d.voice||d.key
        mgCharacter38.stop();pose(k,d.id)
      }""")
-    s=once(s,"   if(engine.renderer.gl?.isContextLost())return","""   if(engine.renderer.gl?.isContextLost()){
-     if(retry<24)homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)
-     return
-   }""")
+    s=once(s,"   if(engine.renderer.gl?.isContextLost())return","   if(engine.renderer.gl?.isContextLost())return retryHome54(retry)")
     s=once(s,"       engine.view.addEventListener('webglcontextlost',()=>{engine.view.remove();portrait()})","""       engine.view.addEventListener('webglcontextlost',event=>{
          event.preventDefault();engine.stop()
          if(inHome()){engine.view.hidden=true;portrait()}
@@ -848,16 +845,34 @@ const mgQuest52=(()=>{""")
          host.style.background='none';host.dataset.render='live'
          requestAnimationFrame(()=>window.mgHomeRefresh23())
        })""")
-    s=once(s,"   if(!target||target.dataset.pending==='yes'||!target.clientWidth||!target.clientHeight){","""   if(target&&target!==host&&target.dataset.pending==='yes')delete target.dataset.pending
-   if(!target||target.dataset.pending==='yes'||!target.clientWidth||!target.clientHeight){""")
+    s=once(s,"""   if(!target||target.dataset.pending==='yes'||!target.clientWidth||!target.clientHeight){
+     if(retry<24)homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)
+     return
+   }""","""   if(target&&target!==host&&target.dataset.pending==='yes')delete target.dataset.pending
+   if(!target||target.dataset.pending==='yes'||!target.clientWidth||!target.clientHeight)return retryHome54(retry)""")
     s=once(s,"   view.style.display='block'","""   view.style.setProperty('display','block','important')
    view.style.setProperty('visibility','visible','important')
    view.style.setProperty('opacity','1','important')""")
     s=once(s,"   engine.view.style.visibility='visible'\n   engine.view.style.opacity='1'","   actor.visible=true;actor.alpha=1")
-    s=once(s,"   if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)","""   const rect=view.getBoundingClientRect()
-   if(rect.width&&rect.height&&actor.worldAlpha){
-     if(retry)window.__mgStory18?.('homeCanvas',active,Math.round(rect.width))
-   }else if(retry<24)""")
+    s=once(s," window.mgHomeRefresh23=(retry=0)=>{",""" let reported54=-1
+ function retryHome54(retry){
+   const owner=seq
+   if(retry<24)homeTimer25=setTimeout(()=>{
+     if(owner===seq)window.mgHomeRefresh23(retry+1)
+   },100)
+   else if(inHome()&&host.dataset.render==='live'&&host.dataset.pending!=='yes'){
+     reported54=-1
+     window.__mgStory18?.('homeLost',active,0)
+   }
+ }
+ window.mgHomeRefresh23=(retry=0)=>{""")
+    s=once(s,"""   if(target.clientWidth&&view.getBoundingClientRect().width===0&&retry<24)
+     homeTimer25=setTimeout(()=>window.mgHomeRefresh23(retry+1),100)""","""   const rect=view.getBoundingClientRect()
+   if(view.isConnected&&rect.width>0&&rect.height>0&&actor.visible&&actor.worldAlpha>0&&
+      getComputedStyle(view).visibility!=='hidden'){
+     if(reported54!==seq||retry)window.__mgStory18?.('homeCanvas',active,Math.round(rect.width))
+     reported54=seq
+   }else retryHome54(retry)""")
     s=once(s,"   if(host!==target){host=target;tap=0;engine?.view.remove()}","""   if(host!==target){
      if(host){delete host.dataset.pending;delete host.dataset.render}
      host=target;tap=0;engine?.view.remove()

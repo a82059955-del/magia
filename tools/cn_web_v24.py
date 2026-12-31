@@ -11,10 +11,6 @@ def stage(root,audit=True):
      requestAnimationFrame(()=>{
        if(request!==seq||!inHome())return
        window.mgHomeRefresh23()
-       const v=engine.view,rect=v.getBoundingClientRect()
-       const visible=v.isConnected&&rect.width>0&&rect.height>0&&!engine.renderer.gl?.isContextLost()&&
-         actor?.visible&&actor.worldAlpha>0&&getComputedStyle(v).visibility!=='hidden'
-       window.__mgStory18?.(visible?'homeCanvas':'homeLost',id,Math.round(rect.width))
      })""")
     p.write_text(s)
     if audit:

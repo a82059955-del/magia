@@ -12,6 +12,31 @@ static inline int mg34usm(int fd){
     return fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>32&&
         pread(fd,sig,4,0)==4&&!memcmp(sig,"CRID",4);
 }
+// Flat USMs in the data volumes are replaced by rename on reimport. CRI
+// opens high/low directly, so an old hard link would outlive the old movie.
+// Run after invalidating the alias receipt, while the flat name still exists.
+// The next mg34movies pass can rebuild links even after an interrupted import.
+static inline int mg54dropMovieLinks(int dir,const char *name,const struct stat *old){
+    if(old->st_nlink<2)return 1;
+    const char *quality[]={"high","low"};
+    for(int i=0;i<2;i++){
+        int child=mg221child(dir,quality[i]);
+        if(child<0){
+            if(errno==ENOENT||errno==ENOTDIR||errno==ELOOP)continue;
+            return 0;
+        }
+        struct stat st;
+        int error=0;
+        if(fstatat(child,name,&st,AT_SYMLINK_NOFOLLOW)){
+            if(errno!=ENOENT)error=errno;
+        }else if(S_ISREG(st.st_mode)&&st.st_dev==old->st_dev&&st.st_ino==old->st_ino){
+            if(unlinkat(child,name,0)&&errno!=ENOENT)error=errno;
+        }
+        close(child);
+        if(error){errno=error;return 0;}
+    }
+    return 1;
+}
 static inline void mg34movies(const char *base,const char *prefix,const char *bundle,
                               const char *group,MG221Stats *stats){
     char path[96];

@@ -577,9 +577,12 @@
     if(!packs?.postMessage)return;
     const requests=new Map();
     function collect(unit,op){
-      for(const key of ['miniCharId','miniMagiaId','miniDoppelId']){
+      for(const [bit,key] of [[1,'miniCharId'],[2,'miniMagiaId'],[4,'miniDoppelId']]){
         const id=String(unit?.[key]);
-        if(/^[1-9][0-9]{5}$/.test(id))requests.set(op+id,{key:'22',op,id});
+        if(!/^[1-9][0-9]{5}$/.test(id))continue;
+        const request=requests.get(op+id)||{key:'22',op,id,forms:0};
+        request.forms|=bit;
+        requests.set(op+id,request);
       }
     }
     for(const player of data.playerList||[])collect(player,'playerMini');

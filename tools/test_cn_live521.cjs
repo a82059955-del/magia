@@ -106,6 +106,20 @@ async function main(){
  assert.equal(Ticker.shared.count,0)
  idle.destroy({texture:true,baseTexture:true})
  clean()
+ // The shipped test moc really uses 0,1,2. A fourth, unused slot is
+ // safe to ignore even on the first load. Never hide a used missing page.
+ const extra=base.replace('100100','220100')
+ let pages=['first.png','second.png','third.png','missing.png']
+ ctx.fetch=async()=>({ok:true,json:async()=>descriptor(pages),arrayBuffer:async()=>raw()})
+ const actor=await ctx.mgLoad44(extra+'model.model3.json',options)
+ assert.equal(actor.textures.length,3)
+ assert(!requests.has(extra+'missing.png'))
+ actor.destroy({texture:true,baseTexture:true})
+ clean()
+ pages=['first.png','second.png','missing.png','third.png']
+ await assert.rejects(ctx.mgLoad44(extra+'model.model3.json',options),/atlas missing/)
+ assert.equal(requests.get(extra+'missing.png'),1)
+ clean()
  console.log('V52.1 SDK ticker, Cubism moc/model release, failed atlas, concurrent sharing and retry passed')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

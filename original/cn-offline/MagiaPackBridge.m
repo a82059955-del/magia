@@ -158,18 +158,35 @@ static id packRequest(NSDictionary *body) {
         int bundle=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
             mini?"resource/image_native/mini/anime":"resource/image_native/scene/gacha",1);
         NSArray *paths=nil;
-        for(NSString *root in roots()){
-            for(NSString *prefix in @[@"madomagi/resource/image_native/",@"madomagi/magica/resource/image_native/"]){
-                NSString *path=[prefix stringByAppendingString:mini?@"mini":@"scene"];
-                int parent=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
-                if(parent<0)continue;
-                paths=prepare251(parent,bundle,ident,enemy,battle);
-                close(parent);
-                if(paths)break;
+        unsigned requested=battle&&numberInRange(body[@"forms"],7)?[body[@"forms"] unsignedIntValue]:0;
+        if(!requested)requested=1;
+        MG54Forms forms={0};
+        NSMutableOrderedSet *all=battle?[NSMutableOrderedSet orderedSet]:nil;
+        for(int pass=0;pass<(battle?2:1);pass++){
+            if(battle&&!mg54missing(forms,pass))break;
+            for(NSString *root in roots()){
+                for(NSString *prefix in @[@"madomagi/resource/image_native/",@"madomagi/magica/resource/image_native/"]){
+                    NSString *path=[prefix stringByAppendingString:mini?@"mini":@"scene"];
+                    int parent=mgOpen(root.fileSystemRepresentation,path.UTF8String,1);
+                    if(parent<0)continue;
+                    if(battle)prepareBattle54(parent,bundle,ident,enemy,pass,&forms,all);
+                    else paths=prepareForm34(parent,bundle,ident,NO,NO,0,NULL);
+                    close(parent);
+                    if(paths||(battle&&!mg54missing(forms,pass)))break;
+                }
+                if(paths||(battle&&!mg54missing(forms,pass)))break;
             }
-            if(paths)break;
+            if(!paths&&mini&&bundle>=0){
+                if(battle)prepareBattle54(-1,bundle,ident,enemy,pass,&forms,all);
+                else paths=prepareForm34(-1,bundle,ident,NO,NO,0,NULL);
+            }
         }
-        if(!paths&&mini&&!battle&&bundle>=0)paths=prepare251(-1,bundle,ident,NO,NO);
+        if(battle){
+            if(mg54ready(forms,requested))paths=all.array;
+            magiaStage(@"resource",@"battle_forms54",paths!=nil,[NSString stringWithFormat:
+                @"id=%@ enemy=%d requested=%u present=%u ready=%u flipped=%u",
+                ident,enemy,requested,forms.present,forms.ready,forms.flipped]);
+        }
         if(bundle>=0)close(bundle);
         magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
         return @(paths!=nil);
