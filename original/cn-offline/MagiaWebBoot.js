@@ -264,6 +264,13 @@
     const enemies=Array.isArray(data.waveList)?data.waveList.flatMap(w=>w?.enemyList||[]).filter(Boolean):[];
     const units=players.concat(enemies),mapped=new Map();
     function nativeHit(a){
+      // Only the three known, guaranteed markers have a private CN trigger.
+      // A different duration, target or effect needs a new compatibility check.
+      if(a?.sub==='IMITATE_ATTRIBUTE'){
+        if(![610220700,610320700,630220700].includes(a.artId)||
+           a.target!==(a.artId===610320700?'ALL':'SELF')||a.turn!==(a.artId===630220700?3:1)||
+           (a.growPoint??0)!==0||(a.effect??0)!==0)return false;
+      }
       return active===true && a?.code==='CONDITION_GOOD' && hits?.[a.artId]===a.sub &&
         a.rate===1000 && (['NO_COST_CHARGE','IMITATE_ATTRIBUTE'].includes(a.sub)||
           (Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000)) &&
@@ -308,9 +315,12 @@
         // LIMITED is the native Connect receiver check (e.g. art 9056).
         // Keep CONNECT for a mono team. Never retarget the disc to all allies.
         if(!players.length||enemies.some(u=>u.connectId!=null&&u.connectId===skill.connectId))return false;
+        const casters=players.filter(u=>u.connectId===skill.connectId);
+        const matches=players.filter(u=>u.align===element&&(casters.length!==1||u!==casters[0]));
+        if(!matches.length&&casters.length&&Number.isSafeInteger(skill.connectId)&&
+           players.every(u=>['FIRE','WATER','TIMBER','LIGHT','DARK','VOID'].includes(u.align)))
+          return 'noReceiver53';
         if(!players.every(u=>u.align===element)){
-          const casters=players.filter(u=>u.connectId===skill.connectId);
-          const matches=players.filter(u=>u.align===element&&(casters.length!==1||u!==casters[0]));
           if(!matches.length||matches.some(u=>!Number.isSafeInteger(u.charId)||u.charId<=0))return false;
           const ids=new Set(matches.map(u=>String(u.charId)));
           if(players.some(u=>ids.has(String(u.charId))&&u.align!==element))return false;
@@ -364,7 +374,13 @@
             const art=arts.get(String(key));
             if(!art){trace('missing',key);return false}
             if(Object.prototype.hasOwnProperty.call(suspect32,art.code)&&suspect32[art.code].test(art.sub)){
-              if(nativeAttack(art,list,skill))return true;
+              const attack=nativeAttack(art,list,skill);
+              if(attack===true)return true;
+              if(attack==='noReceiver53'){
+                isolated37.add(String(key));
+                trace(attack,key);
+                return false;
+              }
               const modifier=hits?.[art.artId];
               if(active===true&&modifier?.sub===art.sub&&modifier?.effect===art.effect&&
                  (art.code==='DEBUFF'||art.code==='CONDITION_BAD')&&!art.growPoint){
@@ -382,6 +398,7 @@
                 if(art.sub==='IMITATE_ATTRIBUTE'){
                   projected.effect=1;
                   projected.growPoint=0;
+                  trace('superior53',key);
                 }
                 mapped.set(String(key),projected);
                 return true;

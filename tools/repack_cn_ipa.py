@@ -103,18 +103,20 @@ def repack(root,patched_bin,dylib,out):
     overrides={}
     skip=set()
     index=None
+    publish=None
+    slim=extra and '--web-v31' in sys.argv[6:] and '--slim51' in sys.argv[6:]
     folder=Path(out).resolve().parent
     if extra and "--web-v31" in sys.argv[6:]:
         from cn_sd44 import native44,verify_native44
         app_prefix=os.path.relpath(app,root)+'/'
         overrides=native44(app_prefix)
-        if '--slim51' in sys.argv[6:]:
-            from cn_base51 import load_base,validate_base
-            from cn_split51 import stage51
+        if slim:
+            from cn_cache53 import prepare_split
             base=sys.argv[sys.argv.index('--slim51')+1]
-            index=load_base(Path(base))
-            validate_base(index)
-            skip={app_prefix+k for k in stage51(app,index,folder,os.environ.get('MG_PREVIOUS51'))}
+            cache=Path(sys.argv[sys.argv.index('--cache53')+1]) if '--cache53' in sys.argv[6:] else None
+            removed,index,publish=prepare_split(app,base,folder,os.environ.get('MG_PREVIOUS51'),
+                                                cache,os.environ.get('MG_VERIFY51')=='1')
+            skip={app_prefix+k for k in removed}
             if skip.intersection(overrides):
                 raise ValueError('SD44 override selected for removal')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -143,15 +145,20 @@ def repack(root,patched_bin,dylib,out):
             native_backgrounds24(z,root,app,skip)
             for path,key in overrides.items():
                 z.write(os.path.join(extra_dst,'updates43',key),path)
-    if overrides:
+    if extra and "--web-v31" in sys.argv[6:]:
         with zipfile.ZipFile(out) as staged:
+            from cn_resources43 import verify43
             verify_native44(staged,app_prefix)
-            if index is not None:
+            prefix=app_prefix+'offline-web/www/magica/'
+            if slim:
                 from cn_split51 import verify51
-                from cn_resources43 import verify43
-                prefix=app_prefix+'offline-web/www/magica/'
                 verify51(staged,prefix,folder,index)
-                verify43(staged,prefix)
+            verify43(staged,prefix)
+        if publish:
+            if '--defer-cache53' in sys.argv[6:]:
+                publish(folder/'split53.pending')
+            else:
+                publish()
     print(f'输出: {out} ({os.path.getsize(out)} 字节)')
 
 if __name__ == '__main__':

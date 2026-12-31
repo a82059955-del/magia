@@ -70,11 +70,16 @@ def _selected(path):
     return path.parent.resolve(strict=True)/path.name
 
 
-@contextmanager
-def _regular(path):
-    info = path.lstat()
+def _regular_stat(path):
+    info = os.lstat(path)
     if not stat.S_ISREG(info.st_mode):
         raise ValueError(f'Non-regular resource {path}')
+    return info
+
+
+@contextmanager
+def _regular(path):
+    info = _regular_stat(path)
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), 'rb') as stream:
         if not os.path.samestat(info, os.fstat(stream.fileno())):
@@ -112,45 +117,55 @@ def _error(error):
     raise error
 
 
-def _scan_tree(root):
-    index = {}
-    total = 0
+def _tree_files(root):
+    """Enumerate identical inputs in deterministic order for hashing and cache lookup."""
     tops = {'.': ('resource', 'package', 'magica'), 'magica': ('resource',),
             'magica/resource': ('image_web',)}
     for directory, dirs, files in os.walk(root, onerror=_error, followlinks=False):
         current = Path(directory)
         # Only descend into directories used by the 15-pack merge.
-        children = tops.get(current.relative_to(root).as_posix())
-        dirs[:] = [n for n in dirs if not n.startswith('.') and n != '__MACOSX'
-                   and (children is None or n in children)]
+        relative = current.relative_to(root).as_posix()
+        children = tops.get(relative)
+        dirs[:] = sorted(n for n in dirs if not n.startswith('.') and n != '__MACOSX'
+                         and (children is None or n in children))
         for name in dirs:
             if (current/name).is_symlink():
                 raise ValueError(f'Linked base directory {current/name}')
-        for name in files:
-            path = current/name
-            key = path.relative_to(root).as_posix()
+        for name in sorted(files):
+            key = name if relative == '.' else relative+'/'+name
             if children and name in children:
-                raise ValueError(f'Expected a real resource directory: {path}')
+                raise ValueError(f'Expected a real resource directory: {current/name}')
             if not _included(key):
                 continue
             _check_name(key)
-            with _regular(path) as (f, size):
-                total += size
-                if total > MAX_BYTES or len(index) >= MAX_FILES:
-                    raise ValueError('Base exceeds the supported scan size')
-                index[key] = _hash(f, size, key)
+            yield key, os.path.join(directory, name)
+
+
+def _scan_tree(root):
+    index = {}
+    total = 0
+    for key, path in _tree_files(root):
+        with _regular(path) as (f, size):
+            total += size
+            if total > MAX_BYTES or len(index) >= MAX_FILES:
+                raise ValueError('Base exceeds the supported scan size')
+            index[key] = _hash(f, size, key)
     return index
 
 
-def _scan_packs(root):
+def _pack_files(root):
     for name in PACKS:
         path = root/name
         if path.is_symlink() or not path.is_file():
             raise ValueError(f'Missing or linked ZIP: {name}')
+    return [(name, root/name) for name in PACKS]
+
+
+def _scan_packs(root):
     index = {}
     total = count = 0
-    for name in PACKS:
-        with _regular(root/name) as (raw, _), ZipFile(raw) as pack:
+    for name, archive in _pack_files(root):
+        with _regular(archive) as (raw, _), ZipFile(raw) as pack:
             for member in pack.infolist():
                 path = member.orig_filename
                 _check_name(path.removesuffix('/'))
@@ -205,9 +220,52 @@ def _manifest(index):
     return {'format': FORMAT, 'sha256': digest.hexdigest(), 'files': index}
 
 
-def load_base(path: Path) -> Index:
+def _source(path):
     path = _selected(path)
     if path.is_file():
+        return 'index', path
+    if not path.is_dir():
+        raise ValueError(f'Base not found: {path}')
+    if all((path/name).is_file() for name in PACKS):
+        return 'packs', path
+    child = path/'madomagi'
+    if child.is_symlink():
+        raise ValueError(f'Linked resource root: {child}')
+    if child.is_dir():
+        return 'tree', child
+    if path.name != 'madomagi' and not (path/'madomagi.db').is_file():
+        return 'packs', path
+    return 'tree', path
+
+
+def base_fingerprint(path: Path) -> str:
+    """Local build-cache key only. The release basis still comes from the SHA-256 index."""
+    kind, root = _source(path)
+    if kind == 'index':
+        files = [('base51.json', root)]
+    elif kind == 'packs':
+        files = _pack_files(root)
+    else:
+        files = _tree_files(root)
+    digest = sha256((kind+'\n').encode())
+    total = 0
+    for count, (key, file) in enumerate(files, 1):
+        st = _regular_stat(file)
+        total += st.st_size
+        if kind == 'index' and total > MAX_JSON:
+            raise ValueError('Oversized base51 JSON index')
+        if kind == 'tree' and (count > MAX_FILES or total > MAX_BYTES):
+            raise ValueError('Base exceeds the supported scan size')
+        # Track replacements and in-place edits even when mtime is restored.
+        # Opening the source later can change atime, so never include it.
+        digest.update(f'{key}\t{st.st_dev}\t{st.st_ino}\t{st.st_size}\t'
+                      f'{st.st_mtime_ns}\t{st.st_ctime_ns}\n'.encode('utf8'))
+    return digest.hexdigest()
+
+
+def load_base(path: Path) -> Index:
+    kind, path = _source(path)
+    if kind == 'index':
         with _regular(path) as (f, size):
             if size > MAX_JSON:
                 raise ValueError('Expected a base51 JSON index or a resource folder')
@@ -221,17 +279,8 @@ def load_base(path: Path) -> Index:
         if doc != _manifest(files):
             raise ValueError('Base index digest mismatch')
         return {k: tuple(v) for k, v in files.items() if _included(k)}
-    if not path.is_dir():
-        raise ValueError(f'Base not found: {path}')
-    if all((path/name).is_file() for name in PACKS):
+    if kind == 'packs':
         return dict(sorted(_scan_packs(path).items()))
-    child = path/'madomagi'
-    if child.is_symlink():
-        raise ValueError(f'Linked resource root: {child}')
-    if child.is_dir():
-        path = child
-    elif path.name != 'madomagi' and not (path/'madomagi.db').is_file():
-        return _scan_packs(path)
     return dict(sorted(_scan_tree(path).items()))
 
 

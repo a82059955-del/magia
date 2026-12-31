@@ -19,6 +19,19 @@ constexpr int keepIds[]={610220900,610320900,610420900,620220900,620320900,63022
 constexpr int superiorIds[]={610220700,610320700,630220700};
 constexpr int reflectIds[]={630222501,630222502,630322501};
 constexpr int keepTrigger=0x4d03,superiorTrigger=0x4d04,reflectTrigger=0x4d05;
+// Only arm the IDs confirmed in this battle's response. Other Blast bonuses
+// must keep their engine trigger even when a superior art is also equipped.
+static unsigned superiorMask53=0;
+static unsigned rateSeen53=0;
+static void reportSuperior36(int state);
+static unsigned superiorBit53(int id){
+    for(unsigned i=0;i<sizeof superiorIds/sizeof *superiorIds;++i)
+        if(superiorIds[i]==id)return 1u<<i;
+    return 0;
+}
+static int superiorTrigger53(int id,int trigger){
+    return trigger==10&&(superiorMask53&superiorBit53(id))?superiorTrigger:trigger;
+}
 static bool haveModifiers=false,haveKeep=false,haveSuperior=false,haveReflect=false;
 struct AttackContext {
     int element=0,charge=0,camp=0;
@@ -39,7 +52,11 @@ static void setTrigger(Obj art,int value){
         int key=number(art,0x11dcb4);
         for(int k:shieldIds)if(key==k){value=shieldTrigger;haveShield=true;break;}
         for(int k:keepIds)if(key==k){value=keepTrigger;haveKeep=true;break;}
-        for(int k:superiorIds)if(key==k){value=superiorTrigger;haveSuperior=true;break;}
+        value=superiorTrigger53(key,value);
+        if(value==superiorTrigger&&!haveSuperior){
+            haveSuperior=true;
+            reportSuperior36(2);
+        }
         for(int k:reflectIds)if(key==k){value=reflectTrigger;haveReflect=true;break;}
         for(int k:mpIds)if(key==k){value=mpTrigger;haveMp=true;break;}
     }
@@ -100,7 +117,6 @@ __attribute__((noinline)) static Obj resultUnit(Obj result){
 // Connect and active markers. No QbArtPack allocation or ownership transfer.
 using EffectQuery36=int(*)(Obj,int,Obj&,unsigned);
 static bool checked36=false,seen36=false;
-static void reportSuperior36(int state);
 static bool superior36(Obj unit,EffectQuery36 query){
     if(!checked36)reportSuperior36(-1);
     Obj borrowed=nullptr;
@@ -127,17 +143,26 @@ __attribute__((noinline)) static Obj ticketUnit(Obj ticket){
 }
 // Only change arguments of the two alignment lookups in calcDamageByPower.
 // Weakness, formation and skills still see the actor's original attribute.
-__attribute__((noinline)) static int combatAlignment(Obj unit){
-    int actual=number(unit,0xbc9c0);
-    if(!attack.superior)return actual;
-    auto caller=__builtin_return_address(0);
-    if(caller==image+0x2beaec)return 1;
-    if(caller==image+0x2beb00)return 3;
-    if(caller==image+0x2be654){
-        constexpr int weakTo[]={0,3,1,2,5,4};
-        if(attack.element>=1&&attack.element<=5)return weakTo[attack.element];
-    }
+// cn_battle_v53 consumes this private argument before the ordinary lookup.
+constexpr int superiorTarget53=0x53000;
+static int alignment53(int actual,uintptr_t caller,const AttackContext& context){
+    if(!context.superior)return actual;
+    if(caller==0x2beaec)return 1;
+    if(caller==0x2beb00)return 3;
+    if(caller==0x2be654)return superiorTarget53;
     return actual;
+}
+__attribute__((noinline)) static int combatAlignment(Obj unit){
+    auto caller=reinterpret_cast<uintptr_t>(__builtin_return_address(0))-reinterpret_cast<uintptr_t>(image);
+    int result=alignment53(number(unit,0xbc9c0),caller,attack);
+    if(attack.superior){
+        unsigned seen=caller==0x2be654?1u:caller==0x2beb00?2u:0u;
+        if(seen&&!(rateSeen53&seen)){
+            rateSeen53|=seen;
+            reportSuperior36(seen==1?3:4);
+        }
+    }
+    return result;
 }
 
 struct Modifier { int key,element,amount; const char *sub; };
@@ -283,6 +308,7 @@ static void resetHits(){
     shields.clear();
     reflections.clear();
     attack={};
+    superiorMask53=rateSeen53=0;
     checked36=seen36=false;
     haveModifiers=haveKeep=haveSuperior=haveReflect=false;
     haveShield=haveMp=loggedShield=loggedMp=false;

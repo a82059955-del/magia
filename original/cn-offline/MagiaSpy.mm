@@ -321,7 +321,7 @@ static unsigned questEpoch37;
 static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
 extern "C" NSDictionary *magiaHitSkills(void);
-extern "C" void magiaActiveSkills(NSString *);
+extern "C" BOOL magiaActiveSkills(NSString *,NSDictionary *);
 extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *)) {
     BOOL battle=[path isEqual:@"/magica/api/quest/native/get"]||[path isEqual:@"/magica/api/quest/native/result/send"];
     NSString *expected;
@@ -360,16 +360,17 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
             if(settling)session46(3);
             if(settling)magiaStage(@"battle",@"result37",YES,@"begin");
             BOOL active=battle && [path hasSuffix:@"/native/get"] && magiaActiveSkillsAvailable();
+            NSDictionary *offered=active?magiaHitSkills():@{};
             [view callAsyncJavaScript:(battle ? @"return await window.__mgBattleAPI(path,body,active,hits)" : @"return await window.__mgSlotAPI33(method,path,body)")
-                arguments:@{@"method":method,@"path":path,@"body":body ?: @"",@"active":@(active),@"hits":active?magiaHitSkills():@{}} inFrame:nil
+                arguments:@{@"method":method,@"path":path,@"body":body ?: @"",@"active":@(active),@"hits":offered} inFrame:nil
                 inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
                     BOOL ok=!error && [value isKindOfClass:NSString.class] && activeIndex(view,watch,token);
                     // An expired or closed quest must not reinstall battle handlers.
                     if(battle && !settling && (!allowed() || epoch!=questEpoch37 || ![expected isEqual:questID32]))ok=NO;
+                    if(active && ok)ok=magiaActiveSkills(value,offered);
                     if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
                     magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
                     if(battle && !settling && ok)session46(2);
-                    if(active && ok)magiaActiveSkills(value);
                     reply(ok ? (NSString *)value : failure);
                 }];
         });
@@ -455,7 +456,7 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
         session46(qid.length?1:0);
         magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
-        magiaActiveSkills(nil);
+        magiaActiveSkills(nil,nil);
         @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=qid.length ? [qid copy] : nil; }
         return;
     }
@@ -638,7 +639,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.opaque=NO;
     view.backgroundColor=UIColor.clearColor;
     view.scrollView.backgroundColor=UIColor.clearColor;
-    magiaActiveSkills(nil);
+    magiaActiveSkills(nil,nil);
     @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=NO; }
     session46(0);
     questView=view;

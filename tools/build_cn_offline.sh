@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V51}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-52.1-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-53.0-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -17,6 +17,9 @@ mode="${MG_PACKAGE51:-slim}"
 if [[ "$mode" == full && -z "${3:-}" ]]; then OUT="MagiaCN-V51-Full"; fi
 if [[ "${MG_VERIFY51:-0}" != 0 && "${MG_VERIFY51:-0}" != 1 ]]; then
   echo 'MG_VERIFY51 must be 0 or 1' >&2; exit 2
+fi
+if [[ "${MG_CACHE51:-1}" != 0 && "${MG_CACHE51:-1}" != 1 ]]; then
+  echo 'MG_CACHE51 must be 0 or 1' >&2; exit 2
 fi
 base51="${4:-${MG_BASE51:-}}"
 if [[ -n "$base51" && "$base51" != /* ]]; then base51="$PWD/$base51"; fi
@@ -54,7 +57,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v497.py "$GAME" "$tmp/MagiaCN497"
+"$PY" ../../tools/cn_battle_v53.py "$GAME" "$tmp/MagiaCN53"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -80,16 +83,19 @@ xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobj
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
-args51=("$BIN" "$tmp/MagiaCN497" "$lib" "$tmp/new.ipa" offline-web --web-v31)
-if [[ "$mode" == slim ]]; then args51+=(--slim51 "$base51"); fi
+args51=("$BIN" "$tmp/MagiaCN53" "$lib" "$tmp/new.ipa" offline-web --web-v31)
+if [[ "$mode" == slim ]]; then
+  args51+=(--slim51 "$base51")
+  if [[ "${MG_CACHE51:-1}" == 1 ]]; then args51+=(--cache53 "$PWD/.magia-split53.zip" --defer-cache53); fi
+fi
 "$PY" ../../tools/repack_cn_ipa.py "${args51[@]}"
 if [[ "$mode" == slim && "${MG_VERIFY51:-0}" == 1 ]]; then
   # Use the very same signed dylib and prepared binary for both builds.
-  "$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN497" "$lib" "$tmp/full.ipa" offline-web --web-v31
+  "$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN53" "$lib" "$tmp/full.ipa" offline-web --web-v31
   "$PY" ../../tools/verify_cn_split51.py "$tmp/full.ipa" "$tmp/new.ipa" "$base51" "$tmp/MagiaDelta51.mgpack"
   wc -c "$tmp/full.ipa" "$tmp/new.ipa" "$tmp/MagiaDelta51.mgpack"
 fi
-"$PY" - "$tmp/new.ipa" "$lib" "$BUILD" "$tmp/MagiaCN497" <<'PY'
+"$PY" - "$tmp/new.ipa" "$lib" "$BUILD" "$tmp/MagiaCN53" <<'PY'
 import sys, zipfile, pathlib, re, os
 import plistlib
 ipa, library, build, staged = sys.argv[1:]
@@ -109,6 +115,9 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing V52 quest model selection or unstaged native pose index")
     if entry.count(b"const mgPending521=")!=1 or b"getRetireUrlByBattle" not in data:
         sys.exit("Missing V52.1 Live2D ownership or CN result notification")
+    for marker in ("noReceiver53", "superior53", "superior_path53"):
+        if marker.encode() not in data and marker.encode("utf-16le") not in data:
+            sys.exit("Missing V53 battle marker " + marker)
     if not z.getinfo(prefix.split("/offline-web/")[0]+"/resource/image_native/bg/web/web_0002.jpg").file_size:
         sys.exit("Missing native background")
     if (entry.count(b"/* MG16_BACKGROUND */") != 1 or b"   ready('4').then(" in entry or
@@ -121,11 +130,7 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing V17 home callback or popup trace")
     sys.path.insert(0, str(pathlib.Path("../../tools").resolve()))
     from cn_story31 import verify_story
-    from cn_resources43 import verify43
-    verify43(z, prefix)
-    if app+"/offline-web/resources51.json" in z.NameToInfo:
-        from cn_split51 import verify51
-        verify51(z,prefix,pathlib.Path(ipa).parent)
+    # repack_cn_ipa verifies the staged resources, manifest and pack together.
     try:
         verify_story(z, prefix)
     except ValueError as exc:
@@ -182,5 +187,8 @@ if [[ "$mode" == slim ]]; then
   shasum -a 256 "$OUT.mgpack" "$OUT.resources51.json"
 fi
 mv "$tmp/new.ipa" "$OUT.ipa"
+if [[ -s "$tmp/split53.pending" ]]; then
+  mv -f "$tmp/split53.pending" .magia-split53.zip || echo 'V53 cache could not be saved' >&2
+fi
 echo "Verified $BUILD (before external signing)"
 shasum -a 256 "$OUT.ipa" MagiaOffline.dylib

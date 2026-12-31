@@ -336,6 +336,10 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
 
 #include "MagiaHitSkills.hpp"
 void mgactive::reportSuperior36(int state) {
+    if(state>=2){
+        magiaStage(@"battle",@"superior_path53",YES,state==2?@"trigger":state==3?@"ordinary":@"enhanced");
+        return;
+    }
     magiaStage(@"battle",@"superior_query36",YES,state<0?@"begin":state?@"active":@"inactive");
 }
 void mgactive::reportHit(bool shield,int amount) {
@@ -435,8 +439,24 @@ static NSDictionary *hitDispatch34(int enable) {
     for(int key:shieldIds)ids[@(key).stringValue]=@"BARRIER";
     for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
     for(int key:keepIds)ids[@(key).stringValue]=@"NO_COST_CHARGE";
-    // V37: omit IMITATE_ATTRIBUTE before WebKit projects the art.
-    // A projected MP_PLUS_BLAST without its private trigger grants real MP.
+    // The two Blast constructors pass trigger 10 to the same setter. Check
+    // both, the per-unit scalar query and the ordinary CN92 rate call sites
+    // before offering superior markers, and again before handing them off.
+    const unsigned superiorSites[][2]={{0x195fc0,0xf9404108},{0x195fc8,0x52800141},
+        {0x19601c,0xf9404108},{0x196024,0x52800141},{0x11dcb4,0xb9400c00},
+        {0x23e0a4,0xd10203ff},{0x23e2dc,0x6b15001f},{0x12128c,0xb9404008},
+        {0x2be660,0x97fdf494},{0x2beb10,0x97f98be2},{0x23b8e0,0x340000a0},
+        {0x23b8f4,0x7100001f},{0x23b914,0x540000e1},{0x23b918,0x71414c5f},
+        {0x23b91c,0x540000c1},{0x23b920,0x52800021},{0x23b924,0x52800062},
+        {0x23b928,0x14000003}};
+    bool superiorOK=true;
+    for(const auto &site:superiorSites){
+        unsigned op=0;
+        if(!field((uintptr_t)image,site[0],op)||op!=site[1]){superiorOK=false;break;}
+    }
+    if(superiorOK){
+        for(int key:superiorIds)ids[@(key).stringValue]=@"IMITATE_ATTRIBUTE";
+    }else if(enable>0&&(enable&Superior35))return available;
     for(int key:reflectIds)ids[@(key).stringValue]=@"REFLECT_DEBUFF";
     for(const auto &m:modifiers)
         ids[@(m.key).stringValue]=@{@"sub":[NSString stringWithUTF8String:m.sub],@"effect":@(m.amount)};
@@ -493,36 +513,54 @@ static void installSkills(NSMutableArray *pending,unsigned token,int tries) {
     });
 }
 
-extern "C" void magiaActiveSkills(NSString *response) {
+extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
     if(![NSThread isMainThread]){
-        dispatch_async(dispatch_get_main_queue(),^{magiaActiveSkills(response);});
-        return;
+        if(!response)dispatch_async(dispatch_get_main_queue(),^{magiaActiveSkills(nil,nil);});
+        return NO;
     }
     unsigned token=++activeGeneration;
     mgactive::resetHits();
-    if(!mgactive::image)return;
-    if(!response){hitDispatch34(0);return;}
+    if(!mgactive::image)return !response;
+    if(!response){hitDispatch34(0);return YES;}
     NSDictionary *root=[NSJSONSerialization JSONObjectWithData:[response dataUsingEncoding:NSUTF8StringEncoding] options:0 error:NULL];
-    if(![root isKindOfClass:NSDictionary.class]||![root[@"body"] isKindOfClass:NSDictionary.class])return;
+    if(![root isKindOfClass:NSDictionary.class])return NO;
+    if(![root[@"status"] isEqual:@200])return YES;
     NSDictionary *body=root[@"body"];
+    if(![body isKindOfClass:NSDictionary.class])return NO;
+    if([body[@"resultCode"] isEqual:@"error"])return YES;
     for(NSString *key in @[@"playerList",@"memoriaList",@"artList"])
-        if(![body[key] isKindOfClass:NSArray.class])return;
-    NSDictionary *ids=magiaHitSkills();
+        if(body[key]&&![body[key] isKindOfClass:NSArray.class])return NO;
+    // Use the capabilities given to this WebKit request. A later failed
+    // lookup must not make an already projected Blast marker look native.
     int needHits=0;
+    unsigned superior=0;
     for(NSDictionary *art in body[@"artList"]){
         if(![art isKindOfClass:NSDictionary.class]||![art[@"artId"] isKindOfClass:NSNumber.class])continue;
-        id mapping=ids[[art[@"artId"] stringValue]];
+        id mapping=offered[[art[@"artId"] stringValue]];
         if(!mapping)continue;
         if(([mapping isKindOfClass:NSString.class]&&[art[@"code"] isEqual:@"CONDITION_GOOD"]&&
             [art[@"sub"] isEqual:@"MP_PLUS_BLAST"])||
            ([mapping isKindOfClass:NSDictionary.class]&&[art[@"code"] isEqual:@"DEBUFF"]&&
             [art[@"sub"] isEqual:@"WEAK_WATER"]&&[art[@"effect"] isEqual:@0])){
+            if(hitMask35(mapping)==Superior35){
+                int key=[art[@"artId"] intValue];
+                if(![art[@"effect"] isEqual:@1]||![art[@"growPoint"] isEqual:@0]||
+                   ![art[@"rate"] isEqual:@1000]||![art[@"turn"] isEqual:@(key==630220700?3:1)]||
+                   ![art[@"target"] isEqual:(key==610320700?@"ALL":@"SELF")])return NO;
+                superior|=mgactive::superiorBit53(key);
+            }
             needHits|=hitMask35(mapping);
             magiaStage(@"battle",@"art35",YES,[NSString stringWithFormat:@"id=%@ mask=%d",art[@"artId"],hitMask35(mapping)]);
         }
     }
     magiaStage(@"battle",@"dispatch37",YES,[NSString stringWithFormat:@"mask=%d arts=%lu",needHits,(unsigned long)[body[@"artList"] count]]);
-    hitDispatch34(needHits);
+    NSDictionary *bound=hitDispatch34(needHits);
+    if(needHits&&!bound.count){
+        magiaStage(@"battle",@"dispatch34",NO,@"capabilities_changed");
+        return NO;
+    }
+    mgactive::superiorMask53=superior;
+    if(superior)magiaStage(@"battle",@"superior53",YES,[NSString stringWithFormat:@"armed=%u",superior]);
     magiaStage(@"battle",@"dispatch34",YES,needHits?@"adapted":@"native");
     NSMutableSet *markers=[NSMutableSet set];
     for(NSDictionary *art in body[@"artList"])
@@ -544,4 +582,5 @@ extern "C" void magiaActiveSkills(NSString *response) {
         }
     }
     if(pending.count)dispatch_async(dispatch_get_main_queue(),^{installSkills(pending,token,300);});
+    return YES;
 }

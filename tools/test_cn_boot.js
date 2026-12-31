@@ -237,6 +237,10 @@ assert(!JSON.stringify(traces).includes('private'))
    const good=['NO_COST_CHARGE','IMITATE_ATTRIBUTE','REFLECT_DEBUFF'].includes(sub)
    const art={artId:Number(key),code:good?'CONDITION_GOOD':sub==='DAMAGE_UP_BAD_NUM'?'CONDITION_BAD':'DEBUFF',
      sub,target:good?'SELF':'ALL',rate:sub==='DAMAGE_UP_BAD_NUM'?450:1000,turn:2}
+   if(sub==='IMITATE_ATTRIBUTE'){
+     art.target=art.artId===610320700?'ALL':'SELF'
+     art.turn=art.artId===630220700?3:1
+   }
    if(sub==='REFLECT_DEBUFF')art.effect=2
    if(!good){
      art.effect={8038:30,9901:50,8161:30,8172:80,430322805:3000,9928:40}[key]
@@ -252,7 +256,13 @@ assert(!JSON.stringify(traces).includes('private'))
      assert.equal(out.artList[0].growPoint,0)
      assert.equal(art.effect,undefined)
      assert.equal(art.sub,sub)
-     assert.equal(out.artList[0].turn,2)
+     assert.equal(out.artList[0].turn,art.turn)
+     assert.equal(out.artList[0].target,art.target)
+     for(const change of [{turn:2},{target:'CONNECT'},{effect:5},{growPoint:1},{rate:500}]){
+       const mismatched=project({...input,artList:[{...art,...change}]},1,true,more)
+       assert.equal(mismatched.memoriaList.length,0)
+       assert(!mismatched.artList.some(a=>a.sub==='MP_PLUS_BLAST'))
+     }
    }
    assert.equal(project(input,1,true,{}).memoriaList.length,0)
  }

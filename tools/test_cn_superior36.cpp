@@ -20,16 +20,41 @@ int main() {
     using namespace mgactive;
     for(int battle=0;battle<3;++battle){
         resetHits();
+        assert(!superiorMask53 && !attack.superior && !haveSuperior);
+        for(int key:superiorIds)assert(superiorTrigger53(key,10)==10);
+        superiorMask53=superiorBit53(superiorIds[battle]);
+        assert(superiorMask53==(1u<<battle));
+        for(int key:superiorIds){
+            assert(superiorTrigger53(key,10)==(key==superiorIds[battle]?superiorTrigger:10));
+            assert(superiorTrigger53(key,11)==11);
+        }
+        assert(superiorTrigger53(123,10)==10);
+        assert(superiorTrigger53(mpIds[0],10)==10);
         calls=logs=result=0;
         assert(!superior36(&calls,query));
         assert(!last && logs==1);
         result=1;
         assert(superior36(&calls,query));
         assert(last && logs==2);
+        // The normal lookup accepts the private argument for any element.
+        // The enhanced lookup receives both operands independently.
+        for(int element=0;element<=6;++element)for(int target=0;target<=6;++target){
+            attack.element=element;
+            attack.superior=true;
+            assert(alignment53(target,0x2be654,attack)==0x53000);
+            assert(alignment53(element,0x2beaec,attack)==1);
+            assert(alignment53(target,0x2beb00,attack)==3);
+            assert(alignment53(target,0x2beac4,attack)==target);
+            attack.superior=false;
+            assert(alignment53(target,0x2be654,attack)==target);
+            assert(alignment53(element,0x2beaec,attack)==element);
+            assert(alignment53(target,0x2beb00,attack)==target);
+        }
         result=2;
         for(int i=0;i<10000;i++)assert(superior36(&calls,query));
         result=0;
         assert(!superior36(&calls,query));
         assert(logs==2 && calls==10003);
+        attack.superior=haveSuperior=true; // stale context must not survive reset
     }
 }
