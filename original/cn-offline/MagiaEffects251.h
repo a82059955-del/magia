@@ -19,7 +19,17 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         mg494current(dir,bundle,fileName,&before);
     if(track&&mg494known(&cache,before))return YES;
     NSData *native=part251(bundle,name,67108864);
-    NSData *legacy=part251(dir,name,67108864);
+    // The bundle wins. Compare a conflicting local copy with bounded
+    // reads instead of materializing another complete NSData.
+    NSData *legacy=native?nil:part251(dir,name,67108864);
+    BOOL compatible=YES;
+    if(native && dir>=0){
+        struct stat st={0};
+        if(!fstatat(dir,fileName,&st,AT_SYMLINK_NOFOLLOW)){
+            compatible=S_ISREG(st.st_mode) &&
+                (mg261same(bundle,fileName,&st) || mg485matches(dir,fileName,&st,native.bytes,native.length));
+        }else compatible=errno==ENOENT;
+    }
     NSString *mode=@"bundle";
     BOOL ok=NO;
     NSData *raw=native?:legacy?:part251(src,name,67108864);
@@ -37,6 +47,8 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             if(side)status=mg251assemble(file,(MG251Span){side.bytes,side.length},&result,&n);
         }
         if(status==2){
+            // Detached split-file replacement needs the exact source for rollback.
+            if(native)legacy=compatible?native:part251(dir,name,67108864);
             NSData *built=[NSData dataWithBytesNoCopy:result length:n freeWhenDone:YES];
             mode=@"assembled";
             ok=*count<64&&mg485install(dir,src,name.UTF8String,built.bytes,built.length,&changes[*count],
@@ -45,7 +57,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             magiaStage(@"resource",@"spfx_stage261",ok,[NSString stringWithFormat:@"name=%@ bytes=%lu errno=%d",name,(unsigned long)n,ok?0:errno]);
         }else if(status==1){
             if(native){
-                ok=!legacy||[legacy isEqualToData:native]||alias251(dir,src,name,native);
+                ok=compatible||alias251(dir,src,name,native);
             }else{
                 mode=legacy?@"legacy":@"v2";
                 ok=legacy!=nil||alias251(dir,src,name,raw);
@@ -54,7 +66,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             // Never convert an unfamiliar stream. The mandatory CN load and
             // instance check still runs before either display command.
             mode=@"native_probe";
-            ok=native?(!legacy||[legacy isEqualToData:native]):(legacy!=nil||alias251(dir,src,name,raw));
+            ok=native?compatible:(legacy!=nil||alias251(dir,src,name,raw));
         }else mode=@"invalid_container";
         if(ok&&embedded&&track&&before.bytes==(off_t)raw.length&&mg494current(dir,bundle,fileName,&after))
             mg494remember(&cache,before,after);

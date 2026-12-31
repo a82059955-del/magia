@@ -51,7 +51,7 @@ static NSArray *targets43(NSString *key) {
     return paths;
 }
 
-static BOOL apply43(NSString *base,BOOL imported) {
+static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *root=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/updates43"];
     NSData *raw=[NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"plan.json"]];
@@ -131,6 +131,7 @@ static BOOL apply43(NSString *base,BOOL imported) {
             if(![digest43(data) isEqual:wanted] || ![data writeToFile:dest options:NSDataWritingAtomic error:NULL]){
                 errors++;continue;
             }
+            *refreshed=YES;
             applied++;
         }
     }

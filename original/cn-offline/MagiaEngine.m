@@ -2,6 +2,8 @@
 // 同时编译进 macOS 测试壳与 iOS dylib。存储桥接到传入的 storage 块。
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#import <JavaScriptCore/JSTypedArray.h>
+#include <string.h>
 
 @interface MagiaEngine : NSObject
 // storage: ^NSString*(NSString *op, NSString *slot, NSString *value)  读返回内容，写返回 nil
@@ -13,6 +15,10 @@
 - (void)prepare:(void (^)(BOOL ok, NSString *detail))done;
 // 同步 dispatch（在 prepare 完成后调用）：返回 JSON 字符串响应。
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body;
+@end
+
+@interface MagiaEngine ()
+- (void)prepareOnEngineThread:(void (^)(BOOL, NSString *))done;
 @end
 
 @implementation MagiaEngine {
@@ -40,8 +46,18 @@
     return self;
 }
 
-// Called only from _engineQueue. The synchronous web bridge and native
-// HTTP/2 requests share ordering with the initial prepare block.
+// All three entry points serialize on _engineQueue. A WK quest never
+// enters this queue. Explicit prepare is still supported by the Mac host.
+- (void)ensureSession497 {
+    if (_session) return;
+    @autoreleasepool {
+        if (_onEvent) _onEvent(@"fallback_start497");
+        [self prepareOnEngineThread:^(BOOL ok, NSString *detail) {
+            if (self->_onEvent) self->_onEvent(ok ? @"fallback_ready497" : detail);
+        }];
+        if (!_session) { _api=nil; _ctx=nil; }
+    }
+}
 - (NSString *)executeMethod:(NSString *)method path:(NSString *)path body:(NSString *)body {
     if (!_session) return @"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"engine_not_ready\"}}";
     JSValue *res=[_session[@"dispatch"] callWithArguments:@[method ?: @"",path ?: @"",body ?: @""]];
@@ -55,26 +71,34 @@
 
 - (NSString *)dispatch:(NSString *)method path:(NSString *)path body:(NSString *)body {
     __block NSString *result;
-    dispatch_sync(_engineQueue, ^{ result=[self executeMethod:method path:path body:body]; });
+    dispatch_sync(_engineQueue, ^{ [self ensureSession497]; result=[self executeMethod:method path:path body:body]; });
     return result;
 }
 
 - (void)enqueueMethod:(NSString *)method path:(NSString *)path body:(NSString *)body
              canStart:(BOOL (^)(void))canStart complete:(void (^)(NSString *))complete {
     dispatch_async(_engineQueue, ^{
+        // A cold start can outlive the requesting stream.
+        if (!self->_session) {
+            if (!canStart()) return;
+            [self ensureSession497];
+        }
         if (canStart()) complete([self executeMethod:method path:path body:body]);
     });
 }
 
 - (void)prepare:(void (^)(BOOL, NSString *))done {
-    dispatch_async(_engineQueue, ^{ [self prepareOnEngineThread:done]; });
+    dispatch_async(_engineQueue, ^{
+        if (self->_session) done(YES, @"engine ready");
+        else [self prepareOnEngineThread:done];
+    });
 }
 
 - (void)prepareOnEngineThread:(void (^)(BOOL, NSString *))done {
     NSString *engineSrc = [NSString stringWithContentsOfFile:_enginePath
                                                     encoding:NSUTF8StringEncoding error:nil];
-    NSData *master = [NSData dataWithContentsOfFile:_masterPath];
-    if (!engineSrc || !master) {
+    NSData *master = [NSData dataWithContentsOfFile:_masterPath options:NSDataReadingMappedIfSafe error:NULL];
+    if (!engineSrc || !master.length) {
         done(NO, @"engine.js 或 master.bin 缺失");
         return;
     }
@@ -124,19 +148,17 @@
     // JSC 无 Web API：补 TextDecoder（catalog 解码用到）
     [_ctx evaluateScript:@"var TextDecoder=function(){};TextDecoder.prototype.decode=function(u8){"
      "var s='',CH=0x8000;for(var i=0;i<u8.length;i+=CH){s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH));}return s;};"];
-    // master.bin：base64 → Uint8Array（JSC 无 atob，内置解码器）
-    NSString *b64 = [master base64EncodedStringWithOptions:0];
-    NSString *makeU8 = @"(function(s){const T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';"
-                       "const pad=s.endsWith('==')?2:(s.endsWith('=')?1:0);"
-                       "const out=new Uint8Array((s.length/4)*3-pad);let oi=0;"
-                       "for(let i=0;i<s.length;i+=4){"
-                       "const a=T.indexOf(s[i]),b=T.indexOf(s[i+1]);"
-                       "const c=s[i+2]==='='?-1:T.indexOf(s[i+2]),d=s[i+3]==='='?-1:T.indexOf(s[i+3]);"
-                       "out[oi++]=(a<<2)|(b>>4);"
-                       "if(c>=0)out[oi++]=((b&15)<<4)|(c>>2);"
-                       "if(d>=0)out[oi++]=(c<<6)|d;"
-                       "}return out;})";
-    JSValue *masterJS = [[_ctx evaluateScript:makeU8] callWithArguments:@[b64]];
+    // Exact-size JSC-owned bytes. No Base64 string, JS decoding loop or
+    // global raw catalog. Do not call JS while using the temporary bytes pointer.
+    JSGlobalContextRef js = _ctx.JSGlobalContextRef;
+    JSValueRef exception = NULL;
+    JSObjectRef bytes = JSObjectMakeTypedArray(js,kJSTypedArrayTypeUint8Array,master.length,&exception);
+    if (!bytes || exception) { done(NO, @"master allocation failed"); return; }
+    JSValue *masterJS = [JSValue valueWithJSValueRef:bytes inContext:_ctx];
+    void *destination = JSObjectGetTypedArrayBytesPtr(js,bytes,&exception);
+    if (!destination || exception) { done(NO, @"master buffer unavailable"); return; }
+    memcpy(destination,master.bytes,master.length);
+    master=nil;
     _ctx[@"mg97"] = @{@"saved": ^(void) { if (onEvent) onEvent(@"saved"); },
                       @"failed": ^(void) { if (onEvent) onEvent(@"failed"); },
                       @"response": ^(void) { if (onEvent) onEvent(@"response"); }};
@@ -161,18 +183,19 @@
     _api = api;
     // 异步启动：catalog 解码 → 档案（无档自动建新号）→ setupGame
     NSString *boot = @"(async function(api,master){"
-        "const cat=api.decode(master.buffer.slice(master.byteOffset,master.byteOffset+master.byteLength));"
+        "const cat=api.decode(master.buffer);master=null;"
         "const store=await api.profileStore(api.P,cat,globalThis.__magiaStorage);"
         "let active=null;try{active=store.active();}catch(e){}"
         "if(!active){try{active=await store.add('新号','new');}catch(e){try{const pl=store.list();if(pl&&pl.length){store.select(pl[0].id||pl[0].name||pl[0]);active=store.active();}}catch(e2){}}}"
         "const session=await api.setupGame(api.P,api.S,cat);"
         "globalThis.__magiaSession=session;globalThis.__magiaProfileStore=store;globalThis.__magiaCatalog=cat;"
         "return 'ready';"
-        "})(globalThis.__magiaApi,globalThis.__magiaMaster).catch(e=>{globalThis.__magiaError=String((e&&e.message)||e)+' || '+(e&&e.stack)})";
-    _ctx[@"__magiaApi"] = _api;
-    _ctx[@"__magiaMaster"] = masterJS;
-    JSValue *bootFn = [_ctx evaluateScript:boot];
-    [bootFn callWithArguments:@[_api, masterJS]];
+        "})";
+    JSValue *bootFn = [_ctx evaluateScript:
+        [NSString stringWithFormat:@"(function(api,master){return %@(api,master).catch(e=>{globalThis.__magiaError=String((e&&e.message)||e)+' || '+(e&&e.stack)})})",boot]];
+    if (!bootFn || bootFn.isUndefined || !masterJS) { done(NO, @"engine boot function unavailable"); return; }
+    [bootFn callWithArguments:@[_api,masterJS]];
+    masterJS=nil;
     // 泵 runloop 直到 __magiaSession 就绪或出错（最久 90 秒：首次建档要生成整份档案）
     __block BOOL ready = NO;
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:90.0];

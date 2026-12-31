@@ -444,20 +444,26 @@
         if(!player)return {...u,memoriaList:ids};
         // QbJsonUtilityUnit constructs a QbArtUnit per reference. Do not
         // create a second active instance for a repeated equipment ID.
-        const seen=new Set();
-        const memoriaList=ids.filter(id=>{
+        // Android enumerates equipment before intrinsic EMOTION. Repeat
+        // that priority for resumed rosters in a different order. Keep
+        // passive order, shared definitions and saved loadouts unchanged.
+        const seen=new Set(), selected=new Set(), equipped=[], intrinsic=[];
+        ids.forEach((id,index)=>{
           const key=String(id),m=defs38.get(key);
-          if(!m){trace('missing',id);return false}
-          if(m.type!=='SKILL')return true;
-          if(seen.has(key)||!Array.isArray(m.artList)||!m.artList.length){
-            trace('skipSkill38',id);return false;
-          }
-          // Keep the first two valid active references in equipment order.
-          // Never mutate saved equipment or remove a shared definition.
-          if(seen.size>=2){trace('overflow496',id);return false}
-          seen.add(key);
-          return true;
+          if(!m){trace('missing',id);return}
+          if(m.type!=='SKILL'){selected.add(index);return}
+          if(!Array.isArray(m.artList)||!m.artList.length){trace('skipSkill38',id);return}
+          (m.displayType==='EMOTION'?intrinsic:equipped).push(index);
         });
+        for(const index of equipped.concat(intrinsic)){
+          const id=ids[index],key=String(id),emotion=defs38.get(key).displayType==='EMOTION';
+          if(seen.has(key)){trace('skipSkill38',id);continue}
+          if(seen.size>=2){trace(emotion?'emotionReserve497':'overflow496',id);continue}
+          seen.add(key);
+          selected.add(index);
+          if(emotion)trace('emotionSlot497',id);
+        }
+        const memoriaList=ids.filter((_,index)=>selected.has(index));
         trace('slots496',seen.size);
         return {...u,memoriaList};
       });

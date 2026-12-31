@@ -1,7 +1,7 @@
 #import "MagiaResources.h"
 // MagiaOffline 注入 dylib（离线引擎与网络接管）。
 // 加载顺序：constructor → NSURLSessionConfiguration swizzle +
-// NSURLProtocol 注册 + 若包内存在 engine.js/master.bin 则启动 JSC 引擎。
+// NSURLProtocol 注册 + 若包内存在 engine.js/master.bin 则按需启动 JSC 引擎。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
@@ -45,37 +45,28 @@ static void bootEngine(void) {
         magiaLog(@"包内无 engine.js/master.bin（网页打包阶段未到），引擎不启动");
         return;
     }
-    // Before WK takes ownership, the bootstrap engine uses a private snapshot.
-    // Only the live game session may publish changes to the shared store.
+    // Private fallback only. Take a snapshot on the engine queue at
+    // first use, never write it back over the live WebKit session.
     extern NSMutableDictionary *magiaBootstrap33(void);
-    NSMutableDictionary *slots=magiaBootstrap33();
-    magiaStage(@"host",@"slot_store",YES,@"bootstrap_snapshot");
+    __block NSMutableDictionary *slots=nil;
     NSString *(^storage)(NSString *, NSString *, NSString *) =
         ^NSString *(NSString *op, NSString *slot, NSString *value) {
-            @synchronized (slots) {
-                if ([op isEqualToString:@"read"]) return slots[slot] ?: @"";
-                slots[slot] = value ?: @"";
-                return @"";
-            }
+            if (!slots) slots=magiaBootstrap33();
+            if ([op isEqualToString:@"read"]) return slots[slot] ?: @"";
+            slots[slot] = value ?: @"";
+            return @"";
         };
     gEngine = [[MagiaEngine alloc] initWithEnginePath:enginePath masterPath:masterPath
                                               storage:storage
                                               onEvent:^(NSString *kind) { magiaLog(@"event: %@", kind); }];
-    // Submit prepare before listeners can enqueue engine work.
-    magiaStage(@"host", @"engine_boot_submit", YES, nil);
-    [gEngine prepare:^(BOOL ok, NSString *detail) {
-        magiaLog(@"引擎准备: %@ %@", ok ? @"成功" : @"失败", detail ?: @"");
-        dispatch_group_notify(updates43,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-            magiaEngineSetReady(ok);
-            magiaStage(@"host", @"engine_ready", ok, detail);
-            if (ok) {
-                [MagiaURLProtocol setEngine:gEngine];
-                [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
-                magiaStage(@"host", @"routes_ready", YES, nil);
-                magiaLog(@"引擎及网页路由已就绪");
-            }
-        });
-    }];
+    // Readiness denotes routes + completed import. Both fallback
+    // dispatch methods initialize the private VM on the same serial queue.
+    dispatch_group_notify(updates43,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        [MagiaURLProtocol setEngine:gEngine];
+        [MagiaURLProtocol setWebRoot:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/www"]];
+        magiaEngineSetReady(YES);
+        magiaStage(@"host", @"routes_ready", YES, @"fallback=lazy497");
+    });
     BOOL submitted=[MagiaH2Server.shared startOnPort:8980 engine:gEngine];
     magiaStage(@"service",@"listener_submitted",submitted,@"backend=network");
 }
@@ -85,16 +76,23 @@ static void bootEngine(void) {
 static int gMergeOK = 0, gMergeFail = 0, gMergeSkip = 0;
 static NSMutableArray<NSString *> *gMergeErrors;
 
-static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm) {
+static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm, NSString *marker) {
     for (NSString *sub in [fm contentsOfDirectoryAtPath:src.path error:nil] ?: @[]) {
         NSURL *s = [src URLByAppendingPathComponent:sub];
         NSURL *d = [dst URLByAppendingPathComponent:sub];
         BOOL isDir = NO;
-        if ([fm fileExistsAtPath:d.path isDirectory:&isDir]) {
-            if (isDir) {
-                mergeInto(s, d, fm);
-                continue;
-            }
+        BOOL exists=[fm fileExistsAtPath:d.path isDirectory:&isDir];
+        if (exists && isDir) {
+            mergeInto(s, d, fm, marker);
+            continue;
+        }
+        // An empty import tree must leave the receipt intact. Invalidate
+        // before the first actual move, including interrupted imports.
+        if (!gMergeOK && [fm fileExistsAtPath:marker] && ![fm removeItemAtPath:marker error:NULL]) {
+            gMergeFail++;
+            return;
+        }
+        if (exists) {
             [fm removeItemAtURL:d error:nil];
         }
         NSError *err = nil;
@@ -110,8 +108,9 @@ static void mergeInto(NSURL *src, NSURL *dst, NSFileManager *fm) {
 }
 
 static void finishImport43(NSURL *dst,BOOL imported) {
-    if(!apply43(dst.path,imported))magiaStage(@"resource",@"updates43_retry",NO,@"incomplete; retry next launch");
-    magiaInventoryStart(imported);
+    BOOL refreshed=NO;
+    if(!apply43(dst.path,imported,&refreshed))magiaStage(@"resource",@"updates43_retry",NO,@"incomplete; retry next launch");
+    magiaInventoryStart(imported || refreshed);
 }
 static void importResources(void) {
     dispatch_group_async(updates43,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
@@ -128,10 +127,10 @@ static void importResources(void) {
         }
         // A killed import must not allow the previous cache receipt to win on relaunch.
         NSString *marker=[support.path stringByAppendingPathComponent:@"MagiaUpdates43/installed.plist"];
-        [fm removeItemAtPath:marker error:NULL];
+
         magiaLog(@"检测到 Documents/madomagi，开始导入资源…");
         [fm createDirectoryAtURL:dst withIntermediateDirectories:YES attributes:nil error:nil];
-        mergeInto(src, dst, fm);
+        mergeInto(src, dst, fm, marker);
         magiaLog(@"资源导入完成 成功=%d 失败=%d 跳过=%d", gMergeOK, gMergeFail, gMergeSkip);
         if (gMergeFail > 0) {
             for (NSString *e in (gMergeErrors ?: @[])) magiaLog(@"导入失败项: %@", e);

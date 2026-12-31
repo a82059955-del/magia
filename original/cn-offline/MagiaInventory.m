@@ -256,7 +256,7 @@ static void scan(BOOL changed) {
     NSMutableArray *stamp=[NSMutableArray array];
     for (NSString *part in @[@"",@"resource",@"magica",@"resource/image_native",@"resource/image_native/bg",@"resource/scenario/img",@"resource/sound_native/fullvoice",@"madomagi.db"]) {
         NSDictionary *attrs=[fm attributesOfItemAtPath:[root stringByAppendingPathComponent:part] error:nil];
-        [stamp addObject:@[attrs[NSFileModificationDate] ?: @0,attrs[NSFileSize] ?: @0]];
+        [stamp addObject:@[@((long long)([attrs[NSFileModificationDate] timeIntervalSince1970]*1000000.0)),attrs[NSFileSize] ?: @0,attrs[NSFileSystemFileNumber] ?: @0]];
     }
 #if MG_RESOURCE_AUDIT24
     NSString *docs=out.stringByDeletingLastPathComponent;
@@ -273,7 +273,9 @@ static void scan(BOOL changed) {
         report(old[@"summary"],YES);
         return;
     }
-    [fm removeItemAtPath:cache error:nil]; // Only the generated, stale V23 cache.
+    NSString *reason=changed?@"import_or_audit":!old?@"missing":![old[@"stamp"] isEqual:stamp]?@"stamp":@"expired_or_missing_report";
+    magiaStage(@"resource",@"inventory_miss497",YES,reason);
+    [fm removeItemAtPath:cache error:nil];
     magiaStage(@"resource",@"inventory_start",YES,@"bounded_header_samples=1");
     NSMutableDictionary *groups=[NSMutableDictionary dictionary],*exts=[NSMutableDictionary dictionary];
     NSMutableDictionary *formats=[NSMutableDictionary dictionary];
@@ -364,7 +366,12 @@ static void scan(BOOL changed) {
     BOOL saved=[json writeToFile:out atomically:YES];
     if (!errors && saved) {
         NSDictionary *snapshot=@{@"index":index,@"summary":data,@"stamp":stamp,@"date":[NSDate date]};
-        [snapshot writeToFile:cache atomically:YES];
+        NSError *error=nil;
+        NSData *binary=[NSPropertyListSerialization dataWithPropertyList:snapshot
+            format:NSPropertyListBinaryFormat_v1_0 options:0 error:&error];
+        BOOL stored=binary && [binary writeToFile:cache options:NSDataWritingAtomic error:&error];
+        magiaStage(@"resource",@"inventory_cache497",stored,error.localizedDescription ?: @"binary");
+
     }
     magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v24.json");
     report(data,NO);
@@ -376,12 +383,14 @@ void magiaInventoryStart(int changed) {
     dispatch_async(queue,^{ @autoreleasepool {
         NSString *base=basePath();
         NSString *bundle=NSBundle.mainBundle.resourcePath;
+        BOOL needsScan=changed!=0;
         // v1.8.8 reference counts are diagnostic only. Local editions can differ.
         const unsigned reference[MG221_COUNT]={64,252,9078,23645};
         for(int i=0;i<(int)MG221_COUNT;i++){
             MG221Stats stats={0};
             int roots=mg221install(base.fileSystemRepresentation,"",bundle.fileSystemRepresentation,i,&stats);
             roots+=mg221install(base.fileSystemRepresentation,"magica/",bundle.fileSystemRepresentation,i,&stats);
+            if(stats.linked) needsScan=YES;
             unsigned gap=stats.seen<reference[i]?reference[i]-stats.seen:0;
             magiaStage(@"resource",@"path221_install",roots>0&&stats.seen>0&&!stats.failed&&!stats.rejected,
                 [NSString stringWithFormat:@"family=%s roots=%d seen=%u count_gap=%u linked=%u kept=%u bundle=%u invalid=%u failed=%u texture=%u",
@@ -395,6 +404,6 @@ void magiaInventoryStart(int changed) {
         magiaStage(@"resource",@"usm34",!movies.failed&&!movies.rejected,
             [NSString stringWithFormat:@"linked=%u invalid=%u failed=%u",movies.linked,movies.rejected,movies.failed]);
         magiaWebIndexBuild();
-        scan(changed!=0);
+        scan(needsScan || movies.linked);
     }});
 }

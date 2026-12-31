@@ -89,6 +89,8 @@ static NSString *questID32;
 #include <sys/ucontext.h>
 #include <mach/mach.h>
 #include "MagiaProbe49.hpp"
+#include <sys/stat.h>
+#include <initializer_list>
 #include <mach-o/getsect.h>
 #include <string.h>
 static mg49::Images images49;
@@ -105,6 +107,42 @@ static void snapshot49(){
             images49.add((uintptr_t)h,size,i?(leaf?leaf+1:path):"main");
     }
 }
+// Six main-thread counters reserved by cn_battle_v497.py. Read them
+// only with the staged manager entry and the verified data extent.
+struct Lifetime497 { unsigned made,failed,deleted,held,dropped,compiled; };
+static const volatile unsigned *events497;
+static unsigned epoch497;
+static uint64_t nextReport497;
+static unsigned failures497;
+static void bind497(){
+    const auto *h=reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(0));
+    if(!h || h->magic!=MH_MAGIC_64)return;
+    unsigned long size=0;
+    auto *text=getsegmentdata(h,"__TEXT",&size);
+    if(!text || size<0x20d718 || *reinterpret_cast<const unsigned *>(text+0x20d714)!=0x14000150)return;
+    auto *data=getsegmentdata(h,"__DATA",&size);
+    constexpr size_t offset=0x1203000-0xf48000;
+    if(data && size>=offset+sizeof(Lifetime497))
+        events497=reinterpret_cast<const volatile unsigned *>(data+offset);
+}
+static Lifetime497 read497(){
+    if(!events497)return {};
+    return {events497[0],events497[1],events497[2],events497[3],events497[4],events497[5]};
+}
+static void report497(NSString *point,Lifetime497 c){
+    magiaStage(@"battle",@"lifetime497",YES,[NSString stringWithFormat:
+        @"point=%@ made=%u loadFail=%u deleted=%u held=%u dropped=%u grayBuild=%u",
+        point,c.made,c.failed,c.deleted,c.held,c.dropped,c.compiled]);
+}
+static void sample497(NSString *point){
+    if(events497)report497(point,read497());
+    task_vm_info_data_t info={};
+    mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
+    if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)==KERN_SUCCESS)
+        magiaStage(@"battle",@"footprint497",YES,[NSString stringWithFormat:
+            @"point=%@ footprintMiB=%llu thermal=%ld",point,(unsigned long long)(info.phys_footprint>>20),
+            (long)NSProcessInfo.processInfo.thermalState]);
+}
 static volatile sig_atomic_t peak49, gap49;
 static mg49::Pulse pulse49;
 static NSTimer *timer49;
@@ -114,6 +152,11 @@ static void tick49(){
         return;
     }
     uint64_t now=magiaClockMs();
+    if(now>=nextReport497 || (events497 && events497[1]!=failures497)){
+        nextReport497=now+5000;
+        failures497=read497().failed;
+        sample497(@"playing");
+    }
     bool report=pulse49.tick(now);
     gap49=(sig_atomic_t)pulse49.longest;
     if(report || pulse49.due(now)){
@@ -127,8 +170,16 @@ static void tick49(){
     if(report)magiaStage(@"battle",@"main_gap49",YES,[NSString stringWithFormat:@"gaps=%u maxMs=%u peakMiB=%u",pulse49.gaps,pulse49.longest,pulse49.high]);
 }
 static void monitor49(int phase){
+    if(phase==1)++epoch497;
     if(phase!=2){
         if(timer49){
+            sample497(@"leave");
+            unsigned epoch=epoch497;
+            for(int delay : {5,30}){
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)delay*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+                    if(epoch==epoch497 && !timer49)sample497(delay==5?@"leave5":@"leave30");
+                });
+            }
             [timer49 invalidate];
             timer49=nil;
             magiaStage(@"battle",@"summary49",YES,[NSString stringWithFormat:@"gaps=%u maxMs=%u peakMiB=%u",pulse49.gaps,pulse49.longest,pulse49.high]);
@@ -138,6 +189,8 @@ static void monitor49(int phase){
         return;
     }
     if(timer49)return;
+    ++epoch497;
+    nextReport497=0;
     pulse49={};
     tick49();
     timer49=[NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer){tick49();}];
@@ -174,6 +227,11 @@ static void fault46(int signo,siginfo_t *,void *ctx){
         if(stack.count)(void)write(fd46,&stack,sizeof stack);
     }
 #endif
+    // Append to the original fault format, including when no stack was available.
+    if(fd46>=0 && events497){
+        Lifetime497 counts=read497();
+        (void)write(fd46,&counts,sizeof counts);
+    }
     sigaction(signo,&default46,nullptr);
     raise(signo);
 }
@@ -203,11 +261,20 @@ static void session46(int phase){
                 magiaStage(@"battle",@"fault_frame492",NO,[NSString stringWithFormat:@"frame=%u image=%s offset=%x",i,site.image,site.offset]);
             }
         }
+        struct stat reportInfo={};
+        if(bytes==sizeof prev && !fstat(fd,&reportInfo) &&
+           (reportInfo.st_size==sizeof prev+sizeof(Lifetime497) ||
+            reportInfo.st_size==sizeof prev+sizeof stack+sizeof(Lifetime497))){
+            Lifetime497 counts={};
+            if(pread(fd,&counts,sizeof counts,reportInfo.st_size-sizeof counts)==sizeof counts)
+                report497(@"previous_fault",counts);
+        }
         if(ftruncate(fd,0)!=0){close(fd);return;}
         default46.sa_handler=SIG_DFL;
         sigemptyset(&default46.sa_mask);
         main46=(uintptr_t)_dyld_get_image_header(0);
         snapshot49();
+        bind497();
         int pair[2];
         if(pipe(pair)==0){
             if(fcntl(pair[0],F_SETFL,O_NONBLOCK)==0 && fcntl(pair[1],F_SETFL,O_NONBLOCK)==0 &&
