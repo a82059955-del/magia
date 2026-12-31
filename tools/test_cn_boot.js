@@ -174,6 +174,21 @@ assert(!JSON.stringify(traces).includes('private'))
 {
  const project=Function('window',source.slice(source.indexOf('const suspect32'),
    source.indexOf('async function prepareBattle32'))+'return questEffects32')({})
+ for(const charId of [1033,1042,1133]){
+   const hero={charId,discType1:'MPUP',discType2:'MPUP',discType3:'RANGE_S',discType4:'RANGE_B',discType5:'CHARGE'}
+   const cpu={charId,discType1:'MPUP',discType2:'RANGE_S',discType3:'RANGE_B'}
+   const ordinary={charId:1001,discType1:'RANGE_H',discType2:'RANGE_V'}
+   const input={artList:[],playerList:[hero,ordinary],waveList:[{}, {enemyList:[cpu,hero]}]}
+   const result=project(input,1,true,{})
+   const cast={...hero,discType3:'RANGE_H',discType4:'RANGE_V'}
+   assert.deepEqual(result.playerList,[cast,ordinary])
+   assert.deepEqual(result.waveList[1].enemyList,[{...cpu,discType2:'RANGE_H',discType3:'RANGE_V'},cast])
+   assert.deepEqual(project(result,1,true,{}),result)
+   assert.deepEqual(project({playerList:[hero],waveList:input.waveList},1,true,{}),
+     {playerList:[cast],waveList:result.waveList})
+   assert.equal(input.playerList[0].discType3,'RANGE_S')
+   assert.equal(input.waveList[1].enemyList[0].discType3,'RANGE_B')
+ }
  // CN SkillDataPackTable[9] selects the standard buff handler with
  // trigger 2. Keep BUFF_DYING intact for QbUnit::resetParameter.
  const lowHp={artId:330202905,code:'BUFF_DYING',sub:'ATTACK',target:'SELF',
@@ -207,7 +222,7 @@ assert(!JSON.stringify(traces).includes('private'))
    for(const data of [input,{...input,playerList:[owner,owner]},{...input,waveList:[{enemyList:[owner,owner]}]}]){
      const fallback=project(data,1,data!==input)
      assert.deepEqual(fallback.playerList[0].memoriaList,cost?[memoriaId]:[])
-     assert.deepEqual(fallback.artList,arts)
+     assert.deepEqual(fallback.artList,data===input?arts:cost?[lowHp]:[])
    }
  }
  const hits={650222119:'BARRIER',690220504:'MP_PLUS_DAMAGED'}
@@ -309,12 +324,18 @@ assert(!JSON.stringify(traces).includes('private'))
  const pair38={artList:[power,water,blast],playerList:[{pos:1,memoriaList:[1502113],align:'WATER'}],
    memoriaList:[{type:'SKILL',memoriaId:1502113,artList:[power.artId,water.artId,123]},
      {type:'ABILITY',memoriaId:2,artList:[power.artId]}]}
- const merged=project(pair38,1011011,true,{})
- assert.deepEqual(merged.memoriaList[0].artList,[water.artId,123])
- assert.deepEqual(merged.artList[1],{...power,artId:water.artId,effect:250,growPoint:50})
- assert.deepEqual(merged.artList[0],power)
+ const distinct=project(pair38,1011011,true,{})
+ assert.deepEqual(distinct.memoriaList[0].artList,[power.artId,water.artId,123])
+ assert.deepEqual(distinct.artList[1],{...water,sub:'ATTACK'})
+ assert.deepEqual(distinct.artList[0],power)
+ const unusedBarrier={artId:8215,code:'CONDITION_GOOD',sub:'BARRIER'}
+ assert.deepEqual(project({...pair38,artList:[...pair38.artList,unusedBarrier]},1,true,{}).artList,distinct.artList)
+ assert.deepEqual(pair38.artList,[power,water,blast])
  assert.equal(project({...pair38,artList:[power,{...water,turn:5},blast]},1,true,{}).memoriaList[0].artList.length,3)
  assert.deepEqual(project({...pair38,playerList:[{align:'FIRE',memoriaList:[1502113]}]},1,true,{}).memoriaList[0].artList,[power.artId,123])
+ const mirrorPair={...pair38,waveList:[{enemyList:[{align:'FIRE',memoriaList:[1502113]}]}]}
+ assert.deepEqual(project(mirrorPair,1,true,{}).memoriaList[0].artList,[power.artId,water.artId,123])
+ assert.deepEqual(project(mirrorPair,1,false,{}).memoriaList[0].artList,[power.artId,123])
  const dup={playerList:[{pos:1,memoriaList:[111300,112100,111300,999]}, {pos:2,memoriaList:[111300]}],
    artList:[blast],memoriaList:[111300,112100].map(memoriaId=>({type:'SKILL',memoriaId,artList:[123]}))}
  const prepared=project(dup,1011011,true,{})

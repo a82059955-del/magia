@@ -40,10 +40,12 @@ static id packetForSave(NSDictionary *params){
         Packet packet;
         packet.reply.assign(static_cast<const char*>(json.bytes),json.length);
         packet.draws=game.draws;packet.words=game.tape.words;packet.won=game.win;
+        packet.detailed=game.tape.detailed;
         auto bytes=packet.pack();
         if(bytes.empty())return nil;
         Packet check;
-        if(!check.unpack(bytes.data(),bytes.size())||check.words!=packet.words||
+        if(!check.unpack(bytes.data(),bytes.size())||check.detailed!=packet.detailed||
+           check.words!=packet.words||
            check.draws!=packet.draws||check.won!=game.win||check.reply!=packet.reply)return nil;
         encoded=[[NSData dataWithBytes:bytes.data() length:bytes.size()] base64EncodedStringWithOptions:0];
     }
@@ -66,6 +68,16 @@ extern "C" void magiaEventMenu64(void){
         eventImage64=image;
     }
     magiaStage(@"battle",@"menu62",ok,@"event");
+}
+// An unsuccessful native/get may never reach bind(). End this loading
+// attempt once so the existing spectator status loop can safely pop it.
+// A late duplicate cannot invalidate an already running replay.
+extern "C" void magiaReplayPrepareFailed66(WKWebView *view,NSString *qid){
+    if(![NSThread isMainThread]||!view||!watching||started||owner!=view||![matchID isEqual:qid])return;
+    started=true;
+    prepared=Packet{};
+    game.mode=Mode::Diverged;
+    traceReplay(@"prepare_failed",NO);
 }
 extern "C" BOOL magiaReplayGet60(WKWebView *view,NSString *qid,NSString *reply,BOOL play){
     if(![NSThread isMainThread]||!view||!qid.length||!reply.length)return NO;
@@ -98,7 +110,7 @@ extern "C" id magiaReplayMessage60(WKWebView *view,NSDictionary *body,NSString *
     if([op isEqual:@"open"]){
         NSString *payload=body[@"data"];
         if(liveID||watching||!view.window||!magiaReplayPopped60()||![payload isKindOfClass:NSString.class]||
-           !payload.length||payload.length>=512*1024||![body[@"version"] isEqual:@"60.0.1"])return nil;
+           !payload.length||payload.length>=mgreplay60::EncodedLimit||![body[@"version"] isEqual:@"60.0.1"])return nil;
         NSData *bytes=[[NSData alloc] initWithBase64EncodedString:payload options:0];
         Packet p;
         if(!bytes.length||!p.unpack(static_cast<const uint8_t*>(bytes.bytes),bytes.length)||

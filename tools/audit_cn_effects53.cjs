@@ -1,4 +1,5 @@
 // node tools/audit_cn_effects53.cjs <staged www/magica> [device.log] [--details]
+// Or use --android185 instead of <staged www/magica>, with catalog.json on stdin.
 // The catalogue, the bridge's projected input and the device observations
 // answer different questions. None of these alone measures damage on device.
 'use strict'
@@ -17,21 +18,23 @@ function cut(source, start, end) {
   assert(i >= 0 && j > i, 'Missing source anchors for ' + start)
   return source.slice(i, j)
 }
-const engine = fs.readFileSync(path.join(root, 'engine.js'), 'utf8')
+const apk = root==='--android185' ? require('./catalog66.cjs') : null
+const engine = apk ? null : fs.readFileSync(path.join(root, 'engine.js'), 'utf8')
 const boot = fs.readFileSync(path.join(__dirname, '../original/cn-offline/MagiaWebBoot.js'), 'utf8')
-const decode = vm.runInNewContext(cut(engine, 'const decode=function readCompactCatalog', 'function require(key)') + ';decode', {TextDecoder})
-const bytes = fs.readFileSync(path.join(root, 'master.bin'))
-const catalog = decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
+const decode = apk ? apk.decode : vm.runInNewContext(cut(engine, 'const decode=function readCompactCatalog', 'function require(key)') + ';decode', {TextDecoder})
+const bytes = fs.readFileSync(apk ? 0 : path.join(root, 'master.bin'))
+const catalog = apk ? decode(bytes) : decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
 const battle = catalog.battle, spirit = catalog.mentalEnhancement.nativeSkills
 // The global art map omits local enemy, NPC and reinforcement definitions.
 // Preserve shared references while checking each distinct definition once.
 const arts = {...battle.arts}, visited = new Set()
-const variants = new Map(), references = []
+const variants = new Map(), references = [], discRows66 = []
 const vintage = {100000104:[10560,6600],100000105:[10880,6800],100000107:[11520,7200],
   101200107:[2376,1515],610214701:[100,200]}
 function collect(node, area) {
   if (!node || typeof node!=='object' || visited.has(node)) return
   visited.add(node)
+  if(node.discType1||node.commandType1)discRows66.push(node)
   if (node.artId && node.code) {
     const prior = arts[node.artId]
     if (prior && prior.effect!==node.effect && ['firstNanohaNative','rumorsNext','rebel1065Encounters'].includes(area)) {
@@ -54,11 +57,30 @@ for (const [area,skill] of references)
   for (const id of skill.artList) assert(arts[id],area+' missing art '+id)
 visited.clear()
 const original = [...Object.values(arts),...variants.values()]
-const artifacts = vm.runInNewContext(cut(engine, 'function artifacts(skill, arts)', 'function applyExterminationMaster') + ';artifacts')
+const artifacts = apk ? apk.artifacts : vm.runInNewContext(cut(engine, 'function artifacts(skill, arts)', 'function applyExterminationMaster') + ';artifacts')
 let events
 const {suspect32, questEffects32} = vm.runInNewContext(
   cut(boot, 'const suspect32', 'async function prepareBattle32') + ';({suspect32,questEffects32})',
   {window:{__mgStory18(_, key, id) { events.push([key, id]) }}})
+// Recheck the owner-based direction rule for both card definitions
+// and the native player and enemy rows, including mixed-attribute waves.
+const diagonalOwners = new Set()
+for (const row of discRows66) {
+  const charId = row.charId ?? row.charaNo
+  const source = row.discType1 ? 'discType' : 'commandType'
+  const discs = Array.from({length:5},(_,i)=>row[source+(i+1)])
+  const diagonal = discs.some(x=>x==='RANGE_S'||x==='RANGE_B')
+  if (diagonal) diagonalOwners.add(charId)
+  if ([1033,1042,1133].includes(charId))
+    assert(!discs.some(x=>x==='RANGE_H'||x==='RANGE_V'),'ambiguous direction for '+charId)
+  if (!diagonal) continue
+  const unit = {charId}
+  discs.forEach((disc,i)=>unit['discType'+(i+1)]=disc)
+  const out = questEffects32({playerList:[unit],waveList:[{enemyList:[unit]}]},0,true,{})
+  for (const target of [out.playerList[0],out.waveList[0].enemyList[0]])
+    discs.forEach((d,i)=>assert.equal(target['discType'+(i+1)],d==='RANGE_S'?'RANGE_H':d==='RANGE_B'?'RANGE_V':d))
+}
+assert.deepEqual([...diagonalOwners].sort(),[1033,1042,1133])
 const candidates = Object.values(arts).filter(a => Object.hasOwn(suspect32, a.code) && suspect32[a.code].test(a.sub))
 const sources = new Map(candidates.map(a => [a.artId, new Map()]))
 function index(kind, ids, owner) {
@@ -132,6 +154,25 @@ const art = (out, id) => out.artList.find(a => a.artId === id)
 // individual quest cannot pass this check by being absent from battle.arts.
 const header = ['MagiaHitSkills.hpp','MagiaBattleEffects.hpp'].map(name =>
   fs.readFileSync(path.join(__dirname,'../original/cn-offline',name),'utf8')).join('\n')
+// The native stat and continuation tables must track Android's real IDs,
+// including encounter-only definitions. Check values as well as membership.
+const stats66 = fs.readFileSync(path.join(__dirname,'../original/cn-offline/MagiaStats66.hpp'),'utf8')
+const elements66 = new Map(Array.from(cut(stats66,'elements[]={','};').matchAll(/\{(\d+),(\d+)\}/g),
+  ([,id,type])=>[Number(id),['','FIRE','WATER','TIMBER','LIGHT','DARK'][type]]))
+const shields66 = new Map()
+for (const line of cut(header,'static int shieldLimit66','static int hitAmount').split('\n')) {
+  const amount = line.match(/return (\d+);/)
+  for (const [,id] of line.matchAll(/case (\d+):/g)) shields66.set(Number(id),Number(amount[1]))
+}
+assert.equal(elements66.size,189)
+assert.equal(shields66.size,45)
+for (const a of candidates) {
+  if (a.code==='BUFF') assert.equal('ATTACK_'+elements66.get(a.artId),a.sub,String(a.artId))
+  if (a.sub==='BARRIER') {
+    assert.equal(shields66.get(a.artId),a.effect,String(a.artId))
+    assert(!a.growPoint)
+  }
+}
 const offered = {}
 for (const [name,sub] of Object.entries({shield:'BARRIER',mp:'MP_PLUS_DAMAGED',keep:'NO_COST_CHARGE',
   reflect:'REFLECT_DEBUFF',superior:'IMITATE_ATTRIBUTE'})) {
@@ -366,12 +407,12 @@ const intrinsic = spirit[1502113]
 for (const equipment of [[], [100110], [100110,139300]]) {
   const ids = [1502113, 1502110, ...equipment]
   const out = project([player(15025, ids)], {memoriaList:ids.map(id => spirit[id] || battle.pieceSkills[id])})
-  const combined = equipment.length ? 310221403 : 310201103
-  const row = art(out, combined)
-  assert(seen('merged40', combined))
-  assert.deepEqual([row.effect,row.growPoint,row.turn], [250,50,1])
-  assert.deepEqual(Array.from(out.memoriaList.find(s => s.memoriaId === intrinsic.memoriaId).artList), [combined,610206103])
-  if (equipment.length) assert.equal(art(out, 310201103).effect, 150)
+  assert.deepEqual(Array.from(out.memoriaList.find(s => s.memoriaId === intrinsic.memoriaId).artList),Array.from(intrinsic.artList))
+  for (const [id,effect] of [[310201103,150],[310221403,100]]) {
+    const row = art(out,id)
+    assert.deepEqual([row.sub,row.effect,row.turn], ['ATTACK',effect,1])
+    assert.equal(row.growPoint,arts[id].growPoint)
+  }
   const expected = equipment.length === 2 ? [1502110,...equipment] : ids
   assert.deepEqual(Array.from(out.playerList[0].memoriaList), expected)
 }
@@ -386,7 +427,7 @@ if (log) {
   for (const line of lines) {
     if (buildOf(line) !== build) continue
     const trace = /\bevent=web_story\b.*?\basset=271_(\w+) count=(\d+)/.exec(line)
-    if (trace && /^(quest|project531|isolated|noReceiver53|superior53|inert37|merged40|missing|unresolved|inactive|slots496|emotionReserve497|emotionSlot497|overflow496|conflict44)$/.test(trace[1]))
+    if (trace && /^(quest|project531|isolated|noReceiver53|superior53|inert37|missing|unresolved|inactive|slots496|emotionReserve497|emotionSlot497|overflow496|conflict44)$/.test(trace[1]))
       count(actions[trace[1]] ??= {}, trace[2])
     const event = /\bevent=(art35|checkpoint532|active_bind|active_resolve|superior53|superior_path53|superior_query36|dispatch34|charge_marker531|reflect531|barrier_absorb|mp_damaged) ok=(\d)\b/.exec(line)
     if (event) {

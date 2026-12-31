@@ -85,13 +85,41 @@ struct Roster {
     }
     Obj find(int k)const{return k>0&&k<=2*MaxUnits?units[k]:nullptr;}
     bool known(int k)const{return !k||find(k);}
-    void checkpoint(Obj scene,Words& dst)const{
+    // QbDiscPool::updateStartDisc copies the sorted pool before apply()
+    // consumes it, including redraws. Compare its prefix without touching
+    // either vector or retaining a pointer across frames.
+    bool hand(Obj c,Words& dst)const{
+        Obj pool=ptr(c,208),first=nullptr;
+        size_t count=0;
+        if(pool&&field60<uint8_t>(pool,16)){
+            first=ptr(pool,24);
+            auto begin=reinterpret_cast<uintptr_t>(first),end=field60<uintptr_t>(pool,32);
+            if(end<begin||(!begin&&end)||(end-begin)%sizeof(Obj))return false;
+            count=(end-begin)/sizeof(Obj);
+        }
+        for(size_t i=0;i<HandSize;++i){
+            if(i>=count){dst.insert(dst.end(),{0,0});continue;}
+            auto disc=ptr(first,i*sizeof(Obj));
+            if(!disc)return false;
+            const auto owner=id(ptr(disc,16));
+            if(owner<=0)return false;
+            dst.insert(dst.end(),{val(disc,8),owner});
+        }
+        return true;
+    }
+    bool checkpoint(Obj scene,Words& dst,Step step,bool detailed)const{
         auto m=ptr(scene,72);
         dst.push_back(stat(m,328));
-        dst.push_back(ptr(m,504)==camp[0]?1:2);
+        const int side=ptr(m,504)==camp[0]?0:1;
+        dst.push_back(side+1);
+        if(detailed){
+            dst.insert(dst.end(),{val(camp[0],236),val(camp[1],236),mgdraws60::consumed()});
+            if(handStep(step)&&!hand(camp[side],dst))return false;
+        }
         for(int i=1;i<=2*MaxUnits;++i)if(auto u=units[i]){
             dst.insert(dst.end(),{i,val(u,20),stat(u,152),stat(u,200),stat(u,232)});
         }
+        return true;
     }
 };
 enum class Mode { Idle, Recording, Recorded, Playing, Ending, Done, Cancelled, Diverged, Unavailable };
@@ -131,7 +159,15 @@ struct Mirror {
     int lock(const Roster& r)const{return r.id(ptr(r.camp[0],200));}
     bool setLock(const Roster& r,int key)const{
         if(key&&(!enemy(key)||!r.find(key)))return false;
-        fn<void(*)(Obj,Obj)>(0x189b4)(r.camp[0],r.find(key));
+        // Match QbUiControl::playLockOn. Skills can use the actor's
+        // target before consulting the camp. Do not clear implicit targets
+        // on frames where there was never a manual lock.
+        if(key){
+            fn<void(*)(Obj,Obj)>(0x189b4)(r.camp[0],r.find(key));
+            fn<void(*)(Obj,Obj)>(0xa9b70)(r.camp[0],r.find(key));
+        }else if(ptr(r.camp[0],200)){
+            fn<void(*)(Obj)>(0xa9b18)(r.camp[0]);
+        }
         return true;
     }
     Obj queued(Obj tm,int i)const{return fn<Obj(*)(Obj,int)>(0x175814)(tm,i);}
@@ -164,7 +200,10 @@ struct Mirror {
         auto ui=ptr(s,104),manager=ptr(s,64);
         if(!ui||!manager||val(ui,112)!=11||val(ui,64)||ptr(ptr(s,72),504)!=r.camp[0])return false;
         if(tape.peek()==SwitchAuto){
-            if(!tape.put(SwitchAuto,{1}))return false;
+            if(tape.detailed){
+                auto a=tape.inspect(SwitchAuto,2);
+                if(!a||!setLock(r,a[1])||!tape.put(SwitchAuto,{1,a[1]}))return false;
+            }else if(!tape.put(SwitchAuto,{1}))return false;
             static_cast<uint8_t*>(s)[155]=1;
             fn<void(*)(Obj,bool)>(0x2827ec)(s,true);
             return !ptr(s,104)&&val(s,112)==22;
@@ -213,7 +252,7 @@ struct Mirror {
     bool check(Obj s,const Roster& r,Step step,Obj ticket=nullptr){
         Words state;
         if(ticket)describe(state,r,ticket);
-        r.checkpoint(s,state);
+        if(!r.checkpoint(s,state,step,tape.detailed))return false;
         if(step==Prep)state.push_back(val(s,112));
         return tape.put(step,state);
     }
@@ -319,7 +358,10 @@ struct Mirror {
             }else if(ui&&val(ui,112)!=14){
                 // Ordinary UI frames are not part of the record.
                 const bool ret=run(s);
-                if(val(s,112)==22&&!tape.put(SwitchAuto,{1}))fail();
+                if(val(s,112)==22){
+                    const Roster current(s);
+                    if(!current.ready||!tape.put(SwitchAuto,tape.detailed?Words{1,lock(current)}:Words{1}))fail();
+                }
                 return ret;
             }
         }
@@ -389,11 +431,11 @@ static bool bind(const uint8_t* image,Packet *replay){
     if(replay){
         if(!mgdraws60::beginPlay(replay->draws))return false;
         game.tape.words=std::move(replay->words);
-        game.tape.play=true;game.win=replay->won;
+        game.tape.play=true;game.tape.detailed=replay->detailed;game.win=replay->won;
         game.mode=Mode::Playing;
     }else{
         if(!mgdraws60::beginRecord())return false;
-        game.mode=Mode::Recording;
+        game.tape.detailed=true;game.mode=Mode::Recording;
     }
     game.image=image;
     if(!replay)setPrompt62(image,livePrompt62);

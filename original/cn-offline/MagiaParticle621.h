@@ -77,7 +77,11 @@ static inline int mg621mesh(MG261Buffer *b,MG251Span fields,int model){
     return 1;
 }
 
-static inline int mg621particle(MG261Buffer *b,MG251Span fields){
+typedef struct {
+    unsigned flipbook,fluid,unknown,variable;
+} MG66ParticleAudit;
+
+static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit){
     // Projection, Model, Laser, Quad, Polygon, Ring, Polyline, Trail,
     // Flipbook, Fluid, Simple, Mass, BuiltInModel. Leave unknowns opaque.
     static const uint8_t typeMap[]={0,10,5,3,9,8,7,6,12,0,0,2,4,13};
@@ -98,7 +102,16 @@ static inline int mg621particle(MG261Buffer *b,MG251Span fields){
             data=value;
         }
     }
-    if(modern&&(legacy||type>=sizeof typeMap||!typeMap[type]))return mg261copy(b,fields.p,fields.n);
+    if(modern&&(legacy||type>=sizeof typeMap||!typeMap[type])){
+        // Neither Flipbook nor Fluid has a CN92 data layout or shader.
+        // Preserve it, and report exactly which asset needs that renderer.
+        if(audit){
+            if(!legacy&&type==9)audit->flipbook++;
+            else if(!legacy&&type==10)audit->fluid++;
+            else audit->unknown++;
+        }
+        return mg261copy(b,fields.p,fields.n);
+    }
     if(!modern&&!legacy)return mg261copy(b,fields.p,fields.n);
     int moveBill=type==4&&bill.p&&data.p;
     if(moveBill){
@@ -131,36 +144,118 @@ static inline int mg621particle(MG261Buffer *b,MG251Span fields){
     return 1;
 }
 
-// CN GenerateTimelineItem uses an integer GnCn. Android GCnt is a
-// ValueParameter. Only a constant with no randomization can be narrowed.
-static inline int mg621count(MG251Span value,uint32_t *count){
-    MG251Span v,constant;
-    if(!mg251tag(value,"TVrP")||!mg251next(&value,&v)||v.n!=4||mg251u(v.p)||
-       !mg251tag(value,"snoC")||!mg251next(&value,&constant)||value.n)return 0;
-    if(!mg251tag(constant,"lVoC")||!mg251next(&constant,&v)||v.n!=4)return 0;
-    float number;
-    memcpy(&number,v.p,4);
-    if(!(number>=0&&number<=INT16_MAX)||number!=(float)(uint32_t)number)return 0;
-    const char *randomTags[]={"SRoC","GRoC","TRoC"};
-    for(int i=0;i<3;i++){
-        if(!mg251tag(constant,randomTags[i])||!mg251next(&constant,&v)||v.n!=4||mg251u(v.p))return 0;
+// A standalone CN file may contain unrelated Tbl and List data. Only
+// consider a standalone for migration on an explicit Pack/Unit/Ptcl/PrV2.
+static inline int mg66modern(MG251Span fields,unsigned depth){
+    static const char *const path[]={"kcaP","tinU","lctP","2VrP"};
+    if(depth>=4)return 0;
+    while(fields.n){
+        MG251Span key=fields,body;
+        if(!mg251next(&fields,&body))return 0;
+        if(mg251tag(key,path[depth])&&(depth==3||mg66modern(body,depth+1)))return 1;
     }
-    if(constant.n)return 0;
-    *count=(uint32_t)number;
+    return 0;
+}
+
+// Require a single, well-formed field, independently of serialization order.
+static inline int mg66field(MG251Span fields,const char *tag,MG251Span *out){
+    int found=0;
+    while(fields.n){
+        MG251Span key=fields,v;
+        if(!mg251next(&fields,&v))return 0;
+        if(mg251tag(key,tag)){
+            if(found)return 0;
+            found=1;*out=v;
+        }
+    }
+    return found;
+}
+
+static inline int mg66float(MG251Span fields,const char *tag,float *number){
+    MG251Span v;
+    if(!mg66field(fields,tag,&v)||v.n!=4||(mg251u(v.p)&0x7f800000)==0x7f800000)return 0;
+    memcpy(number,v.p,4);
     return 1;
 }
 
-static inline int mg621emitter(MG261Buffer *b,MG251Span fields,int timeline){
+// Android ValueParameter::GetValueInt uses FCVTAS. CN's GnCn is loaded
+// as a signed halfword. Check bounds before casting, and avoid x+.5f
+// rounding the float immediately below .5 up to one.
+static inline int mg66round(float x,uint32_t *count){
+    if(!(x>=0&&x<32767.5f))return 0;
+    uint32_t whole=(uint32_t)x;
+    *count=whole+(x-(float)whole>=0.5f);
+    return 1;
+}
+
+// CN has one GnCn for the entire timeline item. Fold only parameters
+// whose output is fixed for every time and random input.
+static inline int mg621count(MG251Span value,uint32_t *count){
+    MG251Span v,body;
+    if(!mg251tag(value,"TVrP")||!mg251next(&value,&v)||v.n!=4)return 0;
+    MG251Span check=value;
+    if(!mg251next(&check,&body)||(mg251u(v.p)==2&&!mg251next(&check,&body))||check.n)return 0;
+    float n,end,a,b;
+    switch(mg251u(v.p)){
+    case 0: // Constant
+        if(!mg66field(value,"snoC",&body)||body.n!=48||
+           !mg66float(body,"lVoC",&n)||!mg66float(body,"SRoC",&a)||
+           !mg66float(body,"GRoC",&b)||
+           !mg66field(body,"TRoC",&v)||v.n!=4||mg251u(v.p)>1)return 0;
+        if(!mg251u(v.p)){
+            if(a!=0||b!=0)return 0;
+        }else{
+            // CoRT=1 samples a 20-bit integer. The affine expression
+            // is monotone. Evaluate the two extremes with Android's
+            // float constants and fold only if the rounded counts agree.
+            uint32_t high;
+            float start=n+a,step=(b-a)*0x1.00001p-20f;
+#if defined(__aarch64__) || defined(__ARM_FEATURE_FMA)
+            float finish=__builtin_fmaf(step,1048575.0f,start);
+#else
+            float finish=(float)((double)step*1048575.0+(double)start);
+#endif
+            return mg66round(start,count)&&mg66round(finish,&high)&&high==*count;
+        }
+        break;
+    case 1: // Easing with equal endpoints and no random displacement
+        if(!mg66field(value,"isaE",&body)||!mg66float(body,"SVaE",&n)||
+           !mg66float(body,"EVaE",&end)||n!=end||
+           !mg66float(body,"SRaE",&a)||!mg66float(body,"ERaE",&b)||a!=0||b!=0||
+           !mg66float(body,"LTaE",&a)||a<=0)return 0;
+        break;
+    case 2: { // FCurve::LoadBinary, one 20-byte Key. Value is at +8.
+        MG251Span key;
+        if(!mg66field(value,"VuCF",&body)||!mg66field(body,"yeK\0",&key)||key.n!=20)return 0;
+        memcpy(&n,key.p+8,4);
+        if(!mg66field(value,"RuCF",&body)||!mg66field(body,"yeK\0",&key)||
+           !(key.n==0||(key.n==20&&!mg251u(key.p+8))))return 0;
+        break;
+    }
+    case 3: // Zero-width Loop is reset to its minimum at load time.
+        if(!mg66field(value,"pooL",&body)||!mg66float(body,"niMV",&n)||
+           !mg66float(body,"xaMV",&end)||n!=end)return 0;
+        break;
+    default:return 0;
+    }
+    return mg66round(n,count);
+}
+
+static inline int mg621emitter(MG261Buffer *b,MG251Span fields,int timeline,MG66ParticleAudit *audit){
     // A hybrid stream may already supply the CN count. Do not generate
     // a second copy or let a later parameter override it.
     if(timeline){
         MG251Span check=fields,value;
-        int supplied=0;
+        int supplied=0,parameters=0;
         while(check.n){
             if(mg251tag(check,"nCnG"))supplied=1;
+            if(mg251tag(check,"tnCG"))parameters++;
             if(!mg251next(&check,&value))return 0;
         }
-        if(supplied)return mg261copy(b,fields.p,fields.n);
+        if(supplied||parameters!=1){
+            if(!supplied&&parameters&&audit)audit->variable++;
+            return mg261copy(b,fields.p,fields.n);
+        }
     }
     while(fields.n){
         MG251Span key=fields,value;
@@ -168,19 +263,22 @@ static inline int mg621emitter(MG261Buffer *b,MG251Span fields,int timeline){
         uint32_t count;
         if(!mg251next(&fields,&value))return 0;
         if(!timeline&&mg251tag(key,"ITeG")){
-            if(!mg261copy(b,key.p,8)||!mg621emitter(b,value,1))return 0;
+            if(!mg261copy(b,key.p,8)||!mg621emitter(b,value,1,audit))return 0;
             mg261put(b->p+start+4,(uint32_t)(b->n-start-8));
         }else if(timeline&&mg251tag(key,"tnCG")&&mg621count(value,&count)){
             if(!mg261head(b,"nCnG",4))return 0;
             uint8_t *dest=mg261grow(b,4);
             if(!dest)return 0;
             mg261put(dest,count);
-        }else if(!mg261copy(b,key.p,key.n-fields.n))return 0;
+        }else{
+            if(timeline&&mg251tag(key,"tnCG")&&audit)audit->variable++;
+            if(!mg261copy(b,key.p,key.n-fields.n))return 0;
+        }
     }
     return 1;
 }
 
-static inline int mg621unit(MG261Buffer *b,MG251Span fields){
+static inline int mg621unit(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit){
     while(fields.n){
         MG251Span key=fields,value;
         size_t start=b->n;
@@ -188,7 +286,7 @@ static inline int mg621unit(MG261Buffer *b,MG251Span fields){
         int particle=mg251tag(key,"lctP");
         if(particle||mg251tag(key,"timE")){
             if(!mg261copy(b,key.p,8)||
-               !(particle?mg621particle(b,value):mg621emitter(b,value,0)))return 0;
+               !(particle?mg621particle(b,value,audit):mg621emitter(b,value,0,audit)))return 0;
             mg261put(b->p+start+4,(uint32_t)(b->n-start-8));
         }else if(!mg261copy(b,key.p,key.n-fields.n))return 0;
     }
@@ -199,7 +297,7 @@ static inline int mg621unit(MG261Buffer *b,MG251Span fields){
 // Unit or Mdl, so compact in place and reuse one scratch buffer. Texture
 // bodies, timeline, revision and all unrecognized chunks remain opaque.
 // 0 = reject, 1 = identical, 2 = converted. On rejection discard the copy.
-static inline int mg621particles(uint8_t *bytes,size_t *length){
+static inline int mg66particles(uint8_t *bytes,size_t *length,MG66ParticleAudit *audit){
     if(!bytes||!*length||*length>67108864)return 0;
     MG251Span file={bytes,*length},pack;
     MG261Buffer scratch={0};
@@ -227,7 +325,7 @@ static inline int mg621particles(uint8_t *bytes,size_t *length){
             }
             scratch.n=0;
             if(!mg261copy(&scratch,key.p,8)||
-               !(unit?mg621unit(&scratch,body):mg621mesh(&scratch,body,1))||
+               !(unit?mg621unit(&scratch,body,audit):mg621mesh(&scratch,body,1))||
                scratch.n>key.n-pack.n)goto reject;
             mg261put(scratch.p+4,(uint32_t)(scratch.n-8));
             if(scratch.n!=key.n-pack.n||memcmp(scratch.p,key.p,scratch.n))status=2;
@@ -244,20 +342,29 @@ reject:
     return 0;
 }
 
+static inline int mg621particles(uint8_t *bytes,size_t *length){
+    return mg66particles(bytes,length,NULL);
+}
+
 // Keep the legacy assembler available for byte-exact ownership checks,
 // and for non-battle callers such as Gacha.
-static inline int mg621assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
-    int assembled=mg251assemble(file,side,out,length);
+static inline int mg66assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length,MG66ParticleAudit *audit){
+    int embedded=0;
+    int assembled=mg494assemble(file,side,out,length,&embedded);
     if(!assembled)return 0;
     if(assembled==1){
-        if(!side.n)return 1;
+        if(!side.n&&(!embedded||!mg66modern(file,0)))return 1;
         *out=(uint8_t *)malloc(file.n);
         if(!*out)return 0;
         memcpy(*out,file.p,file.n);
         *length=file.n;
     }
-    int converted=mg621particles(*out,length);
+    int converted=mg66particles(*out,length,audit);
     if(converted==2||(converted==1&&assembled==2))return 2;
     free(*out);*out=NULL;*length=0;
     return converted;
+}
+
+static inline int mg621assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
+    return mg66assemble(file,side,out,length,NULL);
 }

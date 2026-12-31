@@ -10,7 +10,7 @@ import sys
 from uuid import UUID
 from zipfile import ZipFile
 
-from cn_battle_v532 import stage
+from cn_battle_v66 import stage
 from test_cn_resume532 import check as check_resume
 from test_cn_timing531 import word
 
@@ -72,11 +72,11 @@ def addresses(source, game):
 def main():
     here=Path(__file__).resolve().parent
     mm=(here.parent/'original/cn-offline/MagiaStartupTrace.mm').read_text()
-    assert 'tools/cn_battle_v532.py' in (here/'build_cn_offline.sh').read_text()
+    assert 'tools/cn_battle_v66.py' in (here/'build_cn_offline.sh').read_text()
     original=Path(sys.argv[1]).read_bytes()
     game=stage(original)
     slots,calls,checks=addresses(mm,game)
-    assert {0xf82f18,0xf83ac8,0xf83ad0}<=slots
+    assert {0xf86058,0xf54928,0xfa1a38,0xf82f18,0xf83ac8,0xf83ad0}<=slots
     assert {0x2bf5c8,0x2bf654,0x2bf69c,0x1416d4,0x1416d8}<=set(
         int(x,16) for x in re.findall(r'\{\s*(0x[\da-f]+)\s*,\s*0x[\da-f]+\s*\}',mm))
     if len(sys.argv)>2:

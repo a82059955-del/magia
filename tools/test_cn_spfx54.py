@@ -51,6 +51,25 @@ int main(int argc,char **argv){
         close(dst);close(src);close(bundle);
         return 0;
     }
+    if(!strcmp(argv[2],"v65")){
+        MG521Proof proof={0};
+        assert(mg54proof(dst,argv[1],&proof,0));
+        proof.format=621;
+        assert(mg54proof(dst,argv[1],&proof,1));
+        assert(!mg54inputs(src,argv[1],&proof));
+    }
+    if(!strcmp(argv[2],"audit")){
+        MG494Stamp stamp={0};
+        assert(mg494stamp(src,argv[1],&stamp)==1);
+        uint8_t *raw=mg521read(src,argv[1],stamp);
+        size_t size=stamp.bytes;
+        MG66ParticleAudit audit={0};
+        assert(mg66particles(raw,&size,&audit)==2);
+        printf("%u %u %u %u\n",audit.flipbook,audit.fluid,audit.unknown,audit.variable);
+        free(raw);
+        close(dst);close(src);close(bundle);
+        return 0;
+    }
     if(!strcmp(argv[2],"v62")){
         // The old xattr ends at the output stamp. It authorizes replacing
         // this file but must never permit a cache hit under the new format.
@@ -178,6 +197,7 @@ class Effects54(unittest.TestCase):
         native=chunk(b'1VrP',word(5))+chunk(b'PtaD',fixed)
         original=self.embedded(*raw,native)
         (self.src/MODEL).write_bytes(original)
+        self.stage('1 1 2 0','audit')
         self.stage('written')
         ready=self.embedded(*expected,native)
         self.assertEqual(self.output.read_bytes(),ready)
@@ -201,6 +221,57 @@ class Effects54(unittest.TestCase):
         (self.src/MODEL).write_bytes(before)
         self.stage('written')
         self.assertEqual(self.output.read_bytes(),after)
+        self.stage('cached')
+
+    def test_standalone_requires_explicit_particle_and_migrates_cache(self):
+        (self.src/SIDE).unlink()
+        (self.dst/SIDE).unlink()
+        (self.src/MODEL).write_bytes(self.embedded(chunk(b'1VrP',word(9))))
+        self.stage('skip')
+        original=self.embedded(chunk(b'2VrP',word(4)))
+        (self.src/MODEL).write_bytes(original)
+        self.stage('written','rollback')
+        self.assertTrue(self.output.samefile(self.src/MODEL))
+        self.stage('written')
+        self.assertEqual(self.output.read_bytes(),self.embedded(chunk(b'1VrP',word(9))))
+        self.stage('cached')
+        self.stage('written','v65')
+        self.stage('cached')
+        self.assertEqual((self.src/MODEL).read_bytes(),original)
+        replace(self.output,b'override'*8)
+        self.stage('skip')
+
+    def test_android_count_rounding_and_invariant_ranges(self):
+        def f(tag,x):
+            return chunk(tag,struct.pack('<f',x))
+        def param(kind,body):
+            return chunk(b'tnCG',chunk(b'TVrP',word(kind))+body)
+        def constant(x,a=0,b=0,mode=0):
+            return param(0,chunk(b'snoC',f(b'lVoC',x)+f(b'GRoC',b)+
+                                f(b'SRoC',a)+chunk(b'TRoC',word(mode))))
+        def easing(a,b):
+            return param(1,chunk(b'isaE',f(b'SVaE',a)+f(b'EVaE',b)+f(b'LTaE',3)+
+                                 f(b'SRaE',0)+f(b'ERaE',0)))
+        def curve(n,random,keys=1):
+            def key(x):
+                return struct.pack('<Iffff',0,0,x,0,0)
+            return param(2,chunk(b'VuCF',chunk(b'yeK\0',key(n)*keys))+
+                           chunk(b'RuCF',chunk(b'yeK\0',key(random))))
+        def loop(a,b):
+            return param(3,chunk(b'pooL',f(b'niMV',a)+f(b'xaMV',b)))
+        folds=[(constant(0.49999997),0),(constant(0.5),1),(constant(2.5),3),
+               (constant(32767.25),32767),(constant(2,-0.3,0.3,1),2),
+               (easing(2,2),2),(loop(4,4),4),(curve(5,0),5)]
+        keep=[constant(32767.5),constant(float('nan')),constant(-1),constant(2,0,1,1),
+              constant(1,1,1,0),easing(2,4),loop(3,6),curve(5,1),curve(3,0,2),
+              param(3,chunk(b'pooL',f(b'niMV',4)*2+f(b'xaMV',4)))]
+        def make(values):
+            timeline=b''.join(chunk(b'ITeG',value) for value in values+keep)
+            return self.embedded(extra=chunk(b'tinU',chunk(b'timE',timeline)))
+        (self.src/MODEL).write_bytes(make([v for v,_ in folds]))
+        self.stage(f'0 0 0 {len(keep)}','audit')
+        self.stage('written')
+        self.assertEqual(self.output.read_bytes(),make([chunk(b'nCnG',word(n)) for _,n in folds]))
         self.stage('cached')
 
     def test_mesh_and_invalid_input_rollback(self):

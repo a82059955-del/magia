@@ -87,9 +87,10 @@ static Skill unpackAct532(Obj serializer,Obj rows,int index,Obj units,Obj unitRo
     if(writtenKey!=key)return act;
     std::memcpy(&remaining,row+16,4);
     const Skill owner=entry<Skill(*)(Obj)>(0x1460b0)(act.get());
-    if(!owner)return act;
+    if(!owner||entry<bool(*)(Obj)>(0x145920)(act.get()))return act;
     if(trigger==shieldTrigger){
-        if(remaining>0&&remaining<=20000000&&hitAmount(art,key)>0){
+        if(remaining>0&&remaining<=shieldLimit66(key)){
+            haveShield=true;
             shields.push_back({owner,{remaining}});
             return act;
         }
@@ -97,6 +98,7 @@ static Skill unpackAct532(Obj serializer,Obj rows,int index,Obj units,Obj unitRo
         ReflectChoice531 choice;
         choice.consider(act.get(),owner,key);
         if(remaining>0&&remaining<=choice.charges){
+            haveReflect=true;
             reflections.push_back({owner,remaining});
             return act;
         }

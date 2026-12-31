@@ -136,7 +136,13 @@ struct Active final {
         },true);
         return found?0:10;
     }
-    virtual bool scanAuto(Obj,Obj){return false;}
+    // CN and Android both use a full target status at virtual slot 48.
+    // A usable extension waits until all immediate skills have been scanned.
+    virtual int scanAuto(Obj caster,Obj tickets){
+        if(!extension())return 0;
+        int code=scanTarget(0,caster);
+        return code?code:(tickets?1:0);
+    }
     virtual const char* gear(){return nullptr;}
     virtual const char* invoked(){return nullptr;}
     virtual const char* upper(){return nullptr;}

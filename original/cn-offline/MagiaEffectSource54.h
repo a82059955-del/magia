@@ -71,10 +71,12 @@ static inline int mg54mini(int dst,int src,int bundle,const char *file,MG261Chan
     known=known&&mg494same(current,proof.output);
     if(!known){
         MG494Stamp texture={0};
-        if(mg494stamp(src,file,&source)!=1||mg494stamp(src,side,&texture)!=1)return MG521_SKIP;
+        if(mg494stamp(src,file,&source)!=1||mg494stamp(src,side,&texture)<0)return MG521_SKIP;
         memset(&proof,0,sizeof proof);
         if(present&&!mg494same(source,current)){
-            if(!mg54previous(dst,src,file,side,current,source))return MG521_SKIP;
+            // A retained legacy texture cannot prove ownership of an
+            // independent standalone override after the source lost its side.
+            if(!texture.bytes||!mg54previous(dst,src,file,side,current,source))return MG521_SKIP;
             proof.output=current;
         }
     }

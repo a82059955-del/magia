@@ -366,6 +366,7 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
 }
 
 #include "MagiaHitSkills.hpp"
+#include "MagiaAuto66.hpp"
 #include "MagiaResume532.hpp"
 void mgactive::reportSuperior36(int state) {
 #if MG_DIAGNOSTICS56
@@ -399,7 +400,7 @@ void mgactive::reportHit(HitNotice event,int value) {
 // Never change page permissions or executable instructions.
 // Discovery must not modify the dispatch table. Revalidate ownership before
 // each transition, including restoration when the native battle closes.
-enum Hit35 { Barrier35=1, Mp35=2, Keep35=4, Superior35=8, Reflect35=16, Modifier35=32, Bad532=64, Save532=128 };
+enum Hit35 { Barrier35=1, Mp35=2, Keep35=4, Superior35=8, Reflect35=16, Modifier35=32, Bad532=64, Save532=128, Auto66=256 };
 static int hitMask35(id mapping){
     if([mapping isKindOfClass:NSDictionary.class])
         return [mapping[@"sub"] isEqual:@"DAMAGE_UP_BAD_NUM"]?Bad532:Modifier35;
@@ -435,6 +436,13 @@ static NSDictionary *hitDispatch34(int enable) {
         {0x269188,0xf9400401},{0x269194,0xa9be4ff4},{0x11f2f0,0xf9000a68},{0x11deb8,0x9102a000},
         {0x237c04,0xb240b508},{0x1c6370,0x34000108},{0x11cca0,0x97ff5657},{0x23af40,0xf9403508},
         {0x23af48,0xd63f0100},{0xc4068,0xd101c3ff},{0x2b60dc,0x528005e0}};
+    const unsigned autoSites66[][2]={
+        {0xaa6fc,0x54ac7e20},{0x36c0,0x7100069f},{0x291310,0x17f5c910},{0x23c888,0x97f71b9e},
+        {0xf125c,0xa9bd57f6},{0xf12c0,0x1403b3a8},{0xf13bc,0xa947d414},{0xf1400,0xa9bc5ff8},
+        {0xf14a8,0x94020f80},{0xf14d0,0x94020f4f},{0x11dec8,0xb940e800},{0x122394,0xf9400c00},
+        {0x174bb4,0xf9401268},{0x175184,0x91004015},{0x175188,0xf9400c16},{0x1751ac,0xf9400ac0},{0x1c081c,0xb9407008},
+        {0x23d0c,0xb9400800},{0x23d24,0xf9400c00},{0x23a34,0x528000a1},{0x23a44,0x52800108},
+        {0x196070,0xf9400401},{0x196078,0x17fd6cb0},{0x14d9c,0xf9400401},{0x2d76c0,0x52800000}};
     const auto matches=[](const auto &sites){
         for(const auto &site:sites){
             unsigned op=0;
@@ -442,9 +450,12 @@ static NSDictionary *hitDispatch34(int enable) {
         }
         return true;
     };
-    if(!matches(roundSites)||!matches(saveSites)||!matches(badSites))return available;
+    if(!matches(roundSites)||!matches(saveSites)||!matches(badSites)||!matches(autoSites66))return available;
     struct Dispatch { unsigned slot,original; uintptr_t handler; };
     Dispatch slots[]={
+        {0xf86058,0x19606c,(uintptr_t)mgactive::scanBlast66},
+        {0xf54928,0x14d98,(uintptr_t)mgactive::scanCritical66},
+        {0xfa1a38,0x2d76c0,(uintptr_t)mgactive::scanDoppel66},
         {0xf82f18,0x185598,(uintptr_t)mgactive::afterSave532},
         {0xf83ac8,0x187fd8,(uintptr_t)mgactive::packAct532},
         {0xf83ad0,0x1881a0,(uintptr_t)mgactive::unpackAct532},
@@ -486,6 +497,8 @@ static NSDictionary *hitDispatch34(int enable) {
     // Match handlers, not table order. A single passive must not replace
     // unrelated ticket, gauge, targeting or debuff methods for the whole scene.
     const auto selected=[](const Dispatch &d,int mask)->bool{
+        if(d.handler==(uintptr_t)mgactive::scanBlast66||d.handler==(uintptr_t)mgactive::scanCritical66||
+           d.handler==(uintptr_t)mgactive::scanDoppel66)return mask&Auto66;
         if(d.handler==(uintptr_t)mgactive::afterSave532)return mask&Save532;
         if(d.handler==(uintptr_t)mgactive::packAct532||d.handler==(uintptr_t)mgactive::unpackAct532)
             return mask&(Barrier35|Reflect35);
@@ -674,6 +687,11 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
     }
     unsigned token=++activeGeneration;
     @synchronized([NSUserDefaults class]){current532=nil;}
+    auto& scans=mgactive::scans66;
+    if(scans.total())magiaStage(@"battle",@"auto66",YES,[NSString stringWithFormat:
+        @"scans=%u blast=%u keep=%u critical=%u doppel=%u other=%u rejected=%u",
+        scans.total(),scans.blast,scans.keep,scans.critical,scans.doppel,scans.other,scans.rejected]);
+    scans={};
     mgactive::resetHits();
     if(!mgactive::image)return !response;
     if(!response){hitDispatch34(0);return YES;}
@@ -728,8 +746,8 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
     }
     magiaStage(@"battle",@"dispatch37",YES,[NSString stringWithFormat:@"mask=%d arts=%lu",needHits,(unsigned long)[body[@"artList"] count]]);
     NSDictionary *stamp=offered.count?receipt532(body,needHits,superior):nil;
-    NSDictionary *bound=hitDispatch34(needHits|(stamp?Save532:0));
-    if(needHits&&!bound.count){
+    NSDictionary *bound=hitDispatch34(needHits|(stamp?Save532:0)|(offered.count?Auto66:0));
+    if((needHits||offered.count)&&!bound.count){
         magiaStage(@"battle",@"dispatch34",NO,@"capabilities_changed");
         return NO;
     }

@@ -683,6 +683,8 @@ BOOL magiaPublish51(BOOL changed) {
         mask=aliasMask52(&old,&before);
         // Retry transient publication failures without rescanning unrelated
         // families or preventing the user from opening the game.
+        // Previously skipped standalone effects have no quest521 proof.
+        if(![receipt[@"particleFormat"] isEqual:@(MG621_FORMAT)])mask|=1u<<1;
         if([receipt[@"retryQuest521"] isEqual:@YES])mask|=1u<<1;
         if(!(mask&(1u<<1))&&questChanged54(base,state))mask|=1u<<1;
     }
@@ -700,7 +702,8 @@ BOOL magiaPublish51(BOOL changed) {
         if(valid&&aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&after)&&
            aliasStable52(&before,&after,writes)){
             NSData *ids=[NSData dataWithBytes:&after length:sizeof after];
-            NSDictionary *next=@{@"ids52":ids,@"retryQuest521":@(retryQuest),@"crc":@(crc32(0,ids.bytes,sizeof after))};
+            NSDictionary *next=@{@"ids52":ids,@"retryQuest521":@(retryQuest),
+                                 @"particleFormat":@(MG621_FORMAT),@"crc":@(crc32(0,ids.bytes,sizeof after))};
             saved=[next writeToFile:path atomically:YES];
         }
         magiaStage(@"resource",@"aliases51_saved",saved,[NSString stringWithFormat:@"mask=%u",mask]);

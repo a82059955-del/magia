@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compare real mini effects. Supply any of android.apk, update.zip, and the Mitama upload folder."""
+"""Compare real mini effects. Supply any of android.apk, update.zip, and Mitama or Historia Yachiyo upload folders."""
 import argparse
 from collections import Counter
 import ctypes as c
@@ -16,6 +16,7 @@ from zipfile import ZipFile
 
 INCLUDE = Path(__file__).resolve().parents[1] / 'original/cn-offline'
 MITAMA = 'mini_121700_m_r'
+HISTORIA = 'mini_150200_m_r'
 TYPES = {1: 10, 2: 5, 3: 3, 4: 9, 5: 8, 6: 7, 7: 6, 8: 12, 11: 2, 12: 4, 13: 13}
 DRIVER = r"""
 #include "MagiaQuestEffects521.h"
@@ -144,15 +145,30 @@ def check_pair(lib, name, raw, side):
     return pack, stats
 
 
-def check_mitama(lib, folder):
+def read_upload(folder, prefix):
     # The upload may carry a duplicate number before either part of a compound suffix.
     files = {}
-    for p in sorted(folder.glob(MITAMA + '*')):
+    for p in sorted(folder.glob(prefix + '*')):
         if not p.is_file():
             continue
         name = re.sub(r' \d+(?=\.)', '', p.name)
         data = p.read_bytes()
         assert files.setdefault(name, data) == data, f'Conflicting copies of {name}'
+    return files
+
+
+def check_uploads(lib, folder):
+    historia = read_upload(folder, HISTORIA)
+    if historia:
+        stem = HISTORIA + '_ef00'
+        _, stats = check_pair(lib, stem, historia[stem + '.vfxb'], historia[stem + '.mobile.vfxt'])
+        assert (stats['Ptcl'], stats['PrV2'], stats['Tbl'], stats['List'], stats['Mdl']) == (93, 93, 205, 7, 7)
+        assert (stats['MdlVertices'], stats['DatPVertices'], stats['Quad'], stats['DDS']) == (1892, 5959, 10, 47)
+        assert stats['GCnt'] == 21
+    files = read_upload(folder, MITAMA)
+    if not files:
+        assert historia, f'No supported character pair in {folder}'
+        return
     stem = MITAMA + '_ef00'
     pack, stats = check_pair(lib, stem, files[stem + '.vfxb'], files[stem + '.mobile.vfxt'])
     assert (stats['Ptcl'], stats['PrV2'], stats['Tbl'], stats['List'], stats['Mdl']) == (88, 88, 218, 5, 4)
@@ -212,11 +228,11 @@ if __name__ == '__main__':
     parser.add_argument('inputs', type=Path, nargs='*')
     args = parser.parse_args()
     if not args.inputs:
-        parser.exit(message='Real particle tests skipped. Supply an APK, update ZIP or Mitama folder.\n')
+        parser.exit(message='Real particle tests skipped. Supply an APK, update ZIP or character folder.\n')
     with TemporaryDirectory() as tmp:
         lib = build(tmp)
         for source in args.inputs:
             if source.is_dir():
-                check_mitama(lib, source)
+                check_uploads(lib, source)
             else:
                 check_archive(lib, source)

@@ -12,7 +12,9 @@
 namespace mgreplay60 {
 using Words=std::vector<int32_t>;
 using Bytes=std::vector<uint8_t>;
-constexpr size_t MaxWords=128*1024, MaxPacket=4*1024*1024, MaxPacked=384*1024-1;
+constexpr size_t MaxWords=128*1024, MaxPacket=4*1024*1024;
+// Web accepts strictly fewer than 512 KiB of padded Base64.
+constexpr size_t EncodedLimit=512*1024, MaxPacked=(EncodedLimit-1)/4*3;
 enum Step:int32_t { Prep=1, Orders, SwitchAuto, SkillAction, AI, Action, AfterSkill, TurnEnd, Victory, Defeat, AutoSettings };
 constexpr int MaxUnits=9, Fields=7;
 inline bool player(int i){return i>=1&&i<=MaxUnits;}
@@ -28,10 +30,14 @@ inline bool validOrder(const int32_t* a){
     if(a[0]==2)return !a[3]&&(a[4]==7||a[4]==8)&&a[5]==a[1];
     return a[0]==1&&(!a[3]||(player(a[3])&&a[3]!=a[1]))&&a[4]>=1&&a[4]<=5&&player(a[5]);
 }
+// v2 keeps the same frozen battle and native draw stream. Check the
+// start-of-hand copy only at decisions, before UI/AI consumes the pool.
+constexpr int HandSize=5;
+inline bool handStep(int step){return step==Prep||step==AfterSkill||step==AI;}
 struct Tape {
     Words words;
     size_t cursor=0;
-    bool play=false,ok=true;
+    bool play=false,ok=true,detailed=false;
     int outcome=0;
     unsigned actions=0;
     void reset(){*this=Tape{};}
@@ -68,11 +74,11 @@ struct Packet {
     std::string reply;
     Words words;
     Bytes draws;
-    bool won=false;
+    bool won=false,detailed=false;
     Bytes pack()const{
         if(reply.empty()||words.empty()||draws.empty()||words.size()>MaxWords||
            reply.size()>MaxPacket||draws.size()>MaxPacket)return {};
-        const uint32_t head[]={0x3036524d,1,uint32_t(won),uint32_t(reply.size()),
+        const uint32_t head[]={0x3036524d,detailed?2u:1u,uint32_t(won),uint32_t(reply.size()),
                                uint32_t(words.size()),uint32_t(draws.size())};
         const size_t size=sizeof head+reply.size()+4*words.size()+draws.size();
         if(size>MaxPacket)return {};
@@ -96,12 +102,13 @@ struct Packet {
         uint32_t h[6];
         if(!success||n<sizeof h)return false;
         std::memcpy(h,raw.data(),sizeof h);
-        if(h[0]!=0x3036524d||h[1]!=1||h[2]>1||!h[3]||!h[4]||!h[5]||h[4]>MaxWords||
+        if(h[0]!=0x3036524d||(h[1]!=1&&h[1]!=2)||h[2]>1||!h[3]||!h[4]||!h[5]||h[4]>MaxWords||
             sizeof h+size_t(h[3])+4*size_t(h[4])+h[5]!=n)return false;
         const auto p=raw.data()+sizeof h;
         Words stream(h[4]);
         std::memcpy(stream.data(),p+h[3],h[4]*4);
-        size_t i=0;int last=0;bool acted=false;
+        const bool v2=h[1]==2;
+        size_t i=0;int last=0,drawCursor=0;bool acted=false;
         while(i<stream.size()){
             if(stream.size()-i<2)return false;
             last=stream[i++];const auto length=stream[i++];
@@ -112,7 +119,7 @@ struct Packet {
                 if(count<1||count>3||length!=2+count*Fields||(a[1]&&!enemy(a[1])))return false;
                 for(int j=0;j<count;++j)if(!validOrder(a+2+j*Fields))return false;
             }else if(last==SwitchAuto){
-                if(length!=1||a[0]!=1)return false;
+                if(length!=(v2?2:1)||a[0]!=1||(v2&&a[1]&&!enemy(a[1])))return false;
             }else if(last==AutoSettings){
                 if(length!=5||!validAutoSettings(a))return false;
             }else if(last==SkillAction){
@@ -124,13 +131,14 @@ struct Packet {
                 // Action tickets include special attacks. Only compare them
                 // during playback, never interpret them as manual orders.
                 const int start=last==Action?Fields:0,end=length-(last==Prep?1:0);
-                const int units=end-start-2;
+                const int first=start+2+(v2?3+(handStep(last)?2*HandSize:0):0);
+                const int units=end-first;
                 if(units<10||units>2*MaxUnits*5||units%5||a[start]<0||
                    (a[start+1]!=1&&a[start+1]!=2))return false;
                 if(last==Prep&&a[end]!=14&&a[end]!=22)return false;
                 // The native roster includes fallen units and both camps.
                 unsigned seen=0;
-                for(int j=start+2;j<end;j+=5){
+                for(int j=first;j<end;j+=5){
                     const int id=a[j];
                     if(id<1||id>2*MaxUnits)return false;
                     const unsigned bit=1u<<(id-1);
@@ -138,6 +146,16 @@ struct Packet {
                     seen|=bit;
                 }
                 if(!(seen&((1u<<MaxUnits)-1))||!(seen>>MaxUnits))return false;
+                if(v2){
+                    const auto extra=a+start+2;
+                    if(extra[2]<drawCursor)return false;
+                    drawCursor=extra[2];
+                    for(int j=start+5;j<first;j+=2){
+                        const int id=a[j+1];
+                        if(!id&&!a[j])continue; // no pool or fewer than five entries
+                        if(id<1||id>2*MaxUnits||!(seen&(1u<<(id-1))))return false;
+                    }
+                }
             }
             if(last==Action||last==SkillAction)acted=true;
             i+=length;
@@ -147,7 +165,7 @@ struct Packet {
         reply.assign(reinterpret_cast<const char*>(p),h[3]);
         words.swap(stream);
         draws.assign(p+h[3]+4*h[4],p+h[3]+4*h[4]+h[5]);
-        won=h[2]!=0;
+        won=h[2]!=0;detailed=v2;
         return true;
     }
 };

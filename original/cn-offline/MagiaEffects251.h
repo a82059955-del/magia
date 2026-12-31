@@ -61,7 +61,9 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             if(!side)side=part251(src,pair,67108864)?:part251(dir,pair,67108864);
             if(side){
                 MG251Span texture={side.bytes,side.length};
-                status=battle?mg621assemble(file,texture,&result,&n):mg251assemble(file,texture,&result,&n);
+                MG66ParticleAudit audit={0};
+                status=battle?mg66assemble(file,texture,&result,&n,&audit):mg251assemble(file,texture,&result,&n);
+                if(battle)mg66report(fileName,audit);
             }
         }
         if(status==2){

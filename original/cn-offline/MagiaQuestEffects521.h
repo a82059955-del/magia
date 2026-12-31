@@ -10,7 +10,20 @@ typedef struct {
     MG494Stamp source,side,output;
     uint64_t format;
 } MG521Proof;
-enum { MG621_FORMAT=621 };
+enum { MG621_FORMAT=660 };
+
+static inline void mg66report(const char *file,MG66ParticleAudit audit){
+#ifdef __OBJC__
+    if(audit.flipbook||audit.fluid||audit.unknown||audit.variable){
+        extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
+        magiaStage(@"resource",@"spfx_pending66",NO,[NSString stringWithFormat:
+            @"file=%s flipbook=%u fluid=%u unknown=%u variable=%u",
+            file,audit.flipbook,audit.fluid,audit.unknown,audit.variable]);
+    }
+#else
+    (void)file;(void)audit;
+#endif
+}
 // V54 receipts still identify our own file. They cannot establish that
 // the particle records in it have already been converted.
 static inline int mg621proofSize(size_t n){
@@ -109,6 +122,7 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
     int managed=mg494same(current,proof->output);
     if(present&&!managed&&!mg494same(current,next.source))return MG521_SKIP;
     int hasSide=mg494stamp(src,side,&next.side);
+    if(hasSide<0)return MG521_INVALID;
     if(managed&&proof->format==MG621_FORMAT&&mg494same(next.source,proof->source)&&
        ((hasSide==1&&mg494same(next.side,proof->side))||
         (hasSide==0&&!proof->side.bytes)))return MG521_CACHED;
@@ -117,22 +131,27 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
     size_t length=0;
     MG251Span model={raw,(size_t)next.source.bytes};
     MG261Change change;
-    MG494Stamp sourceAfter={0};
+    MG494Stamp sourceAfter={0},sideNow={0};
+    MG66ParticleAudit audit={0};
     int status=MG521_IO;
     if(!raw)goto done;
     if(mg521embedded(model)){
         // Some Android pairs already have DDS data but still use Tbl.
         // Keep independent standalone files and unchanged aliases intact.
         length=model.n;
-        int converted=hasSide==1?mg621particles(raw,&length):1;
+        int convert=hasSide==1||(hasSide==0&&mg66modern(model,0));
+        int converted=convert?mg66particles(raw,&length,&audit):1;
+        mg66report(file,audit);
         if(!converted){status=MG521_INVALID;goto done;}
         if(!managed&&converted==1){status=MG521_SKIP;goto done;}
         joined=raw;raw=NULL;
     }else{
-        if(hasSide!=1){status=MG521_INVALID;goto done;}
+        if(hasSide!=1){status=pending&&!managed&&hasSide==0?MG521_SKIP:MG521_INVALID;goto done;}
         tex=mg521read(src,side,next.side);
         if(!tex)goto done;
-        if(mg621assemble(model,(MG251Span){tex,(size_t)next.side.bytes},&joined,&length)!=2||
+        int assembled=mg66assemble(model,(MG251Span){tex,(size_t)next.side.bytes},&joined,&length,&audit);
+        mg66report(file,audit);
+        if(assembled!=2||
            !mg521embedded((MG251Span){joined,length})){
             status=MG521_INVALID;goto done;
         }
@@ -141,6 +160,7 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
     free(raw);raw=NULL;
     if(!mg521unchanged(src,file,next.source)||(present?!mg521unchanged(dst,file,current):mg221has(dst,file))||
        (hasSide==1&&!mg521unchanged(src,side,next.side)))goto done;
+    if(!hasSide&&mg494stamp(src,side,&sideNow)!=0)goto done;
     // mg54install writes a temporary file and swaps the name, never the
     // contents of a shared inode. Restore the previous name on failure.
     if(!mg54install(dst,src,file,joined,length,&change,NULL,0,managed?&current:NULL))goto done;
@@ -154,6 +174,7 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
        sourceAfter.modified.tv_sec!=next.source.modified.tv_sec||
        sourceAfter.modified.tv_nsec!=next.source.modified.tv_nsec||
        (hasSide==1&&!mg521unchanged(src,side,next.side))||
+       (!hasSide&&mg494stamp(src,side,&sideNow)!=0)||
        (!pending&&!mg485commit(dst,&change))){
         mg261restore(dst,src,&change);
         goto done;

@@ -121,6 +121,27 @@ void checkOrders(){
     reject(normal,5,0);reject(normal,5,10);reject(normal,6,-2);reject(normal,6,64);
     reject(magia,3,1);reject(magia,4,5);reject(magia,4,9);reject(magia,5,2);
 }
+void checkDetailed(){
+    const Words roster{1,100101,9000,52,1,10,100401,12000,75,0};
+    auto state=[&](int draws){
+        Words v{1,1,2,3,draws};
+        v.insert(v.end(),roster.begin(),roster.end());
+        return v;
+    };
+    auto prep=state(1);
+    prep.insert(prep.begin()+5,{1,1,2,1,3,1,4,1,5,1});
+    prep.push_back(14);
+    auto validate=[&](const Words& first,const Words& switching,int total=2){
+        auto p=packet(record({{Prep,first},{SwitchAuto,switching},
+                              {SkillAction,{1,1,0,8074,0}},{Victory,state(total)}}).words);
+        p.detailed=true;
+        return accepts(p.pack());
+    };
+    assert(validate(prep,{1,10})&&validate(prep,{1,0}));
+    assert(!validate(prep,{1})&&!validate(prep,{1,1})&&!validate(prep,{1,10},0));
+    for(int id:{-1,0,2,19}){auto bad=prep;bad[6]=id;assert(!validate(bad,{1,10}));}
+    for(int n=1;n<16;++n)assert(!validate(Words(prep.begin(),prep.begin()+n),{1,10}));
+}
 void checkEventShapes(){
     const Words state{0,1,1,100101,0,50,0,10,100201,0,6,0};
     auto validate=[&](const Event& event){
@@ -159,6 +180,8 @@ Bytes deflateFixture(const Bytes& raw){
     return out;
 }
 void checkLimits(){
+    static_assert(((MaxPacked+2)/3)*4<512*1024);
+    static_assert(((MaxPacked+3)/3)*4==512*1024);
     Tape t;
     for(size_t i=0;i<MaxWords/4;++i)assert(t.put(Action,{1,10}));
     assert(t.cursor==MaxWords&&!t.put(Action,{1,10})&&!t.ok);
@@ -213,6 +236,6 @@ void checkLimits(){
 }
 int main(){
     compare(true);compare(false);
-    checkLimits();checkOrders();checkEventShapes();
+    checkLimits();checkOrders();checkEventShapes();checkDetailed();
     std::puts("V60 tape: win/loss, per-field divergence, orders, framing and compression limits passed");
 }

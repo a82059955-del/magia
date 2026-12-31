@@ -76,12 +76,35 @@ static void setTrigger(Obj art,int value){
     entry<Setter>(0x11ded0)(art,value);
 }
 
+// Zero-growth barriers in the 1.8.5 catalogue. Save 122 carries only the
+// remaining balance, so validate it against the original skill, in integers.
+static int shieldLimit66(int id){
+    switch(id){
+        case 8215:case 8216:case 8220:case 8223:return 1000;
+        case 630322103:return 2000;
+        case 630322105:case 650222105:case 920130271:return 3000;
+        case 630222107:return 4000;
+        case 630222109:case 630322109:case 650222109:case 650322109:case 690222109:return 5000;
+        case 630222113:return 7000;
+        case 610422115:case 630322115:case 650222115:case 650322115:return 8000;
+        case 8178:case 610422119:case 630222119:case 650222119:case 650322119:return 10000;
+        case 650322123:return 12000;
+        case 610222129:case 630222129:case 650222129:return 15000;
+        case 650222139:return 20000;
+        case 920130292:return 30000;
+        case 9518:case 920110016:case 920130289:return 50000;
+        case 920110029:case 920240099:return 100000;
+        case 920110040:case 920160087:return 200000;
+        case 9808:return 500000;
+        case 8190:case 9898:case 920130485:return 5000000;
+        case 8188:case 920130631:return 10000000;
+        case 8074:case 8123:return 20000000;
+        default:return 0;
+    }
+}
 static int hitAmount(Obj art,int shieldId=0){
     float amount=entry<float(*)(Obj,float)>(0x189758)(art,1000.f);
-    // A restored act can carry any remaining amount up to its original pool.
-    const int limit=(shieldId==8074||shieldId==8123)?20000000:
-        (shieldId==920130631||shieldId==8188)?10000000:
-        (shieldId==920130485||shieldId==9898||shieldId==8190)?5000000:1000000;
+    const int limit=shieldId?shieldLimit66(shieldId):1000000;
     return amount>0&&amount<=float(limit)?int(std::lround(amount)):0;
 }
 
@@ -364,7 +387,7 @@ struct BadNumber532 final {
     virtual int scanTarget(int type,Obj caster){
         return entry<int(*)(Obj,int,Obj)>(0x269188)(this,type,caster);
     }
-    virtual bool scanAuto(Obj,Obj){return false;}
+    virtual int scanAuto(Obj,Obj){return 0;}
     virtual const char* gear(){
         auto exists=entry<bool(*)(const char*)>(0xc4068);
         for(auto path:{"resource/image_native/effect/quest/ef_art1344.vfxb",

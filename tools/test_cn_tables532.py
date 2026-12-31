@@ -1,4 +1,4 @@
-"""python3 tools/test_cn_tables532.py <CN build 92> <Android 1.8.5 APK> <staged www/magica>
+"""python3 tools/test_cn_tables532.py <CN build 92> <Android 1.8.5 APK> <staged www/magica or --android185>
 
 Check original and projected definitions against each client's SkillDataPackTable,
 sub tables and target parser. This verifies table membership, not runtime effects.
@@ -155,6 +155,9 @@ if __name__ == '__main__':
     cn = cn_tables(Path(sys.argv[1]).read_bytes())
     with ZipFile(sys.argv[2]) as apk:
         android = android_tables(apk.read('lib/arm64-v8a/libmadomagi_native.so'))
+        compact = apk.read('assets/magia/offline/catalog.json') if sys.argv[3]=='--android185' else None
     script = Path(__file__).with_name('audit_cn_effects53.cjs')
-    data = json.loads(subprocess.check_output(['node',script,sys.argv[3],'--engine']))
+    data = json.loads(subprocess.check_output(['node',script,sys.argv[3],'--engine'],input=compact))
+    if compact:
+        subprocess.run(['node',script,sys.argv[3]],input=compact,check=True)
     check(data['original'],data['projected'],android,cn)

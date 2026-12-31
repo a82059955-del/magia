@@ -134,10 +134,13 @@ int main(){
     finiteExtension531=true;
     // A scan must not age an act, queue a status or consume the cast.
     assert(all.scanTarget(0,&caster)==0 && !caster.act.age && !caster.record);
+    assert(all.scanAuto(&caster,&ticket)==1 && one.scanAuto(&caster,nullptr)==0);
+    assert(!caster.act.age && !caster.record);
     caster.act.enabled=ally.act.enabled=false;
     assert(one.scanTarget(0,&caster)==0 && !boss.act.age);
     boss.act.enabled=another.act.enabled=false;
     assert(one.scanTarget(0,&caster)==10 && all.scanTarget(0,&caster)==10);
+    assert(one.scanAuto(&caster,&ticket)==10 && all.scanAuto(&caster,&ticket)==10);
     boss.act.enabled=true;boss.act.key=9820;boss.act.code=6;
     assert(all.scanTarget(0,&caster)==10); // ailment, not extendable
     boss.act.key=9453;boss.act.code=5;
@@ -175,6 +178,7 @@ int main(){
     // A zero-cost cast must still clear the old damage and publish status.
     for(int id:{201600,201601,1113113,3902113,1021113,1121113,1216113}){
         Active self(&art,id,1000);
+        assert(self.scanAuto(&caster,&ticket)==0);
         caster.hp=500;caster.init=caster.record=0;
         self.resolve(&ticket);
         assert(skillId==id && reported==401 && caster.hp==99 && caster.init==1 && caster.record==1);

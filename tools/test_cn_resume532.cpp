@@ -199,7 +199,13 @@ int main(){
         assert(saved.strength(i)==210);
         resetHits();
         auto loaded=saved.resume(i);
-        assert(!loaded->removed&&hit(*loaded,211)==1);
+        assert(haveShield&&!loaded->removed&&hit(*loaded,211)==1);
+        resetHits();
+        const int limit=shieldLimit66(key);
+        assert(limit>=1000);
+        int invalid=limit+1; // Also 20,000,001, which rounds down as float.
+        std::memcpy(saved.row(i)+16,&invalid,4);
+        assert(saved.resume(i)->removed&&!haveShield&&shields.empty());
         resetHits();
     }
     for(int key:reflectIds){
@@ -211,7 +217,11 @@ int main(){
         assert(saved.strength(i)==1);
         resetHits();
         auto loaded=saved.resume(i);
-        assert(!loaded->removed&&consume(*loaded));
+        assert(haveReflect&&!loaded->removed&&consume(*loaded));
+        resetHits();
+        int invalid=max+1;
+        std::memcpy(saved.row(i)+16,&invalid,4);
+        assert(saved.resume(i)->removed&&!haveReflect&&reflections.empty());
         // A dispelled state pending native cleanup must not become active.
         reflect->removed=true;
         int retired=saved.save(reflect);

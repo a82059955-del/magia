@@ -228,7 +228,7 @@
     if(!diagnostics56){
       if(['voiceShow261','voiceHide261','voiceMap','miniSent','shopSent','models','drawn'].includes(phase))return;
       if(phase==='loaded'&&(!String(id).startsWith('271_')||
-         /^271_(?:project531|superior53|merged40|noReceiver53|slots496|emotionSlot497|emotionReserve497|rateGainMpAtk44|rateGainMpDef44|duplicate44|wide37|pruned37)$/.test(id)))return;
+         /^271_(?:project531|superior53|noReceiver53|slots496|emotionSlot497|emotionReserve497|rateGainMpAtk44|rateGainMpDef44|duplicate44|wide37|pruned37)$/.test(id)))return;
     }
     const panel=false;
     try {
@@ -259,8 +259,30 @@
     TURN_ALLY:/^BUFF$/,
     TURN_ENEMY:/^DEBUFF$/
   };
+  // The 1.8.5 roster uses either H/V or S/B per owner, never both.
+  // Keep a complete five-disc pool on CN92, which stops at an unknown
+  // disc. Native targeting recovers the axis from the original disc owner.
+  function discs66(unit){
+    if(!unit||![1033,1042,1133].includes(unit.charId))return unit;
+    let result=unit;
+    for(let n=1;n<=5;++n){
+      const key='discType'+n,value=unit[key];
+      if(value!=='RANGE_S'&&value!=='RANGE_B')continue;
+      if(result===unit)result={...unit};
+      result[key]=value==='RANGE_S'?'RANGE_H':'RANGE_V';
+    }
+    return result;
+  }
   function questEffects32(data,quest,active=false,hits={}){
-    if(!Array.isArray(data?.artList))return data;
+    if(!Array.isArray(data?.artList)){
+      // A disc-only encounter need not carry any skill definitions.
+      if(!data||(!Array.isArray(data.playerList)&&!Array.isArray(data.waveList)))return data;
+      const out={...data};
+      if(Array.isArray(data.playerList))out.playerList=data.playerList.map(discs66);
+      if(Array.isArray(data.waveList))out.waveList=data.waveList.map(w=>
+        Array.isArray(w?.enemyList)?{...w,enemyList:w.enemyList.map(discs66)}:w);
+      return out;
+    }
     const arts=new Map(data.artList.filter(Boolean).map(a=>[String(a.artId),a]));
     const dropped=new Set(),out={...data};
     // Remove isolated elemental definitions as well as references. An elemental
@@ -350,7 +372,11 @@
         // A mismatched self bonus (e.g. fire memoria on a Void mirror)
         // has no eligible target. Other effects in the skill still apply.
         if(owners.length&&owners.every(u=>knownAlign(u)&&u.align!==element))return 'noReceiver53';
-        if(!owners.length||owners.some(u=>u.align!==element))return false;
+        // A shared memoria can be worn on both sides. V66 resetParameter
+        // gates each recipient separately, so retain the matching owner's
+        // buff even when another holder has a different alignment.
+        if(!owners.length||owners.some(u=>!knownAlign(u))||
+           (active!==true&&owners.some(u=>u.align!==element)))return false;
       }else if(target==='ALL'){
         // QbArtUtility::getAlignmentFromTarget -> QbLogicTarget::getTargetAll.
         target=element;
@@ -382,11 +408,6 @@
       return true;
     }
     const lists40=['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList','fieldArtList'];
-    const refs40=new Map();
-    for(const list of lists40)if(Array.isArray(data[list]))for(const row of data[list]){
-      if(Array.isArray(row?.artList))for(const key of row.artList)
-        refs40.set(String(key),(refs40.get(String(key))||0)+1);
-    }
     for(const list of lists40){
       if(!Array.isArray(data[list]))continue;
       out[list]=[];
@@ -415,7 +436,7 @@
           skill.artList.join(',')==='310322601,'+enemyTurn && enemyArt?.code==='TURN_ENEMY' &&
           enemyArt.sub==='DEBUFF' && !enemyArt.growPoint && enemyArt.effect===1 && enemyArt.target===(skill.memoriaId===2203113?'ALL':'TARGET');
         if(Array.isArray(skill.artList)&&skill.artList.length){
-          let keep=skill.artList.flatMap(key=>{
+          const keep=skill.artList.flatMap(key=>{
             const guard=list!=='fieldArtList'&&nativeGuard(arts.get(String(key)));
             return guard||[key];
           }).filter(key=>{
@@ -465,30 +486,8 @@
             }
             return true;
           });
-          // 1502113 carries two independent attack bonuses. After the
-          // WATER projection both become the same CN status on one cast.
-          // Combine only guaranteed, additive self buffs of equal duration.
-          if(memoria&&skill.type==='SKILL'&&keep.length>1){
-            const plain=keep.find(k=>arts.get(String(k))?.sub==='ATTACK');
-            const element=keep.find(k=>mapped.get(String(k))?.sub==='ATTACK'&&
-              suspect32.BUFF.test(arts.get(String(k))?.sub));
-            const a=arts.get(String(plain)),b=mapped.get(String(element));
-            const safe=x=>x?.code==='BUFF'&&x.target==='SELF'&&(x.rate??1000)===1000&&
-              Object.keys(x).every(k=>['artId','target','sub','code','rate','turn','effect','growPoint'].includes(k))&&
-              Number.isSafeInteger(x.effect)&&x.effect>0&&x.effect<=1000000&&
-              Number.isSafeInteger(x.growPoint??0)&&Math.abs(x.growPoint??0)<=100000;
-            if(keep.filter(k=>k===plain||k===element).length===2&&safe(a)&&safe(b)&&a.turn===b.turn&&Number.isInteger(a.turn)&&a.turn>0){
-              // Reuse the private source definition. Keep shared definitions
-              // untouched, including passive owners of the plain attack.
-              const id=[plain,element].find(k=>refs40.get(String(k))===1);
-              if(id!=null){
-                mapped.set(String(id),{...a,artId:id,effect:a.effect+b.effect,growPoint:(a.growPoint??0)+(b.growPoint??0)});
-                keep=keep.filter(k=>k!==element).map(k=>k===plain?id:k);
-                isolated37.add(String(id===plain?element:plain));
-                trace('merged40',id);
-              }
-            }
-          }
+          // V66 keeps elemental and ordinary attack IDs separate. The native
+          // reset applies the ordinary cap before adding matching bonuses.
           // A mandatory command needs at least one valid native behavior.
           // Preserve its animation with the existing inert OTHER behavior.
           if(active===true&&!keep.length&&['connectList','magiaList','doppelList'].includes(list)){
@@ -537,7 +536,8 @@
     // Some encounter banks include unused alternate levels. A raw Android
     // condition without a consumer must not enter the CN behavior factory.
     if(active===true)for(const a of arts.values()){
-      if(a.code==='CONDITION_BAD'&&a.sub==='DAMAGE_UP_BAD_NUM'&&!mapped.has(String(a.artId)))
+      if(Object.prototype.hasOwnProperty.call(suspect32,a.code)&&suspect32[a.code].test(a.sub)&&
+         !mapped.has(String(a.artId))&&!used37.has(String(a.artId)))
         isolated37.add(String(a.artId));
     }
     if(mapped.size||added.length)out.artList=data.artList.map(a=>mapped.get(String(a?.artId))||a).concat(added);
@@ -558,7 +558,8 @@
     const defs38=new Map((Array.isArray(out.memoriaList)?out.memoriaList:[]).map(m=>[String(m.memoriaId),m]));
     function owners(units,player=false){
       if(!Array.isArray(units))return units;
-      return units.map(u=>{
+      return units.map(raw=>{
+        const u=discs66(raw);
         if(!Array.isArray(u?.memoriaList)||!Array.isArray(data.memoriaList))return u;
         const ids=u.memoriaList.filter(id=>!dropped.has(String(id)));
         if(!player)return {...u,memoriaList:ids};

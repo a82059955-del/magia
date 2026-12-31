@@ -13,10 +13,12 @@ template<class T> static void set(Obj p,size_t k,T v){
     std::memcpy(static_cast<uint8_t*>(p)+k,&v,sizeof v);
 }
 struct Fixture {
-    uint8_t scene[192]{},model[640]{},camp[2][224]{},nodes[3][24]{},unit[3][256]{},
+    uint8_t scene[192]{},model[640]{},camp[2][256]{},nodes[3][24]{},unit[3][256]{},
             manager[64]{},ui[144]{},tickets[3][112]{},art[16]{};
     uint8_t director[128]{},view[1040]{},cocos[352]{},gesture[552]{},banner[16]{};
     bool open=false,loaded=false,playing=false;
+    uint8_t pool[80]{},discs[5][32]{};
+    Obj hand[5]{},targets[2]{};
     uint8_t caption[2]{},layers[2]{},bone{};
     int texts=0,parents=0,slots=0;
     bool missingFont=false;
@@ -42,6 +44,10 @@ struct Fixture {
             set(unit[i],20,100001+i);number(unit[i],152,700);number(unit[i],200,100);number(unit[i],232,1);
         }
         set(art,8,101);
+        set(camp[0],208,pool);pool[16]=1;set(pool,24,hand);set(pool,32,hand+5);
+        for(int i=0;i<5;++i){
+            hand[i]=discs[i];set(discs[i],8,i+1);set(discs[i],16,unit[1-i%2]);
+        }
     }
     Obj add(int kind,Obj actor,Obj target,Obj donor,int type,Obj owner,int index){
         auto n=field60<size_t>(manager,32);assert(n<3);
@@ -89,6 +95,11 @@ static void cancelAndResume(){
     assert(game.mode==Mode::Playing&&game.tape.cursor==pos&&mgdraws60::valid());
 }
 static void lockOn(Obj c,Obj u){set(c,200,u);}
+static void applyLock(Obj c,Obj u){
+    assert(ptr(c,200)==u);
+    for(auto &target:f->targets)target=u;
+}
+static void clearLock(Obj c){lockOn(c,nullptr);applyLock(c,nullptr);}
 static void closeUI(Obj s,bool automatic){
     set(s,104,Obj{});set(f->manager,32,size_t(0));if(automatic)set(s,112,22);
 }
@@ -200,6 +211,8 @@ static uintptr_t resolve60(size_t off){
             assert(d==f->cocos&&g==f->gesture&&view==f->view&&f->hold&&f->playing);
         });
         case 0x189b4:return uintptr_t(lockOn);
+        case 0xa9b70:return uintptr_t(applyLock);
+        case 0xa9b18:return uintptr_t(clearLock);
         case 0x2827ec:return uintptr_t(closeUI);
         case 0x2b82cc:return uintptr_t(entriesUI);
         case 0x175814:return uintptr_t(queued);
@@ -220,14 +233,20 @@ static void battle(bool win,bool mismatch){
     auto s=f->scene;
     auto u=f->unit;
     bool play=game.tape.play;
+    // Draw from the same native decision site in both directions. A
+    // delayed decision must fail at Prep, not just at the final result.
+    if(play)assert(mgdraws60::take(0,3)==2);
+    else assert(mgdraws60::append(0,3,2));
+    assert(mgdraws60::consumed()==1);
     frame(13);frame(14);frame(14);
     assert(f->view[1028]==!play&&f->view[1029]==!play&&f->fieldBlocked==(play?2:0));
     assert(val(f->ui,112)==11&&stat(f->model,520)==int(play));
     if(play)cancelAndResume();
     if(!play){
-        lockOn(f->camp[0],u[2]);cast(s,u[0],nullptr,magia(u[0]));set(f->ui,112,18);
+        lockOn(f->camp[0],u[2]);applyLock(f->camp[0],u[2]);cast(s,u[0],nullptr,magia(u[0]));set(f->ui,112,18);
     }else frame(14);
     assert(val(s,112)==15&&f->casts==1);
+    assert(f->targets[0]==u[2]&&f->targets[1]==u[2]);
     frame(15);
     assert(val(f->ui,112)==18);
     // A draw effect sends the hand through onOpenDiscWait again.
@@ -253,10 +272,20 @@ static void battle(bool win,bool mismatch){
     frame(20);
     set(f->model,504,f->camp[1]);frame(24);
     set(f->model,504,f->camp[0]);set(s,104,f->ui);set(f->manager,32,size_t(0));frame(13);frame(14);frame(14);
+    if(win&&game.tape.detailed)clearLock(f->camp[0]);
     if(!play){
+        if(game.tape.detailed){
+            if(win){lockOn(f->camp[0],u[2]);applyLock(f->camp[0],u[2]);}
+            else clearLock(f->camp[0]);
+        }
         set(f->ui,112,1);f->number(f->model,520,1);f->number(f->model,536,2);
     }
-    frame(14);assert(val(s,112)==22);frame(22);
+    frame(14);assert(val(s,112)==22);
+    if(game.tape.detailed){
+        auto expected=win?u[2]:nullptr;
+        assert(ptr(f->camp[0],200)==expected&&f->targets[0]==expected&&f->targets[1]==expected);
+    }
+    frame(22);
     assert(stat(f->model,536)==(play?1:2));
     f->number(u[win?2:0],152,0);
     frame(win?27:31);
@@ -279,19 +308,34 @@ int main(){
         assert(f->inputBlocked==(packet?2:0)&&bool(f->hold)==!!packet&&f->playing==!!packet);
         assert(f->view[1028]==!packet&&f->view[1029]==!packet);
     };
-    for(bool win:{false,true}){
+    for(bool detailed:{false,true})for(bool win:{false,true}){
         Fixture live(false);f=&live;begin(nullptr);
+        assert(game.tape.detailed);
+        game.tape.detailed=detailed; // exercise v1 compatibility
         battle(win,false);frame(30);
         assert(f->anim==1&&f->submits==1&&game.mode==Mode::Recorded);
-        Packet saved{"frozen",game.tape.words,game.draws,game.win};
+        Packet saved{"frozen",game.tape.words,game.draws,game.win,game.tape.detailed};
         const auto zipped=saved.pack();
         unbind();
+        if(detailed)for(int field=0;field<5;++field){
+            Fixture bad(true);f=&bad;
+            Packet decoded;assert(decoded.unpack(zipped.data(),zipped.size())&&decoded.detailed);
+            begin(&decoded);
+            if(field==0)set(f->discs[4],8,1); // unplayed disc
+            if(field==1)set(f->discs[4],16,f->unit[0]);
+            if(field==2||field==3)set(f->camp[field-2],236,2);
+            if(field!=4)assert(mgdraws60::take(0,3)==2);
+            frame(13);frame(30);
+            assert(game.mode==Mode::Diverged&&!f->submits&&!mgdraws60::valid());
+            unbind();
+        }
         ReplayLongTap62 prior;
         std::function<void(Obj)> late;
         for(bool replay:{false,true}){
             Fixture aborting(replay);f=&aborting;
             Packet decoded;assert(decoded.unpack(zipped.data(),zipped.size()));
             begin(replay?&decoded:nullptr);
+            if(replay)assert(mgdraws60::take(0,3)==2);
             frame(13);
             assert(game.mode==(replay?Mode::Playing:Mode::Recording));
             if(replay){
@@ -336,5 +380,5 @@ int main(){
         }
     }
     assert(!ptr(p,promptSlot62));
-    std::puts("V62 Mirrors passed: native menu, retirement, replay cancellation, skill, Connect, Magia, Doppel, auto, WIN/LOSE, divergence, no replay submit");
+    std::puts("V66 Mirrors passed: V1/V2, lock propagation, disc/charge/draw drift, native menu, retirement, replay cancellation, skill, Connect, Magia, Doppel, auto, WIN/LOSE, divergence, no replay submit");
 }

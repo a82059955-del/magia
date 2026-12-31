@@ -21,6 +21,9 @@ STEPS = {
 # In addition to the regions checked by the build, cover the four ticket
 # constructors, getter bodies, PvP planning, dispatch and command controller.
 REGIONS = (
+    (0xa9b18, 0xa9bd8, '679a0aacbc93f56a3f8285cc4f2d29e6648456cc416d3c398c9a9ccd5d53016f'),
+    (0xd39fc, 0xd3ba0, '79b805aea91ab54a79e80dffac2ff934dcb655a6ad22dd24ccd5731f495ec141'),
+    (0x28a7c0, 0x28a840, 'b5c9a261123dc2959ded19f764f9a128d1e6672ed21a43f33f0a1040b3a02b6e'),
     (0x683c, 0x69e0, '86114921d76f0dbec6c1307b1f4946c76810adb99148b87baa8cb22ec213404d'),
     (0x13e98, 0x14068, '30b24e559603913fe69284b530d8b0d8595e166c9f1382ef8bf5c0605351ca81'),
     (0x239f0, 0x23adc, 'deb2374ba8de265a0e8ffd51f5874ddab11731404ca19e70739497e84d5f09a9'),
@@ -107,6 +110,10 @@ def check_fields(b):
     load(0xa7058, 40, rt=20)
     load(0xa7068, 16, rn=20)
     load(0xa7080, 8, rn=20, rt=20)
+    load(0x189d4, 236, 4)  # QbCamp::getChargeCount
+    load(0xa99ec, 208)     # QbCamp::resetDiscPool
+    load(0xd4760, 8, 4)    # QbDiscBase::getDiscType
+    load(0xd4768, 16)      # QbDiscBase::getDiscUnit
     load(0x175818, 32, rt=8)
     load(0x175828, 24, rt=8)
     load(0x175840, 8, rn=8, rt=8)
@@ -128,6 +135,7 @@ def check_fields(b):
 
 def check_calls(b):
     for pc, dest in {
+        0x28a7f0: 0xa9b70, 0xd37a4: 0xd39fc, 0xd3d60: 0xd39fc,
         0x2801fc: 0x288828, 0x28027c: 0x28888c, 0x2802a4: 0x282640,
         0x280234: 0x2827ec, 0x2810c0: 0x22d8d4, 0x2810cc: 0x282640,
         0x282678: 0x122380, 0x2826a4: 0xa8cf8, 0x2826b0: 0x175df8,

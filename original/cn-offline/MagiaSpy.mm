@@ -87,6 +87,7 @@ static __weak WKWebView *questView;
 static NSString *questID32;
 static BOOL mirror60,viewing60,draining60,eventMenu64;
 extern "C" void magiaReplayClear60(void);
+extern "C" void magiaReplayPrepareFailed66(WKWebView *,NSString *);
 extern "C" BOOL magiaReplayGet60(WKWebView *,NSString *,NSString *,BOOL);
 extern "C" void magiaEventMenu64(void);
 extern "C" id magiaReplayMessage60(WKWebView *,NSDictionary *,NSString *);
@@ -461,12 +462,18 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
     } else if (!live || ![path hasPrefix:@"/magica/api/"]) return NO;
     if (@available(iOS 14.0, *)) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!allowed()) return;
             WKWebView *view=questView;
+            void (^prepareFailed)(void)=^{
+                // Even the same saved replay can be opened again. Do not
+                // attribute the prior request's failure to its next epoch.
+                if(viewing&&battle&&viewing60&&epoch==questEpoch37&&view==questView&&[expected isEqual:questID32])
+                    magiaReplayPrepareFailed66(view,expected);
+            };
+            if (!allowed()) { prepareFailed(); return; }
             MagiaWebObserver *watch=objc_getAssociatedObject(view,&observerKey);
             unsigned token=watch.requestID;
             NSString *failure=@"{\"status\":503,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"quest_session_unavailable\"}}";
-            if (!watch || !activeIndex(view,watch,token)) { reply(failure); return; }
+            if (!watch || !activeIndex(view,watch,token)) { prepareFailed(); reply(failure); return; }
             if(battle && epoch!=questEpoch37){reply(failure);return;}
             BOOL settling=battle && [path hasSuffix:@"/result/send"];
             if(settling)session46(3);
@@ -484,6 +491,7 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
                         if(active||!viewing)ok=magiaReplayGet60(view,expected,value,viewing);
                         else if(viewing)ok=NO;
                     }else if(battle&&!settling&&ok&&eventMenu64)magiaEventMenu64();
+                    if(!ok)prepareFailed();
                     if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
                     magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
                     if(battle && !settling && ok)session46(2);

@@ -3,6 +3,9 @@
 #import <mach-o/dyld.h>
 #include "MagiaFrames63.hpp"
 #include "MagiaTiming65.hpp"
+#include "MagiaStats66.hpp"
+#include "MagiaDiagonal66.hpp"
+#include "MagiaLines66.hpp"
 #include "MagiaAttack63.hpp"
 #include "MagiaVisibility63.hpp"
 #include "MagiaMovie63.hpp"
@@ -19,6 +22,14 @@ static Bindings binding;
 static mg65::Heals heals;
 static mg65::Camera camera,ordinary;
 static unsigned battleNumber=0,castNumber=0;
+struct Battle66 {
+    unsigned filtered=0,diagonal=0,prepared=0,chosen=0,labels=0,missing=0;
+    bool count(bool handled,unsigned& total){
+        if(handled)++total;
+        return handled;
+    }
+};
+static Battle66 battle66;
 
 static void reportCamera(mg65::Camera& trace,unsigned number) {
     if(trace.deferred||trace.samples){
@@ -73,6 +84,17 @@ struct Engine {
 
 static bool dispatch(Obj object,unsigned point) {
     if(!binding.base)return false;
+    if(point==mg66::DiscLabel){
+        const auto result=mg66::cachedLabel(binding.base,object);
+        if(result==mg66::LabelResult::Missing)++battle66.missing;
+        return battle66.count(result==mg66::LabelResult::Replaced,battle66.labels);
+    }
+    if(point==mg66::Stats)return battle66.count(mg66::stats(binding.base,object),battle66.filtered);
+    if(point==mg66::Diagonal)return battle66.count(mg66::diagonal(binding.base,object),battle66.diagonal);
+    if(point==mg66::PrepareLines)return battle66.count(
+        mg66::prepareLines(binding.base,object,mg66::diagonalOwner),battle66.prepared);
+    if(point==mg66::PickLine)return battle66.count(mg66::pickLine(object,
+        reinterpret_cast<void(*)(Obj,Obj)>(binding.base+0xf9580)),battle66.chosen);
     if(point==mg65::CameraQueue){
         // Ordinary attacks can move the same named bone on the zoom tick.
         if(!mg65::hasZoom(object))return false;
@@ -109,6 +131,11 @@ static void close() {
     binding.unbind(dispatch,unit,field);
     state.finish(api);
     reportHeals();
+    magiaStage(@"battle",@"battle66",YES,[NSString stringWithFormat:
+        @"battle=%u statChecks=%u diagonal=%u aiLines=%u aiChosen=%u labels=%u labelMissing=%u",
+        battleNumber,battle66.filtered,battle66.diagonal,battle66.prepared,battle66.chosen,
+        battle66.labels,battle66.missing]);
+    battle66={};
     reportCamera(camera,castNumber);
     reportCamera(ordinary,0);
     castNumber=0;

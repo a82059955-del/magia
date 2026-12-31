@@ -185,6 +185,9 @@ static bool enable(Mode mode){
     return true;
 }
 static bool valid(){return mainThread()&&tape.mode!=Mode::Idle&&!tape.failed;}
+inline int consumed(){
+    return int(tape.used-(tape.mode==Mode::Play?tape.remaining:0));
+}
 static bool beginRecord(){
     if(!mainThread())return false;
     reset();

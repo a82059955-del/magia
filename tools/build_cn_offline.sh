@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-65.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-66.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -60,7 +60,7 @@ done
 # MagiaResScan only installs a file observer and performs diagnostic scans.
 # The real import, resource lookup, integrity and indexing paths are always built.
 if [[ "$MG_DIAGNOSTICS56" == 1 ]]; then sources+=(../../original/cn-offline/MagiaResScan.m); fi
-for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp,Attack63.hpp,Visibility63.hpp,Movie63.hpp,Frames63.hpp,Timing65.hpp,Audio64.hpp,AudioBinding64.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaParticle621,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp,Attack63.hpp,Visibility63.hpp,Movie63.hpp,Frames63.hpp,Timing65.hpp,ActiveSkills.hpp,BattleEffects.hpp,HitSkills.hpp,Resume532.hpp,Stats66.hpp,Auto66.hpp,Diagonal66.hpp,Lines66.hpp,Audio64.hpp,AudioBinding64.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaParticle621,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
@@ -69,7 +69,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v65.py "$GAME" "$tmp/MagiaCN53"
+"$PY" ../../tools/cn_battle_v66.py "$GAME" "$tmp/MagiaCN53"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, os, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -198,6 +198,8 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing V64 audio diagnostics or offline Mirrors activities")
     if any(m not in data for m in (b"heal65", b"camera65")):
         sys.exit("Missing V65 healing or camera diagnostics")
+    if any(m not in data for m in (b"auto66", b"battle66", b"spfx_pending66")):
+        sys.exit("Missing V66 skill or particle diagnostics")
     if any(m not in data for m in (b"frame_bind63", b"frame_events63", b"battle_movie63")):
         sys.exit("Missing V63 battle frame handlers or movie playback")
     if (b"mgBattleText61" not in z.read(prefix+"js/libs/jquery-3.7.1.min.js") or
