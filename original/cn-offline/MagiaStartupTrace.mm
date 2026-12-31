@@ -4,6 +4,7 @@
 #import <mach-o/loader.h>
 #import <dlfcn.h>
 #include <string.h>
+#include "MagiaDiagnostics56.h"
 #import "MagiaMaintenance.h"
 #import <mach/mach.h>
 
@@ -62,6 +63,7 @@ template<typename T> static bool field(uintptr_t p, size_t offset, T &out) {
         (vm_address_t)&out,&size)==KERN_SUCCESS && size==sizeof(T);
 }
 
+#if MG_DIAGNOSTICS56
 static bool hasTable(uintptr_t object, uintptr_t relative) {
     uintptr_t table = 0;
     return field(object,0,table) && table == (uintptr_t)_dyld_get_image_header(0)+relative;
@@ -159,6 +161,7 @@ static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
     }
     return s;
 }
+#endif
 
 // SceneLayerManager::createSceneLayer, CN 2.2.1 build 92. Multiple layers may coexist.
 extern "C" int magiaMovieVisible22(void) {
@@ -170,8 +173,8 @@ extern "C" int magiaMovieVisible22(void) {
     return api.visible(manager,21) ? 1 : -1;
 }
 
-// Build 92 GachaFinalizeState::initialize pops layer 17 before
-// nativeCallback("GachaResult"). A hidden scene still owns the draw.
+// A hidden scene still owns the draw. A GachaResult callback can arrive
+// while the layer is still observable, so do not use a snapshot to veto it.
 extern "C" int magiaGachaState551(void) {
     void *manager=api.manager?*api.manager:nullptr;
     if(!manager||!api.exists||!api.visible)return -1;
@@ -190,6 +193,7 @@ extern "C" BOOL magiaQuestPopped481(void) {
         !api.exists(manager,error) && !api.exists(manager,networkError);
 }
 
+#if MG_DIAGNOSTICS56
 static void sampleScenes(BOOL force) {
     static NSString *previous;
     static const char *names[] = {
@@ -276,10 +280,14 @@ static void dumpViews(void) {
     }
 }
 
+#endif
+
 __attribute__((constructor))
 static void magiaStartupTraceInit(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
+        // Required by movie, gacha and retirement checks in both builds.
         configureScenes();
+#if MG_DIAGNOSTICS56
         // Main queue only. Log transitions plus checkpoints; never infer a callback from a snapshot.
         static dispatch_source_t timer;
         timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,0,0,dispatch_get_main_queue());
@@ -305,11 +313,14 @@ static void magiaStartupTraceInit(void) {
                 }
             });
         }
+#endif
     });
 }
 
 extern "C" void magiaLayers24(void) {
+#if MG_DIAGNOSTICS56
     dispatch_async(dispatch_get_main_queue(),^{sampleScenes(YES);});
+#endif
 }
 
 // Same CN engine calls as SPFXNode::loadFromFile, before SPFXArmature can
@@ -340,7 +351,8 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
         bool valid=instance&&!instanceError(instance);
         if(instance)dropInstance(instance);
         if(data)dropData(data);
-        magiaStage(@"resource",@"spfx_probe251",valid,[NSString stringWithFormat:@"path=%@ found=%d data=%d instance=%d",path,found,ready,valid]);
+        if(MG_DIAGNOSTICS56||!valid)
+            magiaStage(@"resource",@"spfx_probe251",valid,[NSString stringWithFormat:@"path=%@ found=%d data=%d instance=%d",path,found,ready,valid]);
         if(!valid)return NO;
     }
     return YES;
@@ -349,13 +361,16 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
 #include "MagiaHitSkills.hpp"
 #include "MagiaResume532.hpp"
 void mgactive::reportSuperior36(int state) {
+#if MG_DIAGNOSTICS56
     if(state>=2){
         magiaStage(@"battle",@"superior_path53",YES,state==2?@"trigger":state==3?@"ordinary":@"enhanced");
         return;
     }
     magiaStage(@"battle",@"superior_query36",YES,state<0?@"begin":state?@"active":@"inactive");
+#endif
 }
 void mgactive::reportHit(HitNotice event,int value) {
+#if MG_DIAGNOSTICS56
     // One per kind per battle. Marker eligibility alone does not indicate
     // that a special ticket actually spent Charge.
     switch(event){
@@ -370,6 +385,7 @@ void mgactive::reportHit(HitNotice event,int value) {
             magiaStage(@"battle",@"reflect531",YES,value?@"source_alive":@"source_dead");
             break;
     }
+#endif
 }
 
 // The CN92 game stores these battle dispatch entries in writable __DATA.
@@ -559,7 +575,9 @@ extern "C" NSDictionary *magiaHitSkills(void) {
 }
 
 void mgactive::Active::report(int skillId,int amount) {
+#if MG_DIAGNOSTICS56
     magiaStage(@"battle",@"active_resolve",YES,[NSString stringWithFormat:@"skill=%d applied=%d",skillId,amount]);
+#endif
 }
 
 extern "C" BOOL magiaActiveSkillsAvailable(void) {
@@ -628,7 +646,9 @@ static void installSkills(NSMutableArray *pending,unsigned token,int tries) {
                 int skillId=[row[1] intValue];
                 if(!mgactive::bind(unit,skillId,[row[2] intValue],[row[3] intValue]))continue;
                 [pending removeObject:row];
+#if MG_DIAGNOSTICS56
                 magiaStage(@"battle",@"active_bind",YES,[NSString stringWithFormat:@"char=%d skill=%d",charId,skillId]);
+#endif
             }
         });
     }
@@ -693,7 +713,9 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
                 superior|=mgactive::superiorBit53(key);
             }
             needHits|=hitMask35(mapping);
+#if MG_DIAGNOSTICS56
             magiaStage(@"battle",@"art35",YES,[NSString stringWithFormat:@"id=%@ mask=%d",art[@"artId"],hitMask35(mapping)]);
+#endif
         }
     }
     magiaStage(@"battle",@"dispatch37",YES,[NSString stringWithFormat:@"mask=%d arts=%lu",needHits,(unsigned long)[body[@"artList"] count]]);

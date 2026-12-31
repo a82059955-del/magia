@@ -1,4 +1,5 @@
 #import "MagiaResources.h"
+#include "MagiaDiagnostics56.h"
 #import <Foundation/Foundation.h>
 #import <WebKit/WebKit.h>
 #import "MagiaNative22.h"
@@ -20,6 +21,7 @@ static NSArray<NSString *> *roots(void) {
     return paths;
 }
 
+#if MG_DIAGNOSTICS56
 static void inventory(void) {
     for (NSString *path in @[@"madomagi/resource/image_native/bg",@"madomagi/magica/resource/image_native/bg",
                              @"madomagi/resource/sound_native",@"madomagi/resource/scenario",@"madomagi/packs"]) {
@@ -28,6 +30,7 @@ static void inventory(void) {
         if (fd>=0) close(fd);
     }
 }
+#endif
 
 static BOOL numberInRange(id n, long long limit) {
     return [n isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)n)!=CFBooleanGetTypeID()
@@ -109,7 +112,7 @@ static BOOL backgroundReady23(int dir,NSString *file) {
 }
 
 extern NSString *magiaSceneVoice(NSString *cue);
-// Diagnostics only. Don't pass receipts, reward lists or save information
+// Aggregate only. Don't pass receipts, reward lists or save information
 // to the bridge. Only first-time character cards can select a movie in CN.
 static void gachaSummary551(NSDictionary *body) {
     NSArray *ids=body[@"newIds"];
@@ -155,7 +158,8 @@ static id packRequest(NSDictionary *body) {
             }
             if(ready)break;
         }
-        magiaStage(@"resource",@"background23",ready,[NSString stringWithFormat:@"asset=%@",name]);
+        if(MG_DIAGNOSTICS56||!ready)
+            magiaStage(@"resource",@"background23",ready,[NSString stringWithFormat:@"asset=%@",name]);
         return @(ready?1:0);
     }
     if ([key isEqual:@"22"] && [op isEqual:@"duration"]) {
@@ -206,12 +210,14 @@ static id packRequest(NSDictionary *body) {
         }
         if(battle){
             if(mg54ready(forms,requested))paths=all.array;
-            magiaStage(@"resource",@"battle_forms54",paths!=nil,[NSString stringWithFormat:
-                @"id=%@ enemy=%d requested=%u present=%u ready=%u flipped=%u",
-                ident,enemy,requested,forms.present,forms.ready,forms.flipped]);
+            if(MG_DIAGNOSTICS56||!paths||forms.flipped)
+                magiaStage(@"resource",@"battle_forms54",paths!=nil,[NSString stringWithFormat:
+                    @"id=%@ enemy=%d requested=%u present=%u ready=%u flipped=%u",
+                    ident,enemy,requested,forms.present,forms.ready,forms.flipped]);
         }
         if(bundle>=0)close(bundle);
-        magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
+        if(MG_DIAGNOSTICS56||!mini||!paths)
+            magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
         return @(paths!=nil);
     }
     if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
@@ -230,7 +236,8 @@ static id packRequest(NSDictionary *body) {
         struct stat st={0};
         BOOL valid=fd>=0 && !fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size>32 && read(fd,sig,4)==4 && !memcmp(sig,"CRID",4);
         if (fd>=0) close(fd);
-        magiaStage(@"resource",@"scene_opening",valid,[NSString stringWithFormat:@"present=%d bytes=%lld",fd>=0,(long long)st.st_size]);
+        if(MG_DIAGNOSTICS56||!valid)
+            magiaStage(@"resource",@"scene_opening",valid,[NSString stringWithFormat:@"present=%d bytes=%lld",fd>=0,(long long)st.st_size]);
         return @(valid ? 1 : fd>=0 ? -1 : 0);
     }
     if ([key isEqual:@"21"] && [op isEqual:@"voice"]) {
@@ -238,7 +245,8 @@ static id packRequest(NSDictionary *body) {
         if (![cue isKindOfClass:NSString.class] || cue.length>140 ||
             [cue rangeOfString:@"^fullvoice/section_(event_)?[0-9]+/vo_full_[A-Za-z0-9_-]+$" options:NSRegularExpressionSearch].location==NSNotFound) return nil;
         NSString *result=magiaSceneVoice(cue);
-        magiaStage(@"resource",@"scene_voice",result.length>0,[NSString stringWithFormat:@"single23=%d remap=%d",[result hasPrefix:@"vo_mg23_"],result.length && ![cue isEqual:result]]);
+        if(MG_DIAGNOSTICS56||!result.length)
+            magiaStage(@"resource",@"scene_voice",result.length>0,[NSString stringWithFormat:@"single23=%d remap=%d",[result hasPrefix:@"vo_mg23_"],result.length && ![cue isEqual:result]]);
         return result;
     }
     const MGPack *pack=mgPack(key.UTF8String);
@@ -313,9 +321,9 @@ static id packRequest(NSDictionary *body) {
         }
         if (fd>=0) break;
     }
-    if (status || loose) {
+    if ((status || loose) && (MG_DIAGNOSTICS56 || invalid)) {
         static unsigned logged;
-        if (logged++<48) magiaStage(@"web",@"pack_lookup",YES,[NSString stringWithFormat:
+        if (invalid || logged++<48) magiaStage(@"web",@"pack_lookup",fd>=0||!invalid,[NSString stringWithFormat:
             @"key=%@ loose=%d found=%d source=%d invalid=%d",key,loose,fd>=0,fd<0?0:source,invalid]);
     }
     if (status) {
@@ -379,7 +387,8 @@ API_AVAILABLE(ios(14.0))
     }
     if ([@"22" isEqual:body[@"key"]] && [@"movie" isEqual:body[@"op"]]) {
         int visible=magiaMovieVisible22();
-        magiaStage(@"scene",@"movie22",visible==1,[NSString stringWithFormat:@"visible=%d",visible]);
+        if(MG_DIAGNOSTICS56||visible!=1)
+            magiaStage(@"scene",@"movie22",visible==1,[NSString stringWithFormat:@"visible=%d",visible]);
         reply(@(visible),nil);
         return;
     }
@@ -387,7 +396,9 @@ API_AVAILABLE(ios(14.0))
     static dispatch_once_t once;
     dispatch_once(&once,^{
         queue=dispatch_queue_create("magia.pack.read",DISPATCH_QUEUE_SERIAL);
+#if MG_DIAGNOSTICS56
         dispatch_async(queue,^{ inventory(); });
+#endif
     });
     dispatch_async(queue,^{
         @autoreleasepool {

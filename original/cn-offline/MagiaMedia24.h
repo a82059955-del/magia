@@ -1,3 +1,4 @@
+#include "MagiaDiagnostics56.h"
 // Runs only on the serial resource queue. Read bounded, regular files.
 static NSData *read24(int fd,off_t limit){
     if(fd<0)return nil;
@@ -49,6 +50,6 @@ static BOOL story31(id story){
         NSArray *first=[groups isKindOfClass:NSDictionary.class]?groups[@"group_1"]:nil;
         if([first isKindOfClass:NSArray.class]&&first.count){ok=YES;break;}
     }
-    magiaStage(@"resource",@"story_probe31",ok,story);
+    if(MG_DIAGNOSTICS56||!ok)magiaStage(@"resource",@"story_probe31",ok,story);
     return ok;
 }

@@ -1,3 +1,4 @@
+#include "MagiaDiagnostics56.h"
 #import "MagiaResources.h"
 #import <Foundation/Foundation.h>
 #import "MagiaWebHTTP.h"
@@ -65,6 +66,7 @@ NSString *magiaWebTicket(void) {
                     int code=magiaWebServeTracked(client,root,ticket.UTF8String,&kind,magiaResourceOpen,recordImageMiss);
                     close(client);
                     dispatch_semaphore_signal(slots);
+                    if(!MG_DIAGNOSTICS56 && code==200)return;
                     static unsigned failures,hits;
                     if (code==200 && !strcmp(kind,"imported") && __atomic_fetch_add(&hits,1,__ATOMIC_RELAXED)>=12) return;
                     if (strcmp(kind,"other") || (code!=200 && __atomic_fetch_add(&failures,1,__ATOMIC_RELAXED)<20))

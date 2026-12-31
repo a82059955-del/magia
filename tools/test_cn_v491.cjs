@@ -20,10 +20,10 @@ async function play(resume,miss,timeout=false,partial=false,cacheError=false){
    delta.userItemList[0].quantity=-1 // a live collection must not mutate the receipt
  }
  let broadcasts=0, module,listener,requests=0,view,fetches=0
- const trace=[],acks=[],errors=[]
+ const trace=[],acks=[],errors=[],skills=[]
  const timers=new Map()
  const c={location:{hash:'#/MyPage'},__mgQuestWK:true,cnPost(){},command(){},addEventListener(){},
-   __mgStory18:(_,tag)=>trace.push(tag),handlers:()=>({mgTrace17:{postMessage(){}}}),
+   __mgStory18:(_,tag,n)=>{trace.push(tag);if(tag==='271_skillNum56')skills.push(n)},handlers:()=>({mgTrace17:{postMessage(){}}}),
    setTimeout(fn,ms){timers.set(fn,ms);return fn},clearTimeout(fn){timers.delete(fn)},
    observeV3(){errors.push('reload')},
    iosGame:{checkPreparation:()=>({userQuestBattleResultId:id,questBattleId,recoveryEpoch:3}),
@@ -58,9 +58,11 @@ async function play(resume,miss,timeout=false,partial=false,cacheError=false){
    c.location.hash='#/QuestBackground'
  }
  run(js('quest/QuestBackground'));module.init()
- const send=()=>c.__mgBattleAPI('/magica/api/quest/native/result/send',JSON.stringify({userQuestBattleResultId:id}))
+ const skillNum=resume?undefined:miss?0:3
+ const send=()=>c.__mgBattleAPI('/magica/api/quest/native/result/send',JSON.stringify({userQuestBattleResultId:id,skillNum}))
  const [a,b]=await Promise.all([send(),send()])
  assert.equal(a,b);assert.equal(requests,1);assert.equal(c.onerror,original)
+ assert.deepEqual(skills,resume?[]:[skillNum])
  const wire=JSON.parse(a).body
  assert.equal(wire.resultCode,'success');assert(JSON.stringify(wire).length<100)
  assert(trace.includes('271_compact491'))

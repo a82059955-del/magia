@@ -19,7 +19,8 @@ void magiaNoteSDKReceiver(id receiver) {
             actual ? NSStringFromClass(actual) : @"none",expected != Nil,match]);
 }
 
-// ---- 卡死诊断：每 30s 转储各线程 PC/LR（离线符号化定位游戏卡在哪个函数） ----
+#include "MagiaDiagnostics56.h"
+#if MG_DIAGNOSTICS56
 #include <mach/mach.h>
 #include <mach/thread_act.h>
 
@@ -32,39 +33,6 @@ static void magiaDumpImages(void) {
         [line appendFormat:@" %u:%s@%p", i, name ? name : "?", base];
     }
     magiaFileLog(@"%@", line);
-}
-
-static void magiaDumpThreads(void) {
-    thread_act_array_t threads = NULL;
-    mach_msg_type_number_t count = 0;
-    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS || count == 0) return;
-    NSMutableString *line = [NSMutableString stringWithFormat:@"slide=%llx",
-                              (unsigned long long)_dyld_get_image_vmaddr_slide(0)];
-    for (mach_msg_type_number_t i = 0; i < count && i < 8; i++) {
-        arm_thread_state64_t st;
-        mach_msg_type_number_t sc = ARM_THREAD_STATE64_COUNT;
-        if (thread_get_state(threads[i], ARM_THREAD_STATE64, (thread_state_t)&st, &sc) == KERN_SUCCESS) {
-            [line appendFormat:@" T%u:pc=%016llx,lr=%016llx", i,
-             (unsigned long long)st.__pc, (unsigned long long)st.__lr];
-            // 帧指针回溯（尽力而为）：沿 x29 链最多 8 帧
-            uintptr_t fp = st.__fp;
-            int frames = 0;
-            while (fp && frames < 8) {
-                uintptr_t prevFp = 0, prevLr = 0;
-                if (fp < 0x100000000ULL || fp > 0x8000000000ULL) break;  // 粗粒度界防
-                prevFp = *(uintptr_t *)(fp);
-                prevLr = *(uintptr_t *)(fp + 8);
-                if (!prevLr) break;
-                [line appendFormat:@" |%llx", (unsigned long long)prevLr];
-                if (prevFp <= fp) break;  // 链不前进即止
-                fp = prevFp;
-                frames++;
-            }
-        }
-    }
-    magiaFileLog(@"[MagiaDump]%@", line);
-    for (mach_msg_type_number_t i = 0; i < count; i++) mach_port_deallocate(mach_task_self(), threads[i]);
-    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
 }
 
 // 统计采样：每 100ms 抓各线程 PC，30 秒聚合输出 top-8 热地址
@@ -107,7 +75,7 @@ static void magiaDumpInit(void) {
         magiaDumpImages();
         uint32_t cycle = 0;
         uint64_t startT = (uint64_t)[[NSProcessInfo processInfo] systemUptime];
-        for (;;) {
+        for (;;) @autoreleasepool {
             thread_act_array_t threads = NULL;
             mach_msg_type_number_t count = 0;
             if (task_threads(mach_task_self(), &threads, &count) == KERN_SUCCESS && count > 0) {
@@ -143,3 +111,5 @@ static void magiaDumpInit(void) {
         }
     });
 }
+
+#endif

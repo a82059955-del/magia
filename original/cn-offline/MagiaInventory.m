@@ -1,3 +1,4 @@
+#include "MagiaDiagnostics56.h"
 // V22.1. Prepare non-overwriting aliases after import, outside the UI thread.
 #import <Foundation/Foundation.h>
 #import "MagiaResources.h"
@@ -121,6 +122,7 @@ int magiaResourceOpen(const char *path) {
         fd=mg221fallback(base.fileSystemRepresentation,path);
         if(fd<0)fd=mg221fallback(docs.fileSystemRepresentation,path);
         if(fd<0)fd=mg221fallback(bundle.fileSystemRepresentation,path);
+        if(!MG_DIAGNOSTICS56 && fd>=0)return fd;
         static unsigned counts[MG221_COUNT][2];
         BOOL log;
         @synchronized ([MagiaIndexLock class]) {log=counts[family][fd>=0]++<12;}
@@ -639,7 +641,12 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
         }
         // On a warm split launch the image reader already walks the same six
         // safe locations on demand. No reason to enumerate the entire tree.
-        if(!indexed){magiaWebIndexBuild();movieFrames54(basePath());}
+        if(!indexed)magiaWebIndexBuild();
+        // Timeline diagnostics parse metadata only. Keep alias publication,
+        // movie validation and the functional lookup index in both builds.
+#if MG_DIAGNOSTICS56 || MG_RESOURCE_AUDIT24
+        if(!indexed)movieFrames54(basePath());
+#endif
         scan(changed||writes,slim);
     }});
 }

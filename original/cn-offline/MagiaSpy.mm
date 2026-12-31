@@ -90,11 +90,14 @@ static NSString *questID32;
 #include <fcntl.h>
 #include <sys/ucontext.h>
 #include <mach/mach.h>
+#include "MagiaDiagnostics56.h"
+#include "MagiaSamples56.hpp"
 #include "MagiaProbe49.hpp"
 #include <sys/stat.h>
 #include <initializer_list>
 #include <mach-o/getsect.h>
 #include <string.h>
+#if MG_DIAGNOSTICS56
 static mg49::Images images49;
 static void snapshot49(){
     const uint32_t n=_dyld_image_count();
@@ -109,13 +112,12 @@ static void snapshot49(){
             images49.add((uintptr_t)h,size,i?(leaf?leaf+1:path):"main");
     }
 }
+#endif
 // Six main-thread counters reserved by cn_battle_v497.py. Read them
 // only with the staged manager entry and the verified data extent.
 struct Lifetime497 { unsigned made,failed,deleted,held,dropped,compiled; };
 static const volatile unsigned *events497;
-static unsigned epoch497;
-static uint64_t nextReport497;
-static unsigned failures497;
+static mg56::Samples samples56;
 static void bind497(){
     const auto *h=reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(0));
     if(!h || h->magic!=MH_MAGIC_64)return;
@@ -136,71 +138,102 @@ static void report497(NSString *point,Lifetime497 c){
         @"point=%@ made=%u loadFail=%u deleted=%u held=%u dropped=%u grayBuild=%u",
         point,c.made,c.failed,c.deleted,c.held,c.dropped,c.compiled]);
 }
-static void sample497(NSString *point){
-    if(events497)report497(point,read497());
+static unsigned footprint56(){
     task_vm_info_data_t info={};
     mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
-    if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)==KERN_SUCCESS)
-        magiaStage(@"battle",@"footprint497",YES,[NSString stringWithFormat:
-            @"point=%@ footprintMiB=%llu thermal=%ld",point,(unsigned long long)(info.phys_footprint>>20),
-            (long)NSProcessInfo.processInfo.thermalState]);
+    if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)!=KERN_SUCCESS)return 0;
+    return (unsigned)(info.phys_footprint>>20);
 }
+static void sample497(NSString *point,unsigned mib){
+    if(events497)report497(point,read497());
+    if(mib)magiaStage(@"battle",@"footprint497",YES,[NSString stringWithFormat:
+        @"point=%@ footprintMiB=%u thermal=%ld",point,mib,(long)NSProcessInfo.processInfo.thermalState]);
+}
+static void later56(bool closed){
+    // Do not retain the scene, WebView or quest. The close sample runs after
+    // the current handler finishes restoring the native skill dispatch table.
+    unsigned ticket=samples56.generation;
+    uint64_t start=magiaClockMs();
+    for(unsigned delay : {0u,5u,30u}){
+        if(!closed && !delay)continue;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)delay*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+            if(!samples56.due(ticket,start,magiaClockMs(),delay) ||
+               UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
+            NSString *point=closed?(delay==0?@"close":delay==5?@"close5":@"close30"):
+                                   (delay==5?@"leave5":@"leave30");
+            sample497(point,footprint56());
+        });
+    }
+}
+static volatile sig_atomic_t phase46=0;
+#if MG_DIAGNOSTICS56
 static volatile sig_atomic_t peak49, gap49;
 static mg49::Pulse pulse49;
 static NSTimer *timer49;
+static uint64_t nextReport497;
+static unsigned failures497;
 static void tick49(){
     if(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
         pulse49.pause();
         return;
     }
     uint64_t now=magiaClockMs();
-    if(now>=nextReport497 || (events497 && events497[1]!=failures497)){
-        nextReport497=now+5000;
-        failures497=read497().failed;
-        sample497(@"playing");
-    }
+    bool point=now>=nextReport497 || (events497 && events497[1]!=failures497);
     bool report=pulse49.tick(now);
     gap49=(sig_atomic_t)pulse49.longest;
-    if(report || pulse49.due(now)){
-        task_vm_info_data_t info={};
-        mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
-        if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)==KERN_SUCCESS){
-            pulse49.sample(now,(unsigned)(info.phys_footprint>>20));
-            peak49=(sig_atomic_t)pulse49.high;
+    // Previously the five-second samples and the peak used independent
+    // reads. A measured playing point could exceed its own battle summary.
+    if(point || report || pulse49.due(now)){
+        unsigned mib=footprint56();
+        if(mib)pulse49.sample(now,mib);
+        peak49=(sig_atomic_t)pulse49.high;
+        if(point){
+            nextReport497=now+5000;
+            failures497=read497().failed;
+            sample497(@"playing",mib);
         }
     }
     if(report)magiaStage(@"battle",@"main_gap49",YES,[NSString stringWithFormat:@"gaps=%u maxMs=%u peakMiB=%u",pulse49.gaps,pulse49.longest,pulse49.high]);
 }
-static void monitor49(int phase){
-    if(phase==1)++epoch497;
-    if(phase!=2){
-        if(timer49){
-            sample497(@"leave");
-            unsigned epoch=epoch497;
-            for(int delay : {5,30}){
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)delay*NSEC_PER_SEC),dispatch_get_main_queue(),^{
-                    if(epoch==epoch497 && !timer49)sample497(delay==5?@"leave5":@"leave30");
-                });
-            }
-            [timer49 invalidate];
-            timer49=nil;
+#endif
+static void monitor49(int phase,unsigned mib){
+    using Window=mg56::Samples;
+    unsigned change=samples56.change(phase);
+#if MG_DIAGNOSTICS56
+    if(change&(Window::Leave|Window::Reset)){
+        [timer49 invalidate];
+        timer49=nil;
+        if(change&Window::Leave){
+            if(mib)pulse49.sample(magiaClockMs(),mib);
             magiaStage(@"battle",@"summary49",YES,[NSString stringWithFormat:@"gaps=%u maxMs=%u peakMiB=%u",pulse49.gaps,pulse49.longest,pulse49.high]);
         }
         peak49=0;
         gap49=0;
-        return;
     }
-    if(timer49)return;
-    ++epoch497;
-    nextReport497=0;
+#endif
+    if(change&Window::Leave){
+        sample497(@"leave",mib);
+        later56(false);
+    }
+    if(change&Window::Close)later56(true);
+    if(!(change&Window::Start))return;
+    sample497(@"playing",mib);
+#if MG_DIAGNOSTICS56
+    uint64_t now=magiaClockMs();
+    nextReport497=now+5000;
+    failures497=read497().failed;
     pulse49={};
-    tick49();
+    pulse49.tick(now);
+    if(mib)pulse49.sample(now,mib);
+    peak49=(sig_atomic_t)pulse49.high;
     timer49=[NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer){tick49();}];
     [NSRunLoop.mainRunLoop addTimer:timer49 forMode:NSRunLoopCommonModes];
+#endif
 }
+#if MG_DIAGNOSTICS56
 struct MGExit46 { int signo, phase; unsigned pc, lr; };
 struct MGExit49 { MGExit46 base; mg49::Site pc,lr; int peak,gap; };
-static volatile sig_atomic_t phase46=0, fd46=-1;
+static volatile sig_atomic_t fd46=-1;
 static uintptr_t main46;
 static int framePipe492[2]={-1,-1};
 static struct sigaction default46;
@@ -237,7 +270,7 @@ static void fault46(int signo,siginfo_t *,void *ctx){
     sigaction(signo,&default46,nullptr);
     raise(signo);
 }
-static void session46(int phase){
+static void diagnosticSession56(int phase){
     static dispatch_once_t once;
     dispatch_once(&once,^{
         NSString *cache=NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject;
@@ -276,7 +309,6 @@ static void session46(int phase){
         sigemptyset(&default46.sa_mask);
         main46=(uintptr_t)_dyld_get_image_header(0);
         snapshot49();
-        bind497();
         int pair[2];
         if(pipe(pair)==0){
             if(fcntl(pair[0],F_SETFL,O_NONBLOCK)==0 && fcntl(pair[1],F_SETFL,O_NONBLOCK)==0 &&
@@ -289,12 +321,7 @@ static void session46(int phase){
             pulse49.pause();
         }];
         fd46=fd;
-        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
-            if(phase46)magiaStage(@"battle",@"memory_warning46",NO,@(phase46).stringValue);
-        }];
     });
-    phase46=phase;
-    monitor49(phase);
     if(fd46<0)return;
     for(int signo:signals46){
         struct sigaction old={},action={};
@@ -308,12 +335,24 @@ static void session46(int phase){
             sigaction(signo,&action,nullptr);
         }
     }
-    if(phase){
-        task_vm_info_data_t info={};
-        mach_msg_type_number_t count=TASK_VM_INFO_COUNT;
-        if(task_info(mach_task_self(),TASK_VM_INFO,(task_info_t)&info,&count)==KERN_SUCCESS)
-            magiaStage(@"battle",@"memory46",YES,[NSString stringWithFormat:@"phase=%d footprintMiB=%llu thermal=%ld",phase,(unsigned long long)(info.phys_footprint>>20),(long)[[NSProcessInfo processInfo] thermalState]]);
-    }
+}
+#endif
+static void session46(int phase){
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        bind497();
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+            if(phase46)magiaStage(@"battle",@"memory_warning46",NO,@(phase46).stringValue);
+        }];
+    });
+    phase46=phase;
+#if MG_DIAGNOSTICS56
+    diagnosticSession56(phase);
+#endif
+    unsigned mib=(phase||samples56.playing)?footprint56():0;
+    monitor49(phase,mib);
+    if(phase&&mib)
+        magiaStage(@"battle",@"memory46",YES,[NSString stringWithFormat:@"phase=%d footprintMiB=%u thermal=%ld",phase,mib,(long)NSProcessInfo.processInfo.thermalState]);
 }
 
 extern "C" BOOL magiaQuestPopped481(void);
@@ -669,11 +708,12 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     WKNavigation *navigation=realLoadRequest(self,sel,local);
     if(!navigation)magiaBootIssue51(@"无法打开本地游戏页面。请完全关闭游戏后重新打开。");
     magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u local=1",requestID]);
-    observeIndex(view,requestID,3);
+    // Only the 6, 9 and 15 second observations can restore a hidden home view.
+    if(MG_DIAGNOSTICS56)observeIndex(view,requestID,3);
     observeIndex(view,requestID,6);
     observeIndex(view,requestID,9);
     observeIndex(view,requestID,15);
-    observeIndex(view,requestID,45);
+    if(MG_DIAGNOSTICS56)observeIndex(view,requestID,45);
     return navigation;
 }
 

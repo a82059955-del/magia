@@ -1,5 +1,6 @@
 // Only the serial pack queue stages compatibility files. Keep the original
 // _v2 inode intact, including when V22.1 made a hard link to the legacy path.
+#include "MagiaDiagnostics56.h"
 #import "MagiaSPFX251.h"
 #import "MagiaEffectCache494.h"
 extern BOOL magiaProbe251(NSArray<NSString *> *);
@@ -23,8 +24,9 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         if(pair!=MG521_SKIP){
             BOOL ready=pair==MG521_WRITTEN;
             if(ready)(*count)++;
-            magiaStage(@"resource",@"spfx_pair54",ready,[NSString stringWithFormat:
-                @"name=%@ result=%d recorded=%d",name,pair,recorded]);
+            if(MG_DIAGNOSTICS56||!ready)
+                magiaStage(@"resource",@"spfx_pair54",ready,[NSString stringWithFormat:
+                    @"name=%@ result=%d recorded=%d",name,pair,recorded]);
             return ready;
         }
     }
@@ -67,7 +69,8 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             ok=*count<64&&mg485install(dir,src,name.UTF8String,built.bytes,built.length,&changes[*count],
                 legacy.bytes,legacy.length);
             if(ok)(*count)++;
-            magiaStage(@"resource",@"spfx_stage261",ok,[NSString stringWithFormat:@"name=%@ bytes=%lu errno=%d",name,(unsigned long)n,ok?0:errno]);
+            if(MG_DIAGNOSTICS56||!ok)
+                magiaStage(@"resource",@"spfx_stage261",ok,[NSString stringWithFormat:@"name=%@ bytes=%lu errno=%d",name,(unsigned long)n,ok?0:errno]);
         }else if(status==1){
             if(native){
                 ok=compatible||alias251(dir,src,name,native);
@@ -83,15 +86,17 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         }else mode=@"invalid_container";
         if(ok&&embedded&&track&&before.bytes==(off_t)raw.length&&mg494current(dir,bundle,fileName,&after))
             mg494remember(&cache,before,after);
-        if(!status)magiaStage(@"resource",@"spfx_layout26",ok,[NSString stringWithFormat:
+        if(!status&&(MG_DIAGNOSTICS56||!ok))magiaStage(@"resource",@"spfx_layout26",ok,[NSString stringWithFormat:
           @"name=%@ size=%lu side=%lu first=%08x",name,(unsigned long)raw.length,(unsigned long)side.length,
           side.length>=4?(unsigned)mg251u(side.bytes):0]);
     }else mode=@"missing";
-    magiaStage(@"resource",@"spfx_file251",ok,[NSString stringWithFormat:@"name=%@ source=%@ bytes=%lu",name,mode,(unsigned long)raw.length]);
+    if(MG_DIAGNOSTICS56||!ok)
+        magiaStage(@"resource",@"spfx_file251",ok,[NSString stringWithFormat:@"name=%@ source=%@ bytes=%lu",name,mode,(unsigned long)raw.length]);
     return ok;
 }
-static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrderedSet *effects){
+static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrderedSet *effects,BOOL *readable){
     NSData *raw=part251(bundle,name,2097152)?:part251(dir,name,2097152)?:part251(src,name,2097152);
+    *readable=raw!=nil;
     const unsigned char *bytes=raw.bytes;
     NSUInteger n=raw.length;
     while(n&&!bytes[n-1])--n;
@@ -148,7 +153,8 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
         int ready=mg54form(parent,effectRoot55(bundle,original,exportName),ident.UTF8String,enemy,variant);
         if(availability)*availability=ready;
         if(ready<0)return nil;
-        magiaStage(@"resource",battle?(enemy?@"enemy_sd32":@"player_sd32"):@"mini40",ready,[ident stringByAppendingString:tag]);
+        if(MG_DIAGNOSTICS56||!ready)
+            magiaStage(@"resource",battle?(enemy?@"enemy_sd32":@"player_sd32"):@"mini40",ready,[ident stringByAppendingString:tag]);
         if(!ready)return nil;
     }else if(parent<0||!mg22prepare(parent,NULL,bundle)||!mg22backImage(parent))return nil;
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
@@ -158,15 +164,16 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_%@%@.vfxj",ident,tag,enemy?@"l":@"r"]]:
         @[@"Gacha_ef00.vfxj",@"Gacha_ef01.vfxj",@"Gacha_ef02.vfxj",@"Gacha_ef03.vfxj",
           @"Gacha_ef04.vfxj",@"Gacha_ef05.vfxj",@"Gacha_ef06.vfxj",@"Gacha_ef07.vfxj",@"Gacha_ef10.vfxj"];
-    BOOL ok=YES;
+    BOOL ok=YES,readable=NO;
+    NSString *fallback=nil;
     for(NSString *cfg in configs){
         int cfgRoot=effectRoot55(bundle,original,cfg);
-        if(!config251(dir,src,cfgRoot,cfg,effects)){
+        if(!config251(dir,src,cfgRoot,cfg,effects,&readable)){
             // These skeletons declare no SparkGear file in either the pack
             // or CN manifest. Still honor new configs and numbered effects.
             BOOL plain=battle&&([cfg isEqual:@"mini_699999_l.vfxj"]||[cfg isEqual:@"mini_750100_l.vfxj"])&&
                 !mg221has(cfgRoot,cfg.UTF8String)&&!mg221has(dir,cfg.UTF8String)&&!mg221has(src,cfg.UTF8String);
-            if(!plain)magiaStage(@"resource",@"spfx_config251",NO,cfg);
+            if(!plain&&(MG_DIAGNOSTICS56||!battle))magiaStage(@"resource",@"spfx_config251",NO,cfg);
             if(!battle){ok=NO;break;}
             // When a battle config cannot be parsed (e.g. 710300_l), leave
             // interpretation to CN, but prepare its exact numbered siblings.
@@ -178,7 +185,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
             }
             if(plain&&!effects.count)continue;
             ok=effects.count>0;
-            magiaStage(@"resource",@"spfx_siblings34",ok,cfg);
+            fallback=cfg;
         }
     }
     MG261Change changes[64];
@@ -189,6 +196,11 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
             [paths addObject:[prefix stringByAppendingString:file]];
         }
     }
+    // A list of sibling filenames is not proof that their effects staged.
+    // Report the outcome only after each required file has been checked.
+    if(fallback)magiaStage(@"resource",@"spfx_siblings34",ok,[NSString stringWithFormat:
+        @"%@ config=%@ found=%lu prepared=%lu",fallback,readable?@"unparsed":@"unreadable",
+        (unsigned long)effects.count,(unsigned long)paths.count]);
     // Battle owns the live SparkGear lifecycle. Stage files only, without
     // creating temporary renderer instances during /native/get.
     if(ok&&paths.count&&!battle){

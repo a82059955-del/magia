@@ -8,6 +8,7 @@
   // Transport success is not an acknowledgement of audible playback.
   const cnHandler=handlers().gameCommand;
   const cnPost=typeof cnHandler?.postMessage==='function' ? cnHandler.postMessage.bind(cnHandler) : null;
+  const diagnostics56=/* MG_DIAGNOSTICS56 */false;
   let soundCount=0;
   window.__mgSound19=function(c) {
     if(typeof c!=='string'||c.length>200||
@@ -15,7 +16,7 @@
        c.includes('..')||c.includes(',/'))return false;
     let sent=false;
     try { if(cnPost){cnPost(c);sent=true;} } catch (_) {}
-    if(++soundCount<=120)try {
+    if((diagnostics56||!sent)&&++soundCount<=120)try {
       handlers().mgTrace17.postMessage({kind:'sound',op:Number(c.slice(5,8)),sent,
         section:c.includes('fullvoice/'),available:!!cnPost});
     } catch (_) {}
@@ -63,7 +64,7 @@
     }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}
-    if(op>8&&++displayCount<=120)try{
+    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311)&&++displayCount<=120)try{
       handlers().mgTrace17.postMessage({kind:'display',op,sent})
     }catch(_){}
     return sent;
@@ -219,6 +220,13 @@
   };
   // Diagnostics never change native scene visibility.
   window.__mgStory18=function(phase,id,count) {
+    // Keep errors, quest boundaries, receipts, recovery and home binding.
+    // Skip successful per-resource and per-art bridge traffic in normal play.
+    if(!diagnostics56){
+      if(['voiceShow261','voiceHide261','voiceMap','miniSent','shopSent','models','drawn'].includes(phase))return;
+      if(phase==='loaded'&&(!String(id).startsWith('271_')||
+         /^271_(?:project531|superior53|merged40|noReceiver53|slots496|emotionSlot497|emotionReserve497|rateGainMpAtk44|rateGainMpDef44|duplicate44|wide37|pruned37)$/.test(id)))return;
+    }
     const panel=false;
     try {
       handlers().mgTrace17.postMessage({kind:'story',phase,panel,
@@ -873,7 +881,7 @@
     if(current)nativeQuest32('game:272');
     home46();
   };
-  function resultBody38(body,current){
+  function resultBody38(body,current,metrics){
     let report=JSON.parse(body);
     const id=current.userQuestBattleResultId;
     // Some CN sends wrap the complete native receipt in one JSON value.
@@ -891,6 +899,10 @@
     const explicit=report.userQuestBattleResultId===id;
     // Do not redirect another battle's explicit ID or infer a win.
     if(!explicit&&report.userQuestBattleResultId!=null&&report.userQuestBattleResultId!=='')throw Error('foreign result');
+    // Read the CN aggregate before the offline service can default an
+    // absent field to zero. Never edit or add fields to the receipt for this.
+    if(metrics&&Number.isInteger(report.skillNum)&&report.skillNum>=0&&report.skillNum<=0x7fffffff)
+      metrics.skills=report.skillNum;
     const rows=report.playerList;
     const same=roster38&&roster38.epoch===epoch37&&roster38.id===id;
     if(explicit&&(!same||!Array.isArray(rows)))return body;
@@ -917,7 +929,7 @@
     return JSON.stringify({...report,userQuestBattleResultId:id});
   }
   // Keep an identical result retry on the same session until native scene pop.
-  function submit32(path,body,current){
+  function submit32(path,body,current,metrics){
     if(ending){
       if(ending.body!==body)throw Error('conflicting quest result');
       return ending.promise;
@@ -928,6 +940,11 @@
       if(ending!==pending||battle!==current)throw Error('quest closed');
       const result=await window.iosGame.questAPI(path,body,current);
       const saved=keep46(current,result);
+      // A duplicate request shares the original promise. No count for
+      // rejected, foreign or uncommitted results, or for an absent counter.
+      if(saved&&metrics?.skills!==undefined){
+        try{window.__mgStory18?.('loaded','271_skillNum56',metrics.skills)}catch(_){}
+      }
       window.__mgStory18?.(result.status===200&&result.body?.resultCode==='success'?'loaded':'failed',
         '271_result38_'+String(result.body?.errorCode||'reply').replace(/[^a-zA-Z0-9_]/g,'').slice(0,48),result.status);
       if(result.status!==200||result.body?.resultCode!=='success'){
@@ -952,10 +969,11 @@
     if(!current)throw Error('no active quest');
     if(path==='/magica/api/quest/native/result/send'){
       let bound;
-      try{bound=resultBody38(body,current)}catch(e){
+      const metrics={};
+      try{bound=resultBody38(body,current,metrics)}catch(e){
         window.__mgStory18?.('failed','271_unbound38',0);throw e;
       }
-      return submit32(path,bound,current);
+      return submit32(path,bound,current,metrics);
     }
     if(ending)throw Error('quest ending');
     const getting=path.endsWith('/native/get');

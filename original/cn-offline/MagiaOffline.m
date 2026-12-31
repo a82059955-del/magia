@@ -1,3 +1,4 @@
+#include "MagiaDiagnostics56.h"
 #import "MagiaResources.h"
 // MagiaOffline 注入 dylib（离线引擎与网络接管）。
 // 加载顺序：constructor → NSURLSessionConfiguration swizzle +
@@ -239,6 +240,7 @@ static void importResources(void) {
 __attribute__((constructor))
 static void magiaOfflineInit(void) {
     magiaStage(@"host", @"dylib_loaded", YES, [NSString stringWithFormat:@"pid=%d", getpid()]);
+    magiaStage(@"battle",@"monitor56",YES,MG_DIAGNOSTICS56 ? @"mode=diagnostic" : @"mode=standard");
     updates43=dispatch_group_create();
     slim51=[NSFileManager.defaultManager fileExistsAtPath:
         [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/resources51.json"]];

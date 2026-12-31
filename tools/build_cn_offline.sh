@@ -6,7 +6,13 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V51}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-55.1-$REV-$(date -u +%Y%m%d%H%M%S)"
+case "${MG_DIAGNOSTICS56-0}" in
+  0) profile56=standard ;;
+  1) profile56=diagnostic ;;
+  *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
+esac
+export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
+BUILD="boot-diag-56.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -48,10 +54,13 @@ sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/M
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
   MagiaH2Server.m MagiaLog.m MagiaSlots.mm MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
-  MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
+  MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+# MagiaResScan only installs a file observer and performs diagnostic scans.
+# The real import, resource lookup, integrity and indexing paths are always built.
+if [[ "$MG_DIAGNOSTICS56" == 1 ]]; then sources+=(../../original/cn-offline/MagiaResScan.m); fi
+for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
@@ -62,8 +71,12 @@ trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 "$PY" ../../tools/cn_battle_v532.py "$GAME" "$tmp/MagiaCN53"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
-import json, pathlib, sys
+import json, os, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+flag = 'const diagnostics56=/* MG_DIAGNOSTICS56 */false;'
+if script.count(flag) != 1:
+    sys.exit("Missing V56 diagnostics selector")
+script = script.replace(flag, "const diagnostics56=" + ("true" if os.environ["MG_DIAGNOSTICS56"]=="1" else "false") + ";")
 pathlib.Path(sys.argv[2]).write_text(
     "static const char magiaWebBootSource[] = " + json.dumps(script, ensure_ascii=False).replace("?", r"\?") + ";\n")
 PYBOOT
@@ -77,7 +90,7 @@ for source in "${sources[@]}"; do
     *.m) flags+=(-fobjc-arc) ;;
   esac
   xcrun -sdk iphoneos clang -arch arm64 -mios-version-min=12.0 "${flags[@]}" \
-    -I "$tmp" -I nghttp2-1.72.0/lib/includes "-DMG_RESOURCE_AUDIT24=$AUDIT" \
+    -I "$tmp" -I nghttp2-1.72.0/lib/includes "-DMG_RESOURCE_AUDIT24=$AUDIT" "-DMG_DIAGNOSTICS56=$MG_DIAGNOSTICS56" \
     "-DMAGIA_BUILD_ID=\"$BUILD\"" -c "$source" -o "$object"
   objects+=("$object")
 done
@@ -123,7 +136,7 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing V52 quest model selection or unstaged native pose index")
     if entry.count(b"const mgPending521=")!=1 or b"getRetireUrlByBattle" not in data:
         sys.exit("Missing V52.1 Live2D ownership or CN result notification")
-    for marker in ("noReceiver53", "superior53", "superior_path53"):
+    for marker in ("noReceiver53", "superior53"):
         if marker.encode() not in data and marker.encode("utf-16le") not in data:
             sys.exit("Missing V53 battle marker " + marker)
     if not z.getinfo(prefix.split("/offline-web/")[0]+"/resource/image_native/bg/web/web_0002.jpg").file_size:
@@ -180,9 +193,20 @@ with zipfile.ZipFile(ipa) as z:
     print("Verified web entry and",len(scripts),"scripts")
 if os.environ["MG_RESOURCE_AUDIT24"]=="1" and b"audit24_done" not in data:
     sys.exit("Missing V31 audit support")
-for marker in [build, "resources51", "lifetime497", "inventory_cache497", "fallback=lazy497", "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
-    if marker.encode() not in data and marker.encode("utf-16le") not in data:
-        sys.exit("Missing V31 marker: " + marker)
+def present56(marker):
+    return marker.encode() in data or marker.encode("utf-16le") in data
+
+diagnostic = os.environ["MG_DIAGNOSTICS56"]=="1"
+for marker in ("summary49", "previous_fault49", "layer_tree", "[MagiaSample]", "shallow_scan",
+               "scene_snapshot", "native_snapshot", "endpoint_scheme=%@", "recovery_sample", "superior_path53"):
+    if present56(marker) != diagnostic:
+        sys.exit("Incorrect diagnostic configuration for " + marker)
+for marker in ("mode=diagnostic", "const diagnostics56=true;") if diagnostic else ("mode=standard", "const diagnostics56=false;"):
+    if not present56(marker):
+        sys.exit("Missing V56 mode marker " + marker)
+for marker in [build, "monitor56", "close30", "memory_warning46", "resources51", "lifetime497", "inventory_cache497", "fallback=lazy497", "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "check_observer", "stream_closed", "receiver_verified", "connect_result", "routes_ready", "client_preface", "binding_verified", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
+    if not present56(marker):
+        sys.exit("Missing package marker " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
 if [[ "$mode" == slim ]]; then
