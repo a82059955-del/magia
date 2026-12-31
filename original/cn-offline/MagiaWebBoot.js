@@ -566,6 +566,18 @@
   function matches48(row,saved){
     return (!row?.id||row.id===saved.id)&&(!row?.questBattleId||row.questBattleId===saved.quest);
   }
+  // CN sends getExternInfo() after opening the result URL, including an
+  // empty string for ordinary and resumed battles. It is a notification,
+  // separate from questRetire. The reservation already owns the exit URL.
+  if(typeof window.getRetireUrlByBattle==='undefined'){
+    window.getRetireUrlByBattle=function(info){
+      const saved=receipt46,t=transition47;
+      if(!saved||!t||t.saved!==saved||t.extern521||saved.epoch!==epoch37||
+         battle?.userQuestBattleResultId!==saved.id)return;
+      t.extern521=true;
+      trace46(typeof info==='string'&&info.length?'externPresent521':'externEmpty521');
+    };
+  }
   window.__mgBackground47=app=>{
     if(route48()!=='#/QuestBackground')return;
     page47=app;

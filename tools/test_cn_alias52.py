@@ -116,10 +116,13 @@ def main():
                    'data.length==sizeof old', 'crc32(0,data.bytes,sizeof old)', 'mask=aliasMask52(&old,&before)',
                    'if(writes)changed=YES'):
         assert marker in boot, marker
-    assert boot.index('unlink(') < boot.index('publishPaths51(&writes,mask)') < boot.index('aliasStable52(') < boot.index('writeToFile:')
+    assert boot.index('unlink(') < boot.index('publishPaths51(&writes,mask,&retryQuest)') < boot.index('aliasStable52(') < boot.index('writeToFile:')
     pub = code.split('static BOOL publishPaths51(')[1].split('static void scheduleInventory51')[0]
     assert pub.index('if(!(mask&(1u<<i)))continue;') < pub.index('mg221install(')
     assert pub.index('if(!(mask&MGMovies52))return ok;') < pub.index('mg34movies(')
+    assert pub.index('mg221install(base.fileSystemRepresentation,"magica/"') < pub.index('publishQuest521(base,bundle,retryQuest)')
+    assert 'if([receipt[@"retryQuest521"] isEqual:@YES])mask|=1u<<1;' in boot
+    assert '@"retryQuest521":@(retryQuest)' in boot
     print('V52 alias families, both prefixes, hard-link repair and concurrent changes passed')
 
 

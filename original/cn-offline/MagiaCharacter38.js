@@ -273,7 +273,49 @@ window.mgPages38=mgCharacter38
 // Some exported descriptors include trailing texture slots unused by the moc.
 // Never substitute another costume or render with a missing referenced atlas.
 async function mgLoad44(src,options){
- const from=value=>PIXI.live2d.Live2DModel.from(value,options)
+ async function from(value){
+   const {Live2DModel,Live2DFactory,Live2DLoader,Cubism4ModelSettings}=PIXI.live2d
+   if(!Live2DFactory?.setupLive2DModel)return Live2DModel.from(value,options)
+   // from() loses the instance on rejection. In SDK 0.4 modelLoaded starts
+   // the shared ticker before the atlas promises have finished.
+   const config={...options,autoUpdate:false},actor=new Live2DModel(config)
+   const held=new Map(),{TextureCache,BaseTextureCache}=PIXI.utils
+   let ready=false
+   try{
+     const settings=typeof value==='string'
+       ?new Cubism4ModelSettings({...await Live2DLoader.load({url:value,type:'json',target:actor}),url:value})
+       :value
+     // The SDK attaches atlas error handlers only after loading the moc.
+     // Settle the same cached textures first, even when a 404 beats the moc.
+     const loads=await Promise.allSettled(settings.textures.map(async file=>{
+       const url=settings.resolveURL(file),fresh=!TextureCache[url]&&!BaseTextureCache[url]
+       const load=PIXI.Texture.fromURL(url,{resourceOptions:{crossorigin:config.crossOrigin}})
+       const texture=TextureCache[url]
+       if(fresh&&texture)mgPending521.set(texture,{users:0,used:false,url})
+       const lease=mgPending521.get(texture)
+       if(lease&&!held.has(texture)){lease.users++;held.set(texture,lease)}
+       return load
+     }))
+     const failed=loads.find(item=>item.status==='rejected')
+     if(failed)throw failed.reason
+     await Live2DFactory.setupLive2DModel(actor,settings,config)
+     actor.autoUpdate=options?.autoUpdate!==false
+     ready=true
+     return actor
+   }finally{
+     // destroy() requires an initialized internal model. Its destroy event
+     // also releases the Cubism moc even if textureLoaded never fired.
+     if(!ready&&actor.internalModel)actor.destroy()
+     for(const [tex,lease] of held){
+       if(ready)lease.used=true
+       if(--lease.users)continue
+       mgPending521.delete(tex)
+       const base=tex.baseTexture,key=lease.url
+       if(!lease.used&&base&&TextureCache[key]===tex&&BaseTextureCache[key]===base&&
+          tex.textureCacheIds.length===1&&base.textureCacheIds.length===1)tex.destroy(true)
+     }
+   }
+ }
  try{return await from(src)}catch(error){
    if(typeof src!=='string'||!src.endsWith('/model.model3.json'))throw error
    const response=await fetch(src)
@@ -306,6 +348,7 @@ async function mgLoad44(src,options){
    return actor
  }
 }
+const mgPending521=new WeakMap()
 
 // Measure visible Cubism meshes once per actor. Reusing these bounds prevents
 // camera movement on each blink, breath or expression change.

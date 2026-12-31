@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import "MagiaResources.h"
 #import "MagiaVoice23.h"
+#import "MagiaQuestEffects521.h"
 #include <sqlite3.h>
 #include <zlib.h>
 #ifndef MAGIA_BUILD_ID
@@ -380,6 +381,53 @@ static void scan(BOOL changed,BOOL slim) {
     magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v24.json");
     report(data,NO);
 }
+// Quest effects are read directly by the renderer. Prepare them only on
+// the import worker, after the normal aliases for both prefixes exist.
+static BOOL publishQuest521(NSString *base,NSString *bundle,BOOL *retry){
+    NSString *state=[base.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"MagiaUpdates43"];
+    NSString *path=[state stringByAppendingPathComponent:@"quest521.plist"];
+    NSMutableDictionary *owners=[[NSDictionary dictionaryWithContentsOfFile:path] mutableCopy]
+        ?: [NSMutableDictionary dictionary];
+    unsigned made=0,cached=0,invalid=0,failed=0;
+    int orig=mgOpen(bundle.fileSystemRepresentation,MG221_ROOT "effect/quest",1);
+    for(NSString *prefix in @[@"",@"magica/"]){
+        NSString *parent=[prefix stringByAppendingString:@"resource/image_native/effect/"];
+        int dir=mgOpen(base.fileSystemRepresentation,[parent stringByAppendingString:@"quest_v2"].UTF8String,1);
+        if(dir<0)continue;
+        DIR *entries=fdopendir(dir);
+        if(!entries){close(dir);failed++;continue;}
+        int dst=mgOpen(base.fileSystemRepresentation,[parent stringByAppendingString:@"quest"].UTF8String,1);
+        if(dst<0){closedir(entries);failed++;continue;}
+        struct dirent *entry;
+        while((entry=readdir(entries))) @autoreleasepool {
+            const char *file=entry->d_name;
+            if(!mg521name(file))continue;
+            NSString *key=[prefix stringByAppendingString:[NSString stringWithUTF8String:file]];
+            NSData *prior=owners[key];
+            MG521Proof proof={0};
+            if([prior isKindOfClass:NSData.class]&&prior.length==sizeof proof)
+                [prior getBytes:&proof length:sizeof proof];
+            int result=mg521file(dst,dirfd(entries),orig,file,&proof);
+            if(result==MG521_WRITTEN){
+                owners[key]=[NSData dataWithBytes:&proof length:sizeof proof];
+                made++;
+            }else if(result==MG521_CACHED)cached++;
+            else if(result==MG521_INVALID||result==MG521_IO){
+                if(result==MG521_INVALID)invalid++;else failed++;
+                if(invalid+failed<=16)magiaStage(@"resource",@"quest_effect521",NO,
+                    [NSString stringWithFormat:@"file=%s reason=%s",file,result==MG521_INVALID?"format":"io"]);
+            }
+        }
+        closedir(entries);
+        close(dst);
+    }
+    if(orig>=0)close(orig);
+    if(made&&![owners writeToFile:path atomically:YES])failed++;
+    magiaStage(@"resource",@"quest_effects521",!invalid&&!failed,[NSString stringWithFormat:
+        @"assembled=%u cached=%u invalid=%u failed=%u",made,cached,invalid,failed]);
+    if(failed&&retry)*retry=YES;
+    return made>0;
+}
 // A mini or gacha request can materialize files in a legacy directory.
 // Keep both sides of each mapping in the receipt so lost aliases still heal.
 enum { MGMovies52=1u<<MG221_COUNT, MGAll52=(MGMovies52<<1)-1 };
@@ -456,7 +504,7 @@ static int aliasStable52(const MGAliases52 *before,const MGAliases52 *after,unsi
 
 // Run the path publication pass on the import worker for split installs.
 // Inventory, DB inspection and the optional image index stay off that path.
-static BOOL publishPaths51(unsigned *writes,unsigned mask) {
+static BOOL publishPaths51(unsigned *writes,unsigned mask,BOOL *retryQuest) {
     NSString *base=basePath();
     NSString *bundle=NSBundle.mainBundle.resourcePath;
     BOOL ok=YES;
@@ -468,6 +516,7 @@ static BOOL publishPaths51(unsigned *writes,unsigned mask) {
         int roots=mg221install(base.fileSystemRepresentation,"",bundle.fileSystemRepresentation,i,&stats);
         roots+=mg221install(base.fileSystemRepresentation,"magica/",bundle.fileSystemRepresentation,i,&stats);
         if(stats.linked)*writes|=1u<<i;
+        if(i==1&&roots>0&&publishQuest521(base,bundle,retryQuest))*writes|=1u<<i;
         if(stats.failed)ok=NO;
         unsigned gap=stats.seen<reference[i]?reference[i]-stats.seen:0;
         magiaStage(@"resource",@"path221_install",roots>0&&stats.seen>0&&!stats.failed&&!stats.rejected,
@@ -492,7 +541,7 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
     dispatch_once(&once,^{queue=dispatch_queue_create("magia.resource.compat",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(queue,^{ @autoreleasepool {
         unsigned writes=0;
-        if(!slim)publishPaths51(&writes,MGAll52);
+        if(!slim)publishPaths51(&writes,MGAll52,NULL);
         // On a warm split launch the image reader already walks the same six
         // safe locations on demand. No reason to enumerate the entire tree.
         if(!indexed)magiaWebIndexBuild();
@@ -515,6 +564,9 @@ BOOL magiaPublish51(BOOL changed) {
        data.length==sizeof old&&[receipt[@"crc"] isEqual:@(crc32(0,data.bytes,sizeof old))]){
         [data getBytes:&old length:sizeof old];
         mask=aliasMask52(&old,&before);
+        // Retry transient publication failures without rescanning unrelated
+        // families or preventing the user from opening the game.
+        if([receipt[@"retryQuest521"] isEqual:@YES])mask|=1u<<1;
     }
     BOOL cached=!mask;
     if(!cached){
@@ -523,13 +575,14 @@ BOOL magiaPublish51(BOOL changed) {
         if(unlink(path.fileSystemRepresentation)&&errno!=ENOENT)
             magiaStage(@"resource",@"aliases52_invalidate",NO,@"receipt");
         unsigned writes=0;
-        if(!publishPaths51(&writes,mask))return NO;
+        BOOL retryQuest=NO;
+        if(!publishPaths51(&writes,mask,&retryQuest))return NO;
         if(writes)changed=YES;
         BOOL saved=NO;
         if(valid&&aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&after)&&
            aliasStable52(&before,&after,writes)){
             NSData *ids=[NSData dataWithBytes:&after length:sizeof after];
-            NSDictionary *next=@{@"build":@MAGIA_BUILD_ID,@"ids52":ids,@"crc":@(crc32(0,ids.bytes,sizeof after))};
+            NSDictionary *next=@{@"build":@MAGIA_BUILD_ID,@"ids52":ids,@"retryQuest521":@(retryQuest),@"crc":@(crc32(0,ids.bytes,sizeof after))};
             saved=[next writeToFile:path atomically:YES];
         }
         magiaStage(@"resource",@"aliases51_saved",saved,[NSString stringWithFormat:@"mask=%u",mask]);
