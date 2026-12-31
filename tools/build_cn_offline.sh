@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-58.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-59.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -171,6 +171,12 @@ with zipfile.ZipFile(ipa) as z:
     if (b"function recoveryMenu32(" not in entry or b"offline_arena_unavailable" not in engine or
         b"function tabGroup32(" not in z.read(prefix+"js/_common/router.js")):
         sys.exit("Missing recovery, arena guard or navigation changes")
+    if (b"271_scene0_days58" not in z.read(prefix+"js/quest/scene0/parts/BtnListAfterFilm1.js") or
+        b"NativeAfterFilm1" in z.read(prefix+"js/quest/scene0/StorySelectAfterFilm1.js") or
+        b"function arenaTicket59(" not in engine or b"function arena59(" not in engine or
+        b"__mgEventResult50" not in z.read(prefix+"js/arena/ArenaResult.js") or
+        b"__mgShown47" not in z.read(prefix+"js/view/arena/ArenaResultView.js")):
+        sys.exit("Missing Scene 0 DAY list or Mirrors entry and results")
     if os.environ["MG_RESOURCE_AUDIT24"]=="1" and not z.read(prefix.split("www/magica/")[0]+"required24.tsv"):
         sys.exit("Missing V31 reference index")
     if (b"mgSpeech30" in entry or b"patrolSerial29" not in entry or b"MG28_NATIVE" not in entry or b"portrait99" in entry or b"caption27" in entry or b"sectionVoice28(" in entry or b"voiceCallback261" not in entry or b"MG26_NATIVE" not in entry or b"section25(" in entry or b"shopCommand(" in entry or b"mountMini25" in entry or b"MG25_DISPLAY" not in entry or b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG33_SLOTS" not in engine or b"drawTime21" in engine or b"ios-probe-menu" in engine or

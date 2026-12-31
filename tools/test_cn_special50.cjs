@@ -95,7 +95,7 @@ function create(initial,bank){
  const data=new Map(bank),store=P.createStore({get:k=>data.get(k)??null,set(k,v){data.set(k,v);return true},list:()=>JSON.stringify([...data.keys()])})
  if(!bank){store.save('progress',initial,0);store.select('progress')}
  const session=S.create({store,catalogs:{progress:cc},now:()=>now})
- const sent=[],app={},ctx={store,session,blocked:false,flush:async()=>{},__mgQuestWK:true,cnPost:x=>sent.push(x),
+ const sent=[],app={},ctx={store,session,performance,writes57:0,blocked:false,flush:async()=>{},__mgQuestWK:true,cnPost:x=>sent.push(x),
    handlers:()=>({mgTrace17:{postMessage(){}}}),command(){},location:{hash:'#/MyPage',replace(s){throw Error(s)}},
    clearTimeout(){},setTimeout(){},addEventListener(){},prepareBattle32:async()=>{},questEffects32:d=>d,
    require:r,catalog:cc,marker48:null}

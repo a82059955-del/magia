@@ -9,8 +9,8 @@ for(const path of ['/magica/api/arena/start','/magica/api/event/arenaMission/sta
  assert.equal(dispatch({kind:'api',path},'GET'),'forward')
 }
 assert.equal(dispatch({kind:'api',path:'/magica/api/quest/start'},'POST'),'forward')
-const api=engine.slice(engine.indexOf('function mirror32('),engine.indexOf('async questAPI(',engine.indexOf('function mirror32(')))
-const menu=entry.slice(entry.indexOf('function recoveryMenu32('),entry.indexOf(' function present(request,home=false,resume=false)'))
+const api=engine.slice(engine.indexOf('function mirror32('),engine.indexOf('   readResult48,',engine.indexOf('function mirror32(')))
+const menu=entry.slice(entry.indexOf('function recoveryMenu32('),entry.indexOf(' function present(request,home=false)'))
 const id='battle1',actions=[]
 let current,failed=false,returned=0
 const game=Function('window','checkPreparation','recovery',api+'};return window.iosGame')({},()=>current,(op,args)=>{
@@ -23,13 +23,14 @@ const game=Function('window','checkPreparation','recovery',api+'};return window.
  }
 })
 game.checkPreparation=()=>current
+game.flush=async()=>{if(failed)throw Error();returned++}
 const app={isScrolled:()=>false,PopupClass:class{
  constructor(options,_,cb,close){this.options=options;this.close=close;app.g_popup_instance=this}
  remove(){app.g_popup_instance=null}
 }}
 const w={iosGame:game,require:()=>app,__mgResumeQuest32:key=>{assert.equal(key,id);actions.push('native');return true}}
-const show=Function('window','document','page','leave','present','setTimeout','let active=false;'+menu+';return recoveryMenu32')(
- w,{getElementById:()=>true},()=>'MyPage',async()=>{if(failed)throw Error();returned++},()=>actions.push('refresh'),fn=>fn())
+const show=Function('window','document','page','present','setTimeout','let active=false;'+menu+';return recoveryMenu32')(
+ w,{getElementById:()=>true},()=>'MyPage',()=>actions.push('refresh'),fn=>fn())
 const decide=()=>app.g_popup_instance.options.decideBtnEvent()
 async function run(){
  for(const recoveryKind of ['ARENA','ARENA_MISSION','ORIGINAL_ARENA_RANKING','LOCAL_ARENA_RANKING']){

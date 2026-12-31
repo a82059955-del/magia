@@ -626,6 +626,7 @@
   let page47=null,transition47=null,replay48=false;
   const route48=()=>location.hash.split('?')[0];
   function resultRoute50(kind,quest){
+    if(kind==='ARENA')return '#/ArenaResult';
     if(kind==='GROUP_BATTLE_EVENT')return '#/RegularEventGroupBattleTop/'+quest;
     if(kind==='EXTERMINATION_EVENT')return '#/RegularEventExterminationBattleSelect/'+quest;
     if(kind==='REG_ACC')return '#/RegularEventAccomplishTop/'+quest;
@@ -650,7 +651,22 @@
     app.questNativeResponse=model493(saved,app);
   };
   function matches48(row,saved){
+    if(saved.kind==='ARENA'&&row)
+      return row.id===saved.id&&row.battleType==='ARENA'&&row.questBattleId===undefined;
     return (!row?.id||row.id===saved.id)&&(!row?.questBattleId||row.questBattleId===saved.quest);
+  }
+  function mirrorPage59(row){
+    return row.arenaBattleType==='SIMULATE'?'#/ArenaSimulate':'#/ArenaFreeRank';
+  }
+  // Mirrors has no numbered quest. Bind both halves of its native reply to
+  // the exact match, including the selected opponent and replay identity.
+  function mirrorReply59(web,row){
+    const q=web?.userQuestBattleResultList?.[0],a=web?.userArenaBattleResultList?.[0];
+    return web?.userQuestBattleResultList?.length===1&&web.userArenaBattleResultList?.length===1&&
+      q?.id===row.userQuestBattleResultId&&q.battleType==='ARENA'&&q.questBattleId===undefined&&
+      q.replayId===row.replayId&&q.deckType===21&&a?.userQuestBattleResultId===q.id&&
+      a.userId===q.userId&&q.userId===web.gameUser?.userId&&a.replayId===row.replayId&&
+      a.arenaBattleType===row.arenaBattleType&&a.opponentUserId===row.opponentUserId;
   }
   // CN sends getExternInfo() after opening the result URL, including an
   // empty string for ordinary and resumed battles. It is a notification,
@@ -692,7 +708,8 @@
     const rows=b.webData?.userQuestBattleResultList??b.userQuestBattleResultList;
     if(rows===undefined)return !receipt46||Array.isArray(b.userItemList);
     if(!Array.isArray(rows)||!rows[0])return false;
-    return matches48(rows[0],receipt46||{id:battle.userQuestBattleResultId,quest:battle.questBattleId})&&
+    if(battle?.recoveryKind==='ARENA'&&b.webData&&!mirrorReply59(b.webData,battle))return false;
+    return matches48(rows[0],receipt46||{id:battle.userQuestBattleResultId,quest:battle.questBattleId,kind:battle.recoveryKind})&&
       !(receipt46&&b.webData);
   };
   // WebKit's opaque Script error immediately after the Qb echo can race
@@ -735,7 +752,7 @@
     const previous=app.questNativeResponse?.userQuestBattleResultList?.[0];
     if(!matches48(previous,saved)){trace46('foreign47');return}
     const body=JSON.parse(saved.body),r=body.userQuestBattleResultList[0];
-    if(!r.questBattle||!['SUCCESSFUL','FAILED'].includes(r.questBattleStatus))return;
+    if((saved.kind!=='ARENA'&&!r.questBattle)||!['SUCCESSFUL','FAILED'].includes(r.questBattleStatus))return;
     app.questNativeResponse=body;
     trace46('handoff47');
     transition47={saved,app,model:body};
@@ -763,22 +780,27 @@
   // Both a defeat and menu retirement have a FAILED receipt. Only the
   // latter removes QuestBattle itself without opening QuestResult.
   let retiring481=null;
+  function retirementPage59(){
+    return ['#/QuestBackground','#/MyPage'].includes(route48())||
+      (battle?.recoveryKind==='ARENA'&&route48()===mirrorPage59(battle));
+  }
   window.__mgRetired481=async(id,epoch)=>{
     const saved=receipt46;
     if(!saved||saved.id!==id||saved.epoch!==epoch||epoch!==epoch37||
        saved.status!=='FAILED'||retiring481||!ending||battle?.userQuestBattleResultId!==id||
-       !['#/QuestBackground','#/MyPage'].includes(route48()))return false;
+       !retirementPage59())return false;
     retiring481=saved;
     try{
       await window.iosGame.ackResult48(id);
       await window.iosGame.flush();
-      if(receipt46!==saved||epoch37!==epoch||!battle||
-         !['#/QuestBackground','#/MyPage'].includes(route48()))return false;
+      if(receipt46!==saved||epoch37!==epoch||!battle||!retirementPage59())return false;
+      const destination=saved.kind==='ARENA'?mirrorPage59(battle):'#/MyPage';
       transition47=null;
       receipt46=null;
       closeSession481();
       trace46('retired481');
-      home46();
+      command('game:400,true');
+      if(destination==='#/MyPage'||route48()!==destination)location.replace(destination);
       return true;
     }catch(_){
       trace46('retireSaveFailed481');
@@ -793,6 +815,7 @@
        rows[0].questBattleId!==current.questBattleId)return;
     // Capture the committed, complete reply, never the raw score sent by Qb.
     const kind=current.recoveryKind||current.page50;
+    if(kind==='ARENA'&&!mirrorReply59(body,current))return;
     receipt46={id:rows[0].id,quest:current.questBattleId,kind:kind==='ACCOMPLISH'?undefined:kind,epoch:epoch37,status:rows[0].questBattleStatus,body:JSON.stringify(body),resumed:resumed35};
     trace46('receipt46');
     if(receipt46.status==='FAILED'){
@@ -977,10 +1000,36 @@
     }).catch(e=>{if(ending===pending)ending=null;throw e});
     return pending.promise;
   }
+  let opening59=null;
   window.__mgBattleAPI=async function(path,body,active=false,hits={}){
+    const row=battle;
+    if(path!=='/magica/api/quest/native/get'||row?.recoveryKind!=='ARENA'||!row.preparationOnly)
+      return battleRequest59(path,body,active,hits);
+    // One native scene owns the initial BP charge. A concurrent read must
+    // await the same preparation, never close the scene as a stale request.
+    if(JSON.parse(body)?.userQuestBattleResultId!==row.userQuestBattleResultId)
+      throw Error('foreign arena request');
+    if(opening59?.row===row)return opening59.reply;
+    const pending=opening59={row,reply:battleRequest59(path,body,active,hits)};
+    try{return await pending.reply}
+    finally{
+      if(opening59===pending)opening59=null;
+      // Success replaces row with the paid reservation. If the first load
+      // failed, restore the web view and let MyPage inspect the actual save.
+      if(battle===row){
+        trace46('mirrorReadFailed59');
+        nativeQuest32('game:272');
+        home46();
+        window.iosGame.notice?.('镜界战斗载入失败，请在首页核对出击记录。');
+      }
+    }
+  };
+  async function battleRequest59(path,body,active,hits){
     const current=battle,epoch=epoch37;
     if(!current)throw Error('no active quest');
+    const mirror=current.recoveryKind==='ARENA';
     if(path==='/magica/api/quest/native/result/send'){
+      if(mirror&&current.preparationOnly)throw Error('mirror not started');
       let bound;
       const metrics={};
       try{bound=resultBody38(body,current,metrics)}catch(e){
@@ -1007,7 +1056,18 @@
         if(epoch!==epoch37||battle!==current)throw Error('quest closed');
         const reply=JSON.stringify({...result,body:payload});
         const id=current.userQuestBattleResultId;
-        if(current.recoveryKind||current.eventKind50){
+        if(mirror){
+          const game=window.iosGame,next=game.checkPreparation(),web=payload.webData;
+          if(!game.arena59(next)||next.preparationOnly||next.userQuestBattleResultId!==id||
+             next.replayId!==current.replayId||next.arenaBattleType!==current.arenaBattleType||
+             next.opponentUserId!==current.opponentUserId||payload.battleType!=='ARENA'||
+             !mirrorReply59(web,next)||web.gameUser.userQuestBattleResultId!==id||
+             web.userQuestBattleResultList[0].questBattleStatus!=='LOTTERY'||
+             !payload.playerList?.length||!payload.waveList?.[0]?.enemyList?.length)
+            throw Error('mirror native reservation mismatch');
+          battle=Object.freeze({...next});
+          trace46(next.arenaBattleType==='SIMULATE'?'practice59':'mirror59');
+        }else if(current.recoveryKind||current.eventKind50){
           // First native/get commits the charge. Re-bind to the committed
           // revision, never assume a fixed epoch for a heart attempt.
           const game=window.iosGame,next=game.checkPreparation(),kind=current.recoveryKind||current.eventKind50;
@@ -1023,7 +1083,7 @@
           battle=Object.freeze({...next});
         }
         roster38=payload.webData?.gameUser?.userQuestBattleResultId===id&&
-          payload.webData?.userQuestBattleResultList?.some(r=>r.id===id&&r.questBattle?.questBattleId===current.questBattleId)&&
+          (mirror||payload.webData?.userQuestBattleResultList?.some(r=>r.id===id&&r.questBattle?.questBattleId===current.questBattleId))&&
           Array.isArray(payload.playerList)?{id,epoch,players:result.body.playerList.map(({pos,cardId,hp,rateGainMpAtk,rateGainMpDef})=>({pos,cardId,hp,rateGainMpAtk,rateGainMpDef}))}:null;
         ready=true;
         return reply;
@@ -1035,7 +1095,7 @@
     }finally{
       if(getting&&epoch===epoch37&&!ready&&resumed35&&current===battle)nativeQuest32('game:272');
     }
-  };
+  }
   // jsonMode 0 skips native/get. Rebuild its bindings and result roster
   // from the paid reservation before sending Qb its load command.
   async function checkpoint532(game,req,row,restored){
@@ -1099,9 +1159,9 @@
       receipt46=null;
       replay48=false;
       battle=Object.freeze({...row});
-      // Only retirement goes home. A completed battle retains its original
-      // result page, deck, support selection and retry destination.
-      req.retireUrl='/magica/index.html#/MyPage';
+      // A retired Mirrors match returns to its own lobby. Always derive
+      // the destination from the verified reservation.
+      req.retireUrl='/magica/index.html'+(row.recoveryKind==='ARENA'?mirrorPage59(row):'#/MyPage');
       try{cnPost('game:271,'+JSON.stringify(req))}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;
       return true;
@@ -1112,6 +1172,7 @@
   // The result contract and the validated reservation determine the engine.
   function nativeTicket50(game,row){
     if(row.scene0StoryOnly||row.tutorialPreparation)return false;
+    if(row.recoveryKind==='ARENA')return row.preparationOnly===true&&game.arena59?.(row)===true;
     if(row.recoveryKind||row.eventKind50)return game.special50?.(row)===true;
     return game.canCancelPreparation(row)||game.ordinaryPaid(row);
   }
@@ -1119,6 +1180,11 @@
     // Never forward the caller's retirement destination. Allow new local
     // section names without maintaining a list of chapters or event IDs.
     const kind=row?.recoveryKind||row?.eventKind50||row?.page50;
+    if(kind==='ARENA'){
+      const page=mirrorPage59(row);
+      return route48()===page&&req.questLoop===false&&req.replayId===row.replayId&&
+        req.resultUrl==='/magica/index.html#/ArenaResult'&&req.retireUrl==='/magica/index.html'+page;
+    }
     // The shared formation view conflates historical ACCOMPLISH with
     // REG_ACC. Its dedicated deck and QuestResultView use QuestResult.
     if(kind==='ACCOMPLISH'&&req.resultUrl==='/magica/index.html#/RegularEventAccomplishTop/'+row.questBattleId)
@@ -1149,7 +1215,7 @@
       if(battle)return resumed35&&battle.userQuestBattleResultId===questId;
       if(resume46)return resume46.id===questId;
       const row=window.iosGame.checkPreparation();
-      if(!row||row.userQuestBattleResultId!==questId||!nativeTicket50(window.iosGame,row))return false;
+      if(!row||row.recoveryKind==='ARENA'||row.userQuestBattleResultId!==questId||!nativeTicket50(window.iosGame,row))return false;
       const req=resume46={id:questId,quest:row.questBattleId,epoch:row.recoveryEpoch};
       // QuestBackground owns the CN nativeCallback subscription. MyPage must
       // finish removing its handlers before Qb starts consuming commands.
@@ -1220,7 +1286,7 @@
       }
     };
     window.__mgQuestRoute481=()=>{
-      if(receipt46?.status==='FAILED'&&battle&&route48()==='#/MyPage')return;
+      if(receipt46?.status==='FAILED'&&battle&&route48()!=='#/QuestBackground'&&retirementPage59())return;
       if(route48()!=='#/QuestBackground')page47=null;
       if(route48()!=='#/QuestBackground'&&route48()!=='#/QuestResult'&&!eventRoute50(receipt46)){
         replay48=false;

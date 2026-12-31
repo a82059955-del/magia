@@ -11,10 +11,17 @@ while(group32&&history32.length&&tabGroup32(history32[history32.length-1])===gro
 """
 
 GUARD = """function mgAnswer17(info,method,body){
-      // No CN ArenaResult handoff yet. Never reserve an opponent or spend BP.
-      if(info.kind==='api'&&method==='POST'&&['/magica/api/arena/start','/magica/api/event/arenaMission/start'].includes(info.path.split('?')[0]))
-        return {status:200,body:{resultCode:'error',errorCode:'offline_arena_unavailable',
-          title:'镜界',errorTxt:'镜界战斗尚未接通，未消耗 BP。'}};"""
+      // Only local Mirrors has a CN result handoff. Do not reserve a match
+      // when the native bridge is missing or for a different scoring mode.
+      if(info.kind==='api'&&method==='POST'&&['/magica/api/arena/start','/magica/api/event/arenaMission/start'].includes(info.path.split('?')[0])){
+        var arenaRequest59;
+        try{arenaRequest59=typeof body==='string'?JSON.parse(body):body}catch(e){}
+        if(info.path.split('?')[0]!=='/magica/api/arena/start'||
+           !['FREE_RANK','SIMULATE'].includes(arenaRequest59?.arenaBattleType)||
+           typeof root==='undefined'||typeof root.__mgNativeQuest482!=='function'||typeof root.iosGame?.arena59!=='function')
+          return {status:200,body:{resultCode:'error',errorCode:'offline_arena_unavailable',
+            title:'镜界',errorTxt:'当前无法进入此镜界模式，未消耗 BP。'}};
+      }"""
 
 API = """function mirror32(p){
    if(!p||!p.userQuestBattleResultId)return false
@@ -22,6 +29,24 @@ API = """function mirror32(p){
    if(p.preparationOnly===true)return p.usedBp===0&&p.recoveryEpoch===0&&
      (arena||['LOCAL_ARENA_RANKING','ORIGINAL_ARENA_RANKING'].includes(p.recoveryKind))
    return arena&&p.preparationOnly===false&&p.usedBp===1&&p.recoveryEpoch===1&&p.canAbandon===true
+ }
+ function arena59(p){
+   return mirror32(p)&&p.recoveryKind==='ARENA'&&p.questBattleId===undefined&&
+     !p.scene0StoryOnly&&!p.tutorialPreparation&&!p.eventKind50&&
+     ['FREE_RANK','SIMULATE'].includes(p.arenaBattleType)&&
+     typeof p.opponentUserId==='string'&&p.opponentUserId.startsWith('offline-')&&
+     typeof p.replayId==='string'&&/^[0-9a-zA-Z]{10}$/.test(p.replayId)
+ }
+ function arenaReceipt59(body,id,uid){
+   const q=body?.userQuestBattleResultList?.[0],a=body?.userArenaBattleResultList?.[0]
+   return body?.resultCode==='success'&&body.userQuestBattleResultList?.length===1&&
+     body.userArenaBattleResultList?.length===1&&q?.id===id&&q.userId===uid&&
+     q.battleType==='ARENA'&&q.deckType===21&&q.questBattleId===undefined&&
+     a?.userQuestBattleResultId===id&&a.userId===uid&&a.replayId===q.replayId&&
+     ['FREE_RANK','SIMULATE'].includes(a.arenaBattleType)&&
+     ((q.questBattleStatus==='SUCCESSFUL'&&a.arenaBattleStatus==='WIN')||
+      (q.questBattleStatus==='FAILED'&&a.arenaBattleStatus==='LOSE'))&&
+     body.gameUser?.userId===uid&&body.userArenaBattle?.userId===uid&&body.oldArenaBattle?.userId===uid
  }
  // recovery/check validates the deck and owner in the engine. Heart attempts
  // carry a profile revision, including the unpaid CREATED reservation.
@@ -56,10 +81,11 @@ API = """function mirror32(p){
         (heart?r.kind!==p.recoveryKind||r.recoveryEpoch!==epoch||r.attemptCharged!==p.attemptCharged:
           r.recoveryKind!==p.recoveryKind||r.usedAp!==0))throw Error('无法核对退出记录')
    },
-   mirror32,
+   mirror32,arena59,
    exitMirror32(row,confirm){
      const p=checkPreparation()
-     if(confirm!==true||!mirror32(p)||!['userQuestBattleResultId','recoveryKind','preparationOnly','recoveryEpoch','usedBp']
+     if(confirm!==true||!mirror32(p)||!['userQuestBattleResultId','recoveryKind','preparationOnly','recoveryEpoch',
+       'usedBp','opponentUserId','arenaBattleType','replayId']
        .every(k=>p[k]===row[k]))throw Error('镜界记录已变更')
      const userQuestBattleResultId=p.userQuestBattleResultId
      if(p.preparationOnly)return recovery('cancel',{userQuestBattleResultId,recoveryEpoch:0})
