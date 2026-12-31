@@ -66,7 +66,7 @@ static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
         return YES;
     }
     NSDictionary *plan=[NSJSONSerialization JSONObjectWithData:raw options:0 error:NULL];
-    if(![plan isKindOfClass:NSDictionary.class] || plan.count!=2843)return NO;
+    if(![plan isKindOfClass:NSDictionary.class] || plan.count!=2851)return NO;
     [fm removeItemAtPath:receipt error:NULL];
     NSUInteger applied=0,kept=0,errors=0,conflicts=0;
     NSString *bundle=NSBundle.mainBundle.resourcePath;

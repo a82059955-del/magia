@@ -23,7 +23,39 @@ API = """function mirror32(p){
      (arena||['LOCAL_ARENA_RANKING','ORIGINAL_ARENA_RANKING'].includes(p.recoveryKind))
    return arena&&p.preparationOnly===false&&p.usedBp===1&&p.recoveryEpoch===1&&p.canAbandon===true
  }
+ // recovery/check validates the deck and owner in the engine. Heart attempts
+ // carry a profile revision, including the unpaid CREATED reservation.
+ function special50(p){
+   if(!p||p.scene0StoryOnly||p.tutorialPreparation||typeof p.userQuestBattleResultId!=='string'||
+      !p.userQuestBattleResultId||!Number.isSafeInteger(p.questBattleId)||p.questBattleId<1)return false
+   if(p.recoveryKind==='GROUP_BATTLE_EVENT'){
+     return Number.isSafeInteger(p.recoveryEpoch)&&p.recoveryEpoch>0&&p.canAbandon===true&&
+       p.canRestart===false&&typeof p.attemptCharged==='boolean'&&
+       (p.preparationOnly===true?p.canResumeNative===false&&!p.attemptCharged:
+        !p.preparationOnly&&p.canResumeNative===true)
+   }
+   if(p.usedAp!==0)return false
+   if(p.preparationOnly===true)return !p.recoveryKind&&p.eventKind50==='EXTERMINATION_EVENT'&&p.recoveryEpoch===0
+   return p.recoveryKind==='EXTERMINATION_EVENT'&&p.preparationOnly===false&&p.recoveryEpoch===1&&
+      p.canResumeNative===true&&p.canRestart===false&&p.canAbandon===true
+ }
  window.iosGame={
+   special50,
+   exitSpecial50(row,confirm){
+     const {userQuestBattleResultId:id,questBattleId:quest,recoveryEpoch:epoch}=row
+     const p=requireReservation(id,quest,epoch)
+     if(confirm!==true||!special50(p)||!['eventKind50','recoveryKind','preparationOnly','attemptCharged']
+        .every(k=>p[k]===row[k]))throw Error('活动战斗记录已变更')
+     if(p.eventKind50==='EXTERMINATION_EVENT'&&p.preparationOnly)
+       return recovery('cancel',{userQuestBattleResultId:id,recoveryEpoch:0})
+     const heart=p.recoveryKind==='GROUP_BATTLE_EVENT'
+     const params={userQuestBattleResultId:id,confirm:true}
+     if(heart)params.recoveryEpoch=epoch
+     const r=recovery('abandon',params).abandonedBattle
+     if(r?.id!==id||r.status!=='ABANDONED'||r.questBattleId!==quest||
+        (heart?r.kind!==p.recoveryKind||r.recoveryEpoch!==epoch||r.attemptCharged!==p.attemptCharged:
+          r.recoveryKind!==p.recoveryKind||r.usedAp!==0))throw Error('无法核对退出记录')
+   },
    mirror32,
    exitMirror32(row,confirm){
      const p=checkPreparation()
@@ -38,8 +70,12 @@ API = """function mirror32(p){
 
 MENU = """ function recoveryMenu32(row,mirror){
    const game=window.iosGame,id=row.userQuestBattleResultId,prepared=row.preparationOnly
+   const event=game.special50?.(row),heart=event&&row.recoveryKind==='GROUP_BATTLE_EVENT'
    const cost=mirror?row.usedBp+' BP':row.usedAp+' AP'
-   const description=prepared?'尚未扣除 '+(mirror?'BP':'AP')+'。':'已消耗 '+cost+'，退出不会返还消耗或发放奖励。'
+   const description=event?(prepared?'本次出击尚未开始。':heart?
+     (row.attemptCharged?'已消耗的挑战次数不会返还。':'本次模拟战未消耗挑战次数。'):
+     '放弃本场战斗会保留本轮歼灭战的进度。'):
+     prepared?'尚未扣除 '+(mirror?'BP':'AP')+'。':'已消耗 '+cost+'，退出不会返还消耗或发放奖励。'
    let busy=false,committed=false
    function show(confirm=false,error=''){
      if(page()!=='MyPage'){active=false;return}
@@ -57,19 +93,20 @@ MENU = """ function recoveryMenu32(row,mirror){
      const resume=!mirror&&!confirm&&!committed
      const exit=prepared?'取消准备':'放弃战斗'
      const original=resume&&!prepared
-     const message=original?'重新开始进行中的副本吗？<br> 如果不重新开始，只会消耗AP。<br> 若使用其他设备进行过战斗操作，请选择放弃战斗。':
+     const message=original&&event?'是否继续上次的战斗？<br>'+description:
+       original?'重新开始进行中的副本吗？<br> 如果不重新开始，只会消耗AP。<br> 若使用其他设备进行过战斗操作，请选择放弃战斗。':
        committed?'请重新保存战斗记录。':confirm?'确定要'+exit+'吗？<br>'+description:
        mirror?description:'是否继续准备出击？'
      // PopupClass owns the visible dialog. It may replace it without a close callback.
      active=false
      const popup=new app.PopupClass({
        popupId:'offlineBattleRecovery',popupType:'typeC',
-       title:original?'重新开始副本':confirm?exit:mirror?'镜界战斗':'出击准备',
+       title:original&&event?(heart?'心魔战':'歼灭战'):original?'重新开始副本':confirm?exit:mirror?'镜界战斗':'出击准备',
        content:error+message,
        decideBtnText:committed?'重试保存':resume?'继续战斗':'确认'+exit,
        closeBtnText:committed?'稍后重试':resume?exit:confirm?'返回':'保留记录',
-       decideBtnEvent:async event=>{
-         event?.preventDefault()
+       decideBtnEvent:async click=>{
+         click?.preventDefault()
          if(busy||app.isScrolled()||page()!=='MyPage'||app.g_popup_instance!==popup)return
          busy=true
          popup.remove()
@@ -84,6 +121,7 @@ MENU = """ function recoveryMenu32(row,mirror){
                throw Error('无法进入战斗')
              }
              if(mirror)game.exitMirror32(row,true)
+             else if(event)game.exitSpecial50(row,true)
              else if(prepared)game.cancelPreparation(id)
              else game.abandonPaid(id,row.questBattleId,row.recoveryEpoch,true)
              committed=true

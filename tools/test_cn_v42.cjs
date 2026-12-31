@@ -14,7 +14,9 @@ vm.runInNewContext(read(root+'/talk/lines.js'),ctx)
 vm.runInNewContext(read('original/cn-offline/MagiaCharacter38.js'),ctx)
 const h=ctx.mgPages38
 ;(async()=>{
- assert.equal(ctx.mgGeneral42.length,302)
+ assert.equal(ctx.mgGeneral42.length,310)
+ assert.equal(ctx.mgGeneral50.size,37)
+ for(const id of ctx.mgGeneral50)assert(ctx.mgGeneral42.includes(id))
  let timed=0,captioned=0,miss=[],keys=new Set()
  for(const model of ctx.mgGeneral42){
    const data=JSON.parse(read(root+'/talk/general42/'+model+'.json'))
@@ -44,7 +46,9 @@ const h=ctx.mgPages38
  console.log({timed,captioned,miss,uniqueCaptions:keys.size})
  let el
  ctx.document={body:{append(node){el=node;node.isConnected=true}},documentElement:{clientWidth:1024},
-   createElement(){return {style:{},remove(){this.isConnected=false}}},getElementById(){}}
+   createElement(){return {style:{},dataset:{},textContent:'',
+      replaceChildren(){this.textContent=''},append(span){this.textContent+=span.textContent},
+      remove(){this.isConnected=false}}},getElementById(){}}
  const short=[...ctx.mgAdded42].find(k=>h.line(k).length<10&&!h.line(k).includes('\n'))
  assert(short)
  const native=visible=>'game:481,'+JSON.stringify({voice:short,txtVisible:visible})

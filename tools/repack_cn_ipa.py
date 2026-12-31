@@ -6,6 +6,7 @@
 解压目录需含 Payload/<app>.app/。主二进制 = Info.plist 中的 CFBundleExecutable。
 """
 import os
+from pathlib import Path
 import sys
 import shutil
 import zipfile
@@ -58,10 +59,17 @@ def main():
             shutil.rmtree(extra_dst)
         shutil.copytree(extra, extra_dst)
         if "--web-v31" in sys.argv[6:]:
+            from cn_offline50 import stage_offline50
+            from cn_gallery50 import stage_gallery50
+            from cn_frontend50 import stage_frontend50
             from cn_web_v26 import stage
+            stage_offline50(extra_dst)
             stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1")
             from cn_resources43 import stage43
             stage43(extra_dst)
+            web = Path(extra_dst)/'www/magica'
+            stage_gallery50(web)
+            stage_frontend50(web)
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')

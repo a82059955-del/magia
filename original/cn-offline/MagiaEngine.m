@@ -145,9 +145,12 @@
     // JSC 无 Web API：补 crypto（档案 id 生成用到）
     [_ctx evaluateScript:@"var crypto={getRandomValues:function(a){for(var i=0;i<a.length;i++)a[i]=(Math.random()*256)|0;return a;},"
      "randomUUID:function(){var h='0123456789abcdef',s='';for(var i=0;i<36;i++){if(i===8||i===13||i===18||i===23)s+='-';else s+=h[(Math.random()*16)|0];}return s;}};"];
-    // JSC 无 Web API：补 TextDecoder（catalog 解码用到）
-    [_ctx evaluateScript:@"var TextDecoder=function(){};TextDecoder.prototype.decode=function(u8){"
-     "var s='',CH=0x8000;for(var i=0;i<u8.length;i+=CH){s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH));}return s;};"];
+    // Master labels are UTF-8. Join raw chunks before decoding a multibyte
+    // sequence spanning the chunk boundary. ASCII keys need no conversion.
+    [_ctx evaluateScript:@"if(typeof TextDecoder==='undefined'){"
+     "globalThis.TextDecoder=function(){};TextDecoder.prototype.decode=function(u8){"
+     "var s='',CH=0x8000;for(var i=0;i<u8.length;i+=CH){s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH));}"
+     "return /[^\\x00-\\x7f]/.test(s)?decodeURIComponent(escape(s)):s;};}"];
     // Exact-size JSC-owned bytes. No Base64 string, JS decoding loop or
     // global raw catalog. Do not call JS while using the temporary bytes pointer.
     JSGlobalContextRef js = _ctx.JSGlobalContextRef;
@@ -162,16 +165,11 @@
     _ctx[@"mg97"] = @{@"saved": ^(void) { if (onEvent) onEvent(@"saved"); },
                       @"failed": ^(void) { if (onEvent) onEvent(@"failed"); },
                       @"response": ^(void) { if (onEvent) onEvent(@"response"); }};
-    // 存储函数（profileStore 的 io 契约：async (op,slot,value)）
-    _ctx[@"__magiaStorage"] = ^(NSString *op, NSString *slot, NSString *value) {
-        NSString *r = storage(op, slot, value ?: @"");
-        return r ?: @"";
-    };
     // 提取工厂闭包里的 API：与仓库 Node 测试逐字同款（字符串含结尾的 }})(）
     NSRange cut = [engineSrc rangeOfString:@"async function run(){"];
     NSString *prefix = cut.location == NSNotFound ? engineSrc : [engineSrc substringToIndex:cut.location];
     NSString *body = [NSString stringWithFormat:
-        @"return %@return {profileStore,setupGame,S:require(\"./session\"),P:require(\"./profiles\"),decode}})()",
+        @"return %@return {setupGame,S:require(\"./session\"),P:require(\"./profiles\"),decode}})()",
         prefix];
     JSValue *Fn = _ctx[@"Function"];
     JSValue *fn = [Fn constructWithArguments:@[body]];
@@ -181,14 +179,12 @@
         return;
     }
     _api = api;
-    // 异步启动：catalog 解码 → 档案（无档自动建新号）→ setupGame
+    // setupGame reads the selected slot snapshot via magiaSaves. Web46 has
+    // no profileStore. Do not initialize a separate legacy profile here.
     NSString *boot = @"(async function(api,master){"
         "const cat=api.decode(master.buffer);master=null;"
-        "const store=await api.profileStore(api.P,cat,globalThis.__magiaStorage);"
-        "let active=null;try{active=store.active();}catch(e){}"
-        "if(!active){try{active=await store.add('新号','new');}catch(e){try{const pl=store.list();if(pl&&pl.length){store.select(pl[0].id||pl[0].name||pl[0]);active=store.active();}}catch(e2){}}}"
         "const session=await api.setupGame(api.P,api.S,cat);"
-        "globalThis.__magiaSession=session;globalThis.__magiaProfileStore=store;globalThis.__magiaCatalog=cat;"
+        "globalThis.__magiaSession=session;globalThis.__magiaCatalog=cat;"
         "return 'ready';"
         "})";
     JSValue *bootFn = [_ctx evaluateScript:

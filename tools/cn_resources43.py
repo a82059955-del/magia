@@ -1,6 +1,7 @@
 """Validate the data volumes and stage an immutable, offline resource plan."""
 import gzip
 from cn_sd44 import sd44
+from cn_general50 import update_plan
 import hashlib
 import json
 import re
@@ -83,6 +84,7 @@ def stage43(web, root=ROOT):
                 target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(data)
     if seen!=files.keys() or len(seen)!=2821:raise ValueError('V43 incomplete payload')
+    update_plan(files, dest)
     files.update(sd44(dest))
     aliases,unavailable=voices43(dest,files)
     (dest/'voice-report.json').write_text(json.dumps({'aliases':aliases,'unavailable':unavailable},sort_keys=True))
@@ -103,9 +105,13 @@ def verify43(ipa,prefix):
     base=prefix.split('/www/')[0]+'/updates43/'
     plan=json.loads(ipa.read(base+'plan.json'))
     expected=json.loads((ROOT/'index.json').read_bytes())['files']
+    update_plan(expected)
     expected.update(sd44())
     if set(plan)!=set(expected):raise ValueError('V43 plan mismatch')
     for key,original in expected.items():
+        if original['layer']=='JS102' and (original!=plan[key] or
+                ipa.read(base+key)!=ipa.read(prefix+'talk/general42/'+Path(key).name)):
+            raise ValueError('JS102 web/native mismatch '+key)
         if original!=plan[key] and not (key.startswith('resource/scenario/json/general/') and
                 original['sha'] in plan[key]['prior'] and ipa.read(base+key)==ipa.read(prefix+'talk/general42/'+Path(key).name)):
             raise ValueError('V43 unexpected edit '+key)

@@ -1,6 +1,8 @@
 # Magia 国服 iOS 离线适配
 
-当前开发分支为 **fix/hca-acf**。从 [V31 交接与验收](HANDOFF.md) 开始。本版待打包和真机验收。
+当前开发分支为 **fix/hca-acf**。本版为 [V50 游戏内功能与验收](tools/V50.md)，沿用 [V49.7 原生战斗](tools/CN_BATTLE_V497.md)。待 macOS 编译和真机验收。
+
+- [早期构建环境和输入说明](HANDOFF.md)
 
 - [国服 iOS 适配代码](original/cn-offline)
 - [打包脚本](tools/build_cn_offline.sh)

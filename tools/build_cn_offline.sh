@@ -1,12 +1,12 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V31
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V50
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V31}"
+OUT="${3:-MagiaCN-V50}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-49.7-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-50.0-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -20,7 +20,7 @@ for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   sources+=("../../original/cn-offline/$name")
 done
 for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
-    offline-web/engine.js offline-web/master.bin offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
+    offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
@@ -95,13 +95,8 @@ with zipfile.ZipFile(ipa) as z:
     if (b"MG20_DISPLAY" not in entry or b"caption();paint(items)" in entry or
         b"mgReward20" in entry or b"MG31_DISPLAY_SLOT" in entry):
         sys.exit("V20 scene / resource check failed")
-    with z.open(prefix+"master.bin") as packaged, open("offline-web/www/magica/master.bin","rb") as source:
-        while True:
-            chunk=source.read(1048576)
-            if packaged.read(1048576)!=chunk:
-                sys.exit("V31 must preserve the original iOS master.bin")
-            if not chunk:
-                break
+    from cn_offline50 import verify50
+    verify50(z, prefix)
     engine=z.read(prefix+"engine.js")
     from cn_web_v22 import verify_native482
     verify_native482(entry.decode("utf8"),engine.decode("utf8"))

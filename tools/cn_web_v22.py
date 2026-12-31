@@ -129,7 +129,7 @@ def native_entry482(s):
         raise ValueError('Unrecognized quest launch path')
     s=s[:a]+"""
    const mirror=window.iosGame.mirror32?.(row)
-   if(home&&!issue&&!scene&&(cancel||paid||mirror))
+   if(home&&!issue&&!scene&&(cancel||paid||mirror||window.iosGame.special50?.(row)))
      return recoveryMenu32(row,mirror)
    if(!home){
      window.gameCommand('game:400,true')
@@ -278,6 +278,66 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
           'document.close();window.mgQuest101.bind();window.mg97.bind()')
 
     patch('engine.js','function mgAnswer17(info,method,body){',GUARD)
+    # Derive page hints from the validated, frozen reservation. Never accept
+    # an arbitrary return URL from a save or a display command.
+    patch('engine.js','function pendingRecovery(saved,id,catalog,path,params,durableCancel,committedRestart) {',
+          """function pageForBattle50(a,c){
+      var q=a&&a.quest,kind=a&&a.native&&a.native.scenario&&a.native.scenario.questType;
+      if(!q||!a.record||a.record.questBattleId!==q.questBattleId)return;
+      if(kind==='REG_ACC'&&a.museumEventId&&museumRecoveryIdentity(a))return kind;
+      if(kind==='ACCOMPLISH'&&q.eventId)return kind;
+      var section=c.tables.section[String(q.sectionId)];
+      if(!section||section.questType!==kind)return;
+      if(kind==='RAID'||kind==='SECONDPARTLAST')return kind;
+      if(kind==='PUELLA_RAID'&&q.eventId===section.eventId&&
+          (q.eventId===1198&&q.sectionId===519810||q.eventId===1217&&q.sectionId===521710)&&
+          q.sectionIndex>=1&&q.sectionIndex<=4&&q.questBattleId===q.sectionId*10+q.sectionIndex)return kind;
+    }
+    function pendingRecovery(saved,id,catalog,path,params,durableCancel,committedRestart) {""")
+    patch('engine.js','usedAp:pending.usedAp,canAbandon:true,recoveryEpoch:nativeContinue.recoveryEpoch(pending)',
+          'usedAp:pending.usedAp,canAbandon:true,recoveryEpoch:nativeContinue.recoveryEpoch(pending),page50:pageForBattle50(pending,catalog)')
+    # Server-side abandonRecovery independently revalidates the museum's
+    # original zero-cost reservation. Do not reset its carry or event progress.
+    patch('engine.js','battle.kind||battle.museumEventId||',
+          "battle.kind||(battle.museumEventId&&p.page50!=='REG_ACC')||")
+    # The original five-team CREATED check has the ordinary cancellation
+    # contract. Mark just that already validated cell for its result page.
+    patch('engine.js','if(pendingTutorial)preparationReply.pendingBattle.tutorialPreparation=true;',
+          "preparationReply.pendingBattle.page50=pageForBattle50(pending,catalog);"+
+          "if(exPrepared)preparationReply.pendingBattle.eventKind50='EXTERMINATION_EVENT';"+
+          'if(pendingTutorial)preparationReply.pendingBattle.tutorialPreparation=true;')
+    patch('engine.js','return {paidWallet:heartMissions.paidWallet,',
+          'return {restoreResult50:restore,paidWallet:heartMissions.paidWallet,')
+    # These event pages call endQuest before fetching their own models.
+    # Bind a matching durable receipt before that pop and acknowledge the
+    # handoff only once the CN view has consumed the response.
+    for view,app,cmd,holder in (
+        ('regularEvent/groupBattle/RegularEventGroupBattleTop','a','m','H'),
+        ('regularEvent/extermination/RegularEventExterminationBattleSelect','b','g','nativeJson'),
+        ('regularEvent/accomplish/RegularEventAccomplishTop','b','f','nativeJson'),
+        ('quest/secondPartLast/Router','c','f','nativeJson')):
+        target='js/'+view+'.js'
+        before=cmd+'.endQuest();'+cmd+'.setWebView(!0);'+app+'.questNativeResponse&&'
+        patch(target,before,'window.__mgEventResult50?.('+app+');'+before)
+        tail=holder+'='+app+'.questNativeResponse);'
+        patch(target,tail,holder+'='+app+'.questNativeResponse,window.__mgShown47?.('+holder+'));')
+    page='js/event/raid/EventRaidTop.js'
+    patch(page,'if (b.questNativeResponse)','window.__mgEventResult50?.(b);if (b.questNativeResponse)')
+    patch(page,'b.responseSetStorage(b.questNativeResponse);',
+          'b.responseSetStorage(b.questNativeResponse);window.__mgShown47?.(b.questNativeResponse);')
+    for directory in ('event/EventWalpurgis','quest/puellaHistoria/lastBattle'):
+        for suffix,cmd,holder in (('MainBoss','c','d'),('SubBoss','d','g')):
+            target='js/'+directory+'/QuestResult'+suffix+'.js'
+            binding=holder+(' = ' if directory.startswith('quest/') else '=')+'a.questNativeResponse;'
+            patch(target,binding,'window.__mgEventResult50?.(a);'+binding)
+            patch(target,cmd+'.setWebView()',cmd+'.setWebView();window.__mgShown47?.('+holder+')')
+            if suffix=='SubBoss':
+                # A restored battle has a frozen team but no live raid picker.
+                # Both retry buttons dereference this object to update beforeDP.
+                puella=directory.startswith('quest/')
+                param='PuellaHistoriaLastBattleGroupRaidPrm' if puella else 'EventWalpurgisRaidPrm'
+                patch(target,'isRetry: c,' if puella else 'isRetry:c,',
+                      'isRetry:!!a.'+param+'&&c,')
     engine=base/'engine.js'
     engine.write_text(native_engine482(engine.read_text(encoding='utf8')),encoding='utf8')
     # Persist only a pointer next to the same save's records. Hydrate via the
@@ -293,13 +353,27 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
    if(!marker48||blocked)return null
    const profile=store.load('progress').profile,rows=profile.battleReceipts
    const last=rows?.[rows.length-1],uid=profile.state.gameUser.userId
+   if(marker48.kind==='GROUP_BATTLE_EVENT'){
+     const g=profile.groupBattle,receipt=g?.receipts?.[g.receipts.length-1]
+     const row=receipt?.body?.userQuestBattleResultList?.[0]
+     const detail=receipt?.body?.UserRegularEventGroupBattleResultList?.[0]
+     if(profile.battleSession||profile.scene0Session||uid!==marker48.uid||uid!==g?.userId||
+        !receipt||receipt.id!==marker48.id||row?.id!==receipt.id||row.userId!==uid||
+        row.questBattleId!==marker48.quest||detail?.userQuestBattleResultId!==receipt.id||
+        detail.userId!==uid||detail.regularEventId!==g.eventId||
+        !['SUCCESSFUL','FAILED'].includes(row.questBattleStatus))return null
+     const body=require('./group-battle').restoreResult50(receipt.body,catalog)
+     return {id:receipt.id,quest:row.questBattleId,kind:marker48.kind,body:JSON.stringify(body),resumed:true}
+   }
    if(profile.battleSession||profile.scene0Session||!last||last.id!==marker48.id||
       uid!==marker48.uid||last.responseVersion!==2)return null
    const row=last.response?.userQuestBattleResultList?.[0]
    if(row?.id!==last.id||row.userId!==uid||row.questBattleId!==marker48.quest||
       !['SUCCESSFUL','FAILED'].includes(row.questBattleStatus))return null
    const body=require('./settlement').restoreResponse48(last,catalog,uid)
-   return {id:last.id,quest:row.questBattleId,body:JSON.stringify(body),resumed:true}
+   const kind=last.exterminationEventId?'EXTERMINATION_EVENT':last.museumEventId?'REG_ACC':
+     ['PUELLA_RAID','SECONDPARTLAST','RAID'].includes(marker48.kind)?marker48.kind:undefined
+   return {id:last.id,quest:row.questBattleId,kind,body:JSON.stringify(body),resumed:true}
  }""")
     patch('engine.js','records:[...data],reading}', 'records:[...data],reading,result48:marker48}')
     patch('engine.js','last===head&&lastReading===reading','last===head&&lastReading===reading&&lastMarker48===marker48')
@@ -354,7 +428,10 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
        return prior.reply
      }
      const p=requireReservation(id,quest,epoch)
-     if(!(canCancelPreparation(p)||ordinaryPaid(p))||p.scene0StoryOnly||p.recoveryKind||p.tutorialPreparation)
+     const event=(p.recoveryKind||p.eventKind50)?special50(p):false
+     if(p.scene0StoryOnly||p.tutorialPreparation||
+        (event?p.recoveryKind!==row.recoveryKind||p.eventKind50!==row.eventKind50||
+           (sending&&p.preparationOnly):p.recoveryKind||p.eventKind50||!(canCancelPreparation(p)||ordinaryPaid(p))))
        throw Error('invalid quest session')
      const data=JSON.parse(body)
      if(data.userQuestBattleResultId!==id)throw Error('quest mismatch')
@@ -365,7 +442,12 @@ if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
        const result=reply.body.userQuestBattleResultList?.[0]
        if(reply.body.userQuestBattleResultList?.length!==1||result?.id!==id||result.questBattleId!==quest||
           !['SUCCESSFUL','FAILED'].includes(result.questBattleStatus))throw Error('invalid quest receipt')
-       marker48={id,quest,uid:result.userId}
+       if(event&&p.recoveryKind==='GROUP_BATTLE_EVENT'){
+         const detail=reply.body.UserRegularEventGroupBattleResultList?.[0]
+         if(detail?.userQuestBattleResultId!==id||detail.userId!==result.userId||
+           (detail.groupBattleStatus==='SIMULATE')===p.attemptCharged)throw Error('invalid heart receipt')
+       }
+       marker48={id,quest,uid:result.userId,kind:p.recoveryKind||p.page50}
        retry48={id,quest,epoch,body,reply}
      }
      await flush()

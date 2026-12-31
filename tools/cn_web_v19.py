@@ -85,7 +85,9 @@ def stage(root):
     page=base/'entry.js'
     page.write_text(entry(page.read_text(encoding='utf8')),encoding='utf8')
     music=base/'music/player.js'
-    s=once(music.read_text(encoding='utf8'),'window.mgMusic={mount,command,','window.mgMusic={mount,setVolume,command,')
+    s=music.read_text(encoding='utf8')
+    if s.count('window.mgMusic={setVolume,mount,command,')!=1:
+        s=once(s,'window.mgMusic={mount,command,','window.mgMusic={mount,setVolume,command,')
     s=once(s,"  if(save)document.cookie=cookie+volume",
            "  if(save)window.__mgSound19?.('game:104,'+volume/100)\n  if(save)document.cookie=cookie+volume")
     music.write_text(s,encoding='utf8')

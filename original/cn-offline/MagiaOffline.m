@@ -38,8 +38,8 @@ static MagiaEngine *gEngine;
 static void bootEngine(void) {
     // 网页打包阶段（Phase 2）会把 engine.js/master.bin 放进包内资源
     NSString *res = NSBundle.mainBundle.resourcePath;
-    NSString *enginePath = [res stringByAppendingPathComponent:@"offline-web/engine.js"];
-    NSString *masterPath = [res stringByAppendingPathComponent:@"offline-web/master.bin"];
+    NSString *enginePath = [res stringByAppendingPathComponent:@"offline-web/www/magica/engine.js"];
+    NSString *masterPath = [res stringByAppendingPathComponent:@"offline-web/www/magica/master.bin"];
     if (![[NSFileManager defaultManager] fileExistsAtPath:enginePath] ||
         ![[NSFileManager defaultManager] fileExistsAtPath:masterPath]) {
         magiaLog(@"包内无 engine.js/master.bin（网页打包阶段未到），引擎不启动");

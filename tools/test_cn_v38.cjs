@@ -3,7 +3,9 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const read=name=>fs.readFileSync(process.argv[2]+'/'+name,'utf8')
 const entry=read('entry.js'),calls=[],events={},nodes=new Set()
 let now=0,task
-const element=()=>({style:{},dataset:{},remove(){nodes.delete(this);this.isConnected=false}})
+const element=()=>({style:{},dataset:{},textContent:'',
+ replaceChildren(){this.textContent=''},append(span){this.textContent+=span.textContent},
+ remove(){nodes.delete(this);this.isConnected=false}})
 const doc={cookie:'',documentElement:{clientWidth:844},createElement:element,getElementById:()=>null,
  head:{append(){}},body:{append(n){n.isConnected=true;nodes.add(n)}}}
 const ctx={document:doc,location:{hash:'#/MyPage',pathname:'/magica/index.html'},performance:{now:()=>now},
@@ -80,7 +82,12 @@ console.log('Passed dialogue, motion owner, costume, image and page checks',tota
  const directory=new Set(data.flatMap(row=>row.models.map(m=>m[0])))
  const ranges=JSON.parse(read('collection/ranges.json'))
  const banks=new Set(Object.keys(ctx.mgVoiceIndex.cues).map(k=>k.slice(0,-3)))
- let absent=0,standard=0
+ // The web index omits physical costume recordings. Only entirely absent
+ // banks can use the base cue without a checked same-group alias.
+ const physical=JSON.parse(require('node:zlib').gunzipSync(
+   fs.readFileSync(__dirname+'/../original/cn-offline/VoiceKeys43.json.gz')))
+ const recorded=new Set(physical.map(k=>k.slice(0,k.lastIndexOf('_'))))
+ let absent=0,standard=0,partial=0
  for(const row of chars){
    assert(data.some(c=>c.id===String(row.charaId)))
    assert(fs.existsSync(process.argv[2]+'/collection/'+row.charaId+'.png'))
@@ -91,16 +98,20 @@ console.log('Passed dialogue, motion owner, costume, image and page checks',tota
    if(!directory.has(id)&&!ranges[id])absent++
    const prefix='vo_char_'+charaId+'_'
    if(!banks.has(prefix+bank)&&banks.has(prefix+'00')){
-     standard++
+     if(recorded.has(prefix+bank))partial++
+     else standard++
      for(const slot of ['01','33','34','35','36','37','38','39','40','41']){
        const base=prefix+'00_'+slot,requested=prefix+bank+'_'+slot
        if(!ctx.mgVoiceIndex.cues[base]||ctx.mgLines[requested])continue
-       assert.equal(api.resolve(requested),base)
-       assert.equal(api.command('game:120,'+requested),'game:120,'+base)
-       assert.equal(JSON.parse(api.command('game:481,'+JSON.stringify({id,voice:requested})).slice(9)).voice,base)
+       const expected=ctx.mgVoiceAliases43?.[requested]||(recorded.has(prefix+bank)?requested:base)
+       assert.equal(api.resolve(requested),expected)
+       assert.equal(api.command('game:120,'+requested),'game:120,'+expected)
+       assert.equal(JSON.parse(api.command('game:481,'+JSON.stringify({id,voice:requested})).slice(9)).voice,expected)
      }
    }
  }
  assert.equal(api.resolve('vo_char_3900_00_01'),'vo_char_3900_00_01')
- console.log('Full slot',chars.length,cards.length,looks.length,'outside web model index',absent,'default bank fallback',standard)
+ assert(!recorded.has('vo_char_1001_99'))
+ assert.equal(api.resolve('vo_char_1001_99_01'),'vo_char_1001_00_01')
+ console.log('Full slot',chars.length,cards.length,looks.length,'outside web model index',absent,'default bank fallback',standard,'physical banks outside web index',partial)
 })().catch(e=>{console.error(e);process.exitCode=1})
