@@ -33,9 +33,9 @@ class Split(unittest.TestCase):
         self.root = Path(tmp.name)
         self.app = self.root / ROOT
         self.index = {'madomagi.db': identity(b'db'), BASE: identity(DATA),
-                      external(BANNER): identity(b'old'), external(WEB_ART): identity(PIC),
+                      external(BANNER): identity(b'old'), external(WEB_ART): identity(PIC+b'web'),
                       NATIVE: identity(b'\xff\xd8\xff' + bytes(8)), SD: identity(PIC)}
-        self.files = {WEB+'engine.js': b'code', WEB+WEB_ART: PIC, WEB+BANNER: PIC,
+        self.files = {WEB+'engine.js': b'code', WEB+WEB_ART: PIC+b'web', WEB+BANNER: PIC,
                       NATIVE: b'\xff\xd8\xff'+bytes(8), SD: PIC}
         self.plan = {}
         self.update(BASE, DATA, 'JS101', 'delta')
@@ -79,17 +79,27 @@ class Split(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify51(z, ROOT+WEB, folder, {**self.index, BASE:identity(b'edited')})
 
-    def test_retain_unsupported_and_changed_files(self):
+    def test_retain_unsupported_and_ship_changed_files(self):
         self.index[NATIVE] = identity(b'other')
         self.files[WEB+WEB_ART] = b'bad resource'
         self.index[external(WEB_ART)] = identity(self.files[WEB+WEB_ART])
         _, info, removed = self.build('one')
-        self.assertEqual(info['native'], {})
+        self.assertEqual(info['native'][NATIVE]['source'], 'delta')
+        self.assertIn(NATIVE, removed)
         self.assertEqual(info['web'], {})
         self.assertNotIn(WEB+WEB_ART, removed)
         self.files[UP+BASE] = b'changed during staging'
         with self.assertRaises(ValueError):
             self.build('bad')
+
+    def test_byte_identical_update_elsewhere_in_base(self):
+        donor = 'magica/resource/image_web/misc/old.png'
+        self.index[donor] = identity(PIC)
+        folder, info, _ = self.build('cross')
+        for key in (BANNER, OTHER):
+            self.assertEqual(info['updates'][key]['reuse'], donor)
+            self.assertEqual(info['updates'][key]['path'], external(key))
+        self.assertEqual(list(read_pack(folder/'MagiaDelta51.mgpack')), [])
 
     def test_upgrade(self):
         old = self.build('old')[0]/'resources51.json'

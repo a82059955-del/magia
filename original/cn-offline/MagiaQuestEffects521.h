@@ -15,6 +15,26 @@ static inline int mg521name(const char *name){
            strlen(name)<=128&&mg221suffix(name,".vfxb");
 }
 
+// Open once per publication, after the split installer has verified the plan.
+// A full IPA can share a sandbox with a previous split install.
+static inline int mg55questOpen(const char *bundle,const char *state){
+    int plan=mgOpen(bundle,"offline-web/resources51.json",0);
+    if(plan<0)return -1;
+    struct stat st;
+    int split=!fstat(plan,&st)&&S_ISREG(st.st_mode)&&st.st_size>0;
+    close(plan);
+    return split?mgOpen(state,"external55/" MG221_ROOT "effect/quest",1):-1;
+}
+
+// An original can itself be shared with quest_v2. Never assemble its alias
+// with an Android sidecar. A stale marker must not hide a replacement.
+static inline int mg55questOriginal(int dst,int originals,const char *file){
+    struct stat st;
+    return originals>=0&&dst>=0&&mg521name(file)&&
+           !fstatat(originals,file,&st,AT_SYMLINK_NOFOLLOW)&&
+           S_ISREG(st.st_mode)&&st.st_size>0&&mg261same(dst,file,&st);
+}
+
 static inline int mg521unchanged(int dir,const char *name,MG494Stamp stamp){
     MG494Stamp now={0};
     return mg494stamp(dir,name,&now)==1&&mg494same(now,stamp);

@@ -3,11 +3,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZipFile
 
 from cn_base51 import base_fingerprint, load_base, validate_base
-from cn_split51 import BASIC, SPLIT, UP, WEB, dump, make_upgrade, safe, sha, stage51, write_pack
+from cn_split51 import (BASIC, ENTRY, HEADER, LIMIT, MAGIC, SPLIT, UP, WEB, dump, make_upgrade,
+                        safe, sha, stage51, write_pack)
 
 PACK = 'MagiaDelta51.mgpack'
 MANIFEST = 'resources51.json'
@@ -24,7 +26,7 @@ def _stream(src, dest=None):
     return digest.hexdigest()
 
 
-def _resources(root, digest):
+def _resources(root, digest, checked=None):
     # Staging creates new inodes on every build. Compare real bytes, including
     # new files in a model group, without keying on temporary paths or dates.
     def scan(folder):
@@ -38,7 +40,10 @@ def _resources(root, digest):
                     scan(item.path)
                 elif item.is_file(follow_symlinks=False):
                     with open(item.path, 'rb') as src:
-                        digest.update(b'F' + _stream(src).encode())
+                        h = _stream(src)
+                        digest.update(b'F' + h.encode())
+                        if checked is not None:
+                            checked[Path(item.path)] = (h, src.tell())
                 else:
                     raise ValueError('Unexpected staged resource ' + item.path)
         digest.update(b'\0')
@@ -50,15 +55,15 @@ def _resources(root, digest):
         digest.update(b'-')
 
 
-def split_key(app, base_id):
+def split_key(app, base_id, checked=None):
     digest = hashlib.sha256(base_id.encode())
     for file in RULES:
         digest.update(hashlib.sha256(Path(__file__).with_name(file).read_bytes()).digest())
     # stage43 has already checked the update volumes. Include the exact staged
     # plan, which covers JS101, Pack68, localization and all reserved names.
     digest.update(hashlib.sha256((app / UP / 'plan.json').read_bytes()).digest())
-    _resources(app / 'resource', digest)
-    _resources(app / WEB / 'resource/image_web', digest)
+    _resources(app / 'resource', digest, checked)
+    _resources(app / WEB / 'resource/image_web', digest, checked)
     return digest.hexdigest()
 
 
@@ -66,83 +71,164 @@ def _members(app, folder):
     return {'base51.txt': app / BASIC, MANIFEST: folder / MANIFEST, PACK: folder / PACK}
 
 
-def _save(cache, key, app, folder):
+def _save(cache, key, members, stamps):
     # Publish everything with one rename. Readers always see a complete generation.
     with NamedTemporaryFile(dir=cache.parent, delete=False) as tmp:
         name = Path(tmp.name)
     try:
         with ZipFile(name, 'w') as archive:
             proof = {'key': key}
-            for member, path in _members(app, folder).items():
+            for member, path in members.items():
                 with path.open('rb') as src, archive.open(member, 'w', force_zip64=True) as dest:
+                    if _identity(os.fstat(src.fileno())) != stamps[member]:
+                        raise ValueError('Changed split output ' + member)
                     proof[member] = _stream(src, dest)
+                    if _identity(os.fstat(src.fileno())) != stamps[member]:
+                        raise ValueError('Changed split output ' + member)
             archive.writestr('proof.json', dump(proof))
         os.replace(name, cache)
     finally:
         name.unlink(missing_ok=True)
 
 
-def _restore(cache, key, app, folder):
+def _identity(st):
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError('Expected a regular split output file')
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def verified_sizes(verified, pack, raw):
+    """Reuse a successful restore only for that exact manifest and output file."""
+    if (verified and verified['manifest'] == sha(raw)
+            and verified['file'] == _identity(Path(pack).lstat())):
+        return verified['sizes']
+    return None
+
+
+def _copy_pack(src, dest, sizes):
+    # A published cache stores the previously decoded pack verbatim. Check the
+    # complete compressed bytes, ZIP CRC and each member header while copying.
+    # Avoid a second GB-scale inflate on every logic-only rebuild.
+    digest = hashlib.sha256()
+
+    def take(n):
+        block = src.read(n)
+        if len(block) != n:
+            raise ValueError('Truncated split cache pack')
+        digest.update(block)
+        dest.write(block)
+        return block
+
+    if len(sizes) > 100000 or HEADER.unpack(take(HEADER.size)) != (MAGIC, len(sizes)):
+        raise ValueError('Cached .mgpack member count mismatch')
+    for expected, size in sorted(sizes.items()):
+        h, n, remaining = ENTRY.unpack(take(ENTRY.size))
+        if h.hex() != expected or n != size or not 0 < remaining <= LIMIT + CHUNK:
+            raise ValueError('Cached .mgpack entry mismatch')
+        while remaining:
+            amount = min(CHUNK, remaining)
+            take(amount)
+            remaining -= amount
+    if src.read(1):
+        raise ValueError('Trailing cached .mgpack data')
+    return digest.hexdigest()
+
+
+def _validate(app, raw, checked):
+    info = json.loads(raw)
+    if (info['schema'] != 51 or sha((app / BASIC).read_bytes()) != info['checklist']
+            or sha((app / UP / 'plan.json').read_bytes()) != info['plan']):
+        raise ValueError('Cached manifest mismatch')
+    removed, sizes = set(), {}
+    for kind, prefix in (('updates', UP), ('native', ''), ('web', WEB)):
+        if not isinstance(info[kind], dict):
+            raise ValueError('Invalid cached group ' + kind)
+        for path, row in info[kind].items():
+            if not safe(path) or not isinstance(row, dict):
+                raise ValueError('Invalid cached resource name')
+            source = app / prefix / path
+            if kind == 'updates':
+                # The update plan alone cannot catch a post-staging local edit.
+                with source.open('rb') as stream:
+                    actual = _stream(stream), stream.tell()
+            else:
+                # Reuse bytes already checked in split_key, not the cache's rows.
+                actual = checked.get(source)
+            h, n = row['sha'], row['bytes']
+            if actual != (h, n) or type(n) is not int or not 0 < n <= LIMIT:
+                raise ValueError('Staged ' + kind.rstrip('s') + ' changed ' + path)
+            if row['source'] == 'delta':
+                sizes[h] = n
+            elif row['source'] != 'base':
+                raise ValueError('Invalid cached provider ' + path)
+            removed.add(prefix + path)
+    return removed, sizes
+
+
+def _restore(cache, key, app, folder, checked, verified):
     if cache.is_symlink() or not cache.is_file():
         return None
     with ZipFile(cache) as archive:
         members = _members(app, folder)
         if sorted(archive.namelist()) != sorted([*members, 'proof.json']):
             return None
-        if any(x.compress_type or x.compress_size != x.file_size for x in archive.infolist()):
+        if (any(x.compress_type or x.compress_size != x.file_size for x in archive.infolist())
+                or archive.getinfo('proof.json').file_size > 4096):
             return None
         proof = json.loads(archive.read('proof.json'))
         if not isinstance(proof, dict) or proof.get('key') != key:
             return None
-        for member, path in members.items():
+        for member in ('base51.txt', MANIFEST):
+            path = members[member]
             with archive.open(member) as src, path.open('wb') as dest:
                 if _stream(src, dest) != proof[member]:
                     raise ValueError('Changed cache member ' + member)
-    raw = (folder / MANIFEST).read_bytes()
-    info = json.loads(raw)
-    if (info['schema'] != 51 or sha((app / BASIC).read_bytes()) != info['checklist']
-            or sha((app / UP / 'plan.json').read_bytes()) != info['plan']):
-        raise ValueError('Cached manifest mismatch')
-    # verify43 sees only the manifest for omitted updates. Preserve stage51's
-    # guarantee that a local edit made after plan generation cannot disappear.
-    for path, row in info['updates'].items():
-        if not safe(path):
-            raise ValueError('Invalid cached update name')
-        source = app / UP / path
-        with source.open('rb') as stream:
-            if source.stat().st_size != row['bytes'] or _stream(stream) != row['sha']:
-                raise ValueError('Staged update changed ' + path)
+        raw = members[MANIFEST].read_bytes()
+        removed, sizes = _validate(app, raw, checked)
+        with archive.open(PACK) as src, members[PACK].open('wb') as dest:
+            if _copy_pack(src, dest, sizes) != proof[PACK]:
+                raise ValueError('Changed cache member ' + PACK)
+            dest.flush()
+            identity = _identity(os.fstat(dest.fileno()))
     (app / SPLIT).write_bytes(raw)
-    return {prefix + path for kind, prefix in (('updates', UP), ('native', ''), ('web', WEB))
-            for path in info[kind]}
+    verified.update(sizes=sizes, file=identity, manifest=sha(raw))
+    return removed
 
 
-def prepare_split(app, base, folder, previous=None, cache=None, refresh=False):
+def prepare_split(app, base, folder, previous=None, cache=None, refresh=False, *, verified=None):
     """Return omissions, an optional fresh index and a deferred cache publisher."""
     app, base, folder = Path(app), Path(base), Path(folder)
+    if verified is None:
+        verified = {}
+    else:
+        verified.clear()
     folder.mkdir(parents=True, exist_ok=True)
     if previous and Path(previous).resolve() == (folder / MANIFEST).resolve():
         raise ValueError('Choose a separate folder for the previous manifest')
     if cache is not None:
         cache = Path(cache)
         base_id = base_fingerprint(base)
-        key = split_key(app, base_id)
+        checked = {}
+        key = split_key(app, base_id, checked)
         if not refresh:
             try:
-                removed = _restore(cache, key, app, folder)
+                removed = _restore(cache, key, app, folder, checked, verified)
             except (OSError, BadZipFile, ValueError, KeyError, TypeError, EOFError) as error:
                 print('V53 split cache rejected:', error)
                 removed = None
             if removed is not None:
                 if previous:
                     output = folder / 'MagiaUpgrade51.mgpack'
-                    if Path(previous).read_bytes() == (folder / MANIFEST).read_bytes():
+                    raw = (folder / MANIFEST).read_bytes()
+                    if Path(previous).read_bytes() == raw:
                         write_pack(output, {})
                         print('V51 incremental members 0')
                     else:
-                        make_upgrade(previous, folder / MANIFEST, folder / PACK, output)
+                        make_upgrade(previous, folder / MANIFEST, folder / PACK, output,
+                                     verified=verified_sizes(verified, folder / PACK, raw))
                 print('V53 split cache hit, reused V51 manifest and cumulative pack')
                 return removed, None, None
+        del checked
         print('V53 split cache refresh' if refresh else 'V53 split cache miss')
 
     index = load_base(base)
@@ -153,9 +239,13 @@ def prepare_split(app, base, folder, previous=None, cache=None, refresh=False):
     if base_fingerprint(base) != base_id:
         raise ValueError('Base changed during split')
 
+    # Never publish a different generation than the one stage51 verified.
+    members = _members(app, folder)
+    stamps = {name: _identity(path.lstat()) for name, path in members.items()}
+
     def publish(destination=cache):
         try:
-            _save(destination, key, app, folder)
+            _save(destination, key, members, stamps)
         except OSError as error:
             print('V53 split cache not saved:', error)
 

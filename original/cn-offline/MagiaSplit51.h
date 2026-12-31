@@ -4,6 +4,7 @@
 #ifndef MAGIA_SPLIT51_H
 #define MAGIA_SPLIT51_H
 #include "MagiaPack51.h"
+#include "MagiaExternal55.h"
 
 static NSDictionary *pendingStamp51;
 static NSString *statePath51(NSString *base) {
@@ -126,40 +127,54 @@ static void extract51(NSString *cache,NSMutableDictionary *wanted) {
     }
 }
 
-// Publish a verified missing legacy name. Preserve any conflicting old bytes
-// privately before replacing that single name. Never write through a hard link.
-static BOOL publishAlias51(NSString *base,NSString *key,NSDictionary *row) {
-    NSString *provider=row[@"path"];
-    if([key isEqual:provider]||matches51(base,key,row))return YES;
-    char mapped[512];
-    if(mg221map(key.UTF8String,mapped)<0||strcmp(mapped,provider.UTF8String)||!parents43(base,key))return NO;
-    NSString *dest=[base stringByAppendingPathComponent:key];
-    NSString *source=[base stringByAppendingPathComponent:provider];
-    struct stat st;
-    if(!lstat(dest.fileSystemRepresentation,&st)){
-        if(!S_ISREG(st.st_mode))return NO;
-        int old=mgOpen(base.fileSystemRepresentation,key.UTF8String,0);
-        if(old<0)return NO;
-        NSString *hash=hashFD51(old,-1);
-        close(old);
-        if(!hash)return NO;
-        NSString *backup=[statePath51(base) stringByAppendingPathComponent:hash];
-        if(link(dest.fileSystemRepresentation,backup.fileSystemRepresentation)){
-            if(errno!=EEXIST||!matches51(statePath51(base),hash,@{@"bytes":@(st.st_size),@"sha":hash}))return NO;
+// The private name is also the logical bundle for readers that explicitly
+// prefer the iOS original over a mobile split stream. No second data copy.
+static BOOL installExternal55(NSString *base,NSString *original,NSDictionary *info,
+                              NSDictionary *providers){
+    NSString *state=statePath51(base);
+    NSString *index=[state stringByAppendingPathComponent:@"external55.plist"];
+    NSString *tmp=[state stringByAppendingPathComponent:@".publish55"];
+    NSString *inbox=[state stringByAppendingPathComponent:@"inbox51"];
+    NSDictionary *prior=[NSDictionary dictionaryWithContentsOfFile:index];
+    NSMutableDictionary *next=[NSMutableDictionary dictionary];
+    for(NSString *kind in @[@"native",@"web"]){
+        NSDictionary *group=info[kind];
+        for(NSString *key in group) @autoreleasepool {
+            NSDictionary *row=group[key];
+            NSString *path=[kind isEqual:@"web"]?row[@"path"]:key;
+            NSString *source=providers[path];
+            if(!source)continue; // Same-path base data needs no publication.
+            if(!parents43(base,path)||!parents43(original,path))return NO;
+            NSString *dest=[base stringByAppendingPathComponent:path];
+            NSString *saved=[original stringByAppendingPathComponent:path];
+            NSDictionary *old=prior[path];
+            BOOL owned=[old[@"managed"] boolValue]&&
+                (([saved isEqual:source]&&[old[@"sha"] isEqual:row[@"sha"]])||matches51(original,path,old));
+            // If the process stopped between linking the destination and
+            // saving this receipt, the still-private cache inode is proof.
+            NSString *proof=[row[@"source"] isEqual:@"delta"]?
+                [inbox stringByAppendingPathComponent:row[@"sha"]]:([source isEqual:dest]?nil:source);
+            int managed=0;
+            if(!mg55publish(source.fileSystemRepresentation,dest.fileSystemRepresentation,
+                            saved.fileSystemRepresentation,tmp.fileSystemRepresentation,owned,
+                            proof.fileSystemRepresentation,&managed))return NO;
+            next[path]=@{@"sha":row[@"sha"],@"bytes":row[@"bytes"],@"managed":@(managed)};
         }
-        NSString *record=[backup stringByAppendingString:@".plist"];
-        NSMutableArray *names=[[NSArray arrayWithContentsOfFile:record] mutableCopy]?:[NSMutableArray array];
-        if(![names containsObject:key])[names addObject:key];
-        if(![names writeToFile:record atomically:YES])return NO;
-    }else if(errno!=ENOENT)return NO;
-    NSString *tmp=[statePath51(base) stringByAppendingPathComponent:@".legacy51"];
-    unlink(tmp.fileSystemRepresentation);
-    if(link(source.fileSystemRepresentation,tmp.fileSystemRepresentation))return NO;
-    if(rename(tmp.fileSystemRepresentation,dest.fileSystemRepresentation)){
-        unlink(tmp.fileSystemRepresentation);
-        return NO;
     }
-    return YES;
+    for(NSString *path in prior) @autoreleasepool {
+        if(next[path])continue;
+        // A new same-name base provider now owns this file. Drop the private
+        // name only. Never retire a separate import or an edited file.
+        BOOL replaced=info[@"native"][path]!=nil||
+            ([path hasPrefix:@"magica/"]&&info[@"web"][[path substringFromIndex:7]]!=nil);
+        if(!parents43(base,path)||!parents43(original,path))return NO;
+        NSDictionary *old=prior[path];
+        BOOL owned=!replaced&&[old[@"managed"] boolValue]&&matches51(original,path,old);
+        NSString *dest=[base stringByAppendingPathComponent:path];
+        NSString *saved=[original stringByAppendingPathComponent:path];
+        if(!mg55retire(dest.fileSystemRepresentation,saved.fileSystemRepresentation,owned))return NO;
+    }
+    return [next writeToFile:index atomically:YES];
 }
 
 static int magiaPrepare51(NSString *base,BOOL imported) {
@@ -168,7 +183,8 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     NSFileManager *fm=NSFileManager.defaultManager;
     if(![fm fileExistsAtPath:file])return 0;
     NSString *state=statePath51(base),*cache=[state stringByAppendingPathComponent:@"inbox51"];
-    if(!directory43(base)||!directory43(state)||!directory43(cache))
+    NSString *original=[state stringByAppendingPathComponent:@"external55"];
+    if(!directory43(base)||!directory43(state)||!directory43(cache)||!directory43(original))
         return fail51(@"无法准备应用内的资源目录，请检查剩余空间。");
     NSData *raw=[NSData dataWithContentsOfFile:file];
     NSString *revision=digest43(raw);
@@ -178,7 +194,12 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     NSDictionary *previous=[NSDictionary dictionaryWithContentsOfFile:receipt];
     NSString *installed=[state stringByAppendingPathComponent:@"installed.plist"];
     NSDictionary *prior=[NSDictionary dictionaryWithContentsOfFile:installed];
-    if(!imported&&[previous[@"revision"] isEqual:revision]&&[previous[@"root"] isEqual:root]
+    NSNumber *external=[fm attributesOfItemAtPath:original error:NULL][NSFileSystemFileNumber];
+    if(!external)return fail51(@"无法打开外置资源目录。");
+    struct stat stamp55;
+    NSString *ledger=[state stringByAppendingPathComponent:@"external55.plist"];
+    if(!imported&&mg55regular(ledger.fileSystemRepresentation,&stamp55)==1&&
+       [previous[@"external"] isEqual:external]&&[previous[@"revision"] isEqual:revision]&&[previous[@"root"] isEqual:root]
        &&[prior[@"root"] isEqual:root]&&[previous[@"plan"] isEqual:prior[@"revision"]]){
         magiaStage(@"resource",@"resources51_cached",YES,revision);
         return 1;
@@ -200,6 +221,7 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     for(NSString *kind in @[@"native",@"web",@"updates"])
         if(![info[kind] isKindOfClass:NSDictionary.class])return fail51(@"IPA 资源清单不完整。");
     NSDictionary *plan=[NSJSONSerialization JSONObjectWithData:planData options:0 error:NULL];
+    NSMutableDictionary *providers=[NSMutableDictionary dictionary];
     NSMutableDictionary *sources=[NSMutableDictionary dictionary],*wanted=[NSMutableDictionary dictionary];
     for(NSString *kind in @[@"native",@"web",@"updates"]){
         NSDictionary *group=info[kind];
@@ -211,42 +233,64 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
                !mg221safe(sha.UTF8String)||[sha containsString:@"/"]||
                (update&&(![plan[key][@"sha"] isEqual:sha]||![plan[key][@"bytes"] isEqual:row[@"bytes"]])))
                 return fail51(@"IPA 更新条目不合法。");
-            if(matches51(base,at,row)){
-                if(update)sources[key]=[base stringByAppendingPathComponent:at];
+            NSString *donor=row[@"reuse"]?:at;
+            if(row[@"reuse"]&&(![row[@"source"] isEqual:@"base"]||!mg221safe(donor.UTF8String)||
+               !([donor hasPrefix:@"resource/"]||[donor hasPrefix:@"magica/resource/image_web/"])))
+                return fail51(@"IPA 复用资源路径不合法。");
+            if(!update){
+                BOOL native=[kind isEqual:@"native"],delta=[row[@"source"] isEqual:@"delta"];
+                NSString *path=native?key:[@"magica/" stringByAppendingString:key];
+                BOOL alias=![path isEqual:at];
+                char mapped[512];
+                if((!delta&&![row[@"source"] isEqual:@"base"])||
+                   (native?![key hasPrefix:@"resource/"]:![key hasPrefix:@"resource/image_web/"])||
+                   (alias&&(!native||delta||row[@"reuse"]||mg221map(key.UTF8String,mapped)<0||strcmp(mapped,at.UTF8String))))
+                    return fail51(@"IPA 外置资源路径不合法。");
+                if(delta&&matches51(original,path,row)){
+                    providers[path]=[original stringByAppendingPathComponent:path];
+                }else if(matches51(base,donor,row)){
+                    if(delta||alias||row[@"reuse"]||[key hasSuffix:@".vfxb"]||[key hasSuffix:@".vfxj"])
+                        providers[path]=[base stringByAppendingPathComponent:donor];
+                }else if(delta){
+                    providers[path]=[cache stringByAppendingPathComponent:sha];
+                    if(!matches51(cache,sha,row))wanted[sha]=row[@"bytes"];
+                }else if(missing.count<100)[missing addObject:donor];
                 continue;
             }
-            if(update){
-                for(NSString *alt in targets43(key)){
-                    if(![alt isEqual:at]&&matches51(base,alt,row)){
-                        sources[key]=[base stringByAppendingPathComponent:alt];break;
-                    }
-                }
-                if(sources[key])continue;
-                if([row[@"source"] isEqual:@"delta"]){
-                    sources[key]=[cache stringByAppendingPathComponent:sha];
-                    if(!matches51(cache,sha,row))wanted[sha]=row[@"bytes"];
-                    continue;
+            if(matches51(base,donor,row)){
+                sources[key]=[base stringByAppendingPathComponent:donor];
+                continue;
+            }
+            for(NSString *alt in targets43(key)){
+                if(![alt isEqual:donor]&&matches51(base,alt,row)){
+                    sources[key]=[base stringByAppendingPathComponent:alt];break;
                 }
             }
-            if(missing.count<100)[missing addObject:at];
+            if(sources[key])continue;
+            if([row[@"source"] isEqual:@"delta"]){
+                sources[key]=[cache stringByAppendingPathComponent:sha];
+                if(!matches51(cache,sha,row))wanted[sha]=row[@"bytes"];
+                continue;
+            }
+            if(missing.count<100)[missing addObject:donor];
         }
     }
     if(missing.count)return fail51([@"请从原 15 包恢复以下路径，文件内容与打包基准不同\n"
         stringByAppendingString:[missing componentsJoinedByString:@"\n"]]);
     if(wanted.count)extract51(cache,wanted);
     if(wanted.count){
-        for(NSString *key in info[@"updates"]){
-            if(wanted[info[@"updates"][key][@"sha"]])[missing addObject:key];
-            if(missing.count>=100)break;
+        for(NSString *kind in @[@"native",@"web",@"updates"]){
+            for(NSString *key in info[kind]){
+                if(missing.count>=100)break;
+                if(wanted[info[kind][key][@"sha"]])[missing addObject:key];
+            }
         }
         return fail51([[NSString stringWithFormat:@"缺少或损坏 %lu 项更新。请补入配套的完整 .mgpack，并检查剩余空间。\n",
                          (unsigned long)wanted.count] stringByAppendingString:[missing componentsJoinedByString:@"\n"]]);
     }
-    for(NSString *key in info[@"native"]) @autoreleasepool {
-        if(!publishAlias51(base,key,info[@"native"][key]))
-            return fail51([@"无法建立原生读取路径\n" stringByAppendingString:key]);
-    }
-    pendingStamp51=@{@"revision":revision,@"root":root,@"plan":info[@"plan"]};
+    if(!installExternal55(base,original,info,providers))
+        return fail51(@"无法安装外置资源。请检查空间、文件类型和目录权限后重试。");
+    pendingStamp51=@{@"revision":revision,@"root":root,@"plan":info[@"plan"],@"external":external};
     mgSources51=sources;
     magiaStage(@"resource",@"resources51_verified",YES,revision);
     return 2;

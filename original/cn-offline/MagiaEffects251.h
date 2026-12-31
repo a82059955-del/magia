@@ -114,14 +114,38 @@ static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrdered
     }
     return YES;
 }
+// A split iOS effect still has the semantics of a bundle file. In
+// particular it must never acquire an Android .mobile.vfxt sidecar.
+// Only open the private directory after bootstrap, never from Documents.
+static int miniOriginal55(void){
+    static int original=-1;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        int plan=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
+                        "offline-web/resources51.json",0);
+        if(plan<0)return;
+        close(plan);
+        NSString *support=roots().firstObject;
+        original=mgOpen(support.fileSystemRepresentation,
+                        "MagiaUpdates43/external55/resource/image_native/mini/anime",1);
+    });
+    return original;
+}
+static int effectRoot55(int bundle,int original,NSString *file){
+    return original>=0&&!mg221has(bundle,file.UTF8String)&&mg221has(original,file.UTF8String)
+        ?original:bundle;
+}
+
 static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,BOOL battle,int variant,int *availability){
     NSString *tag=variant==1?@"m_":variant==2?@"d_":@"";
     BOOL mini=ident!=nil;
+    int original=mini?miniOriginal55():-1;
     // 430 needs the same atlas set as battle, including pages after r0.
     // A bundle-only install may have no writable anime parent.
     if(availability)*availability=0;
     if(mini){
-        int ready=mg54form(parent,bundle,ident.UTF8String,enemy,variant);
+        NSString *exportName=[NSString stringWithFormat:@"mini_%@_%@%@.ExportJson",ident,tag,enemy?@"l":@"r"];
+        int ready=mg54form(parent,effectRoot55(bundle,original,exportName),ident.UTF8String,enemy,variant);
         if(availability)*availability=ready;
         if(ready<0)return nil;
         magiaStage(@"resource",battle?(enemy?@"enemy_sd32":@"player_sd32"):@"mini40",ready,[ident stringByAppendingString:tag]);
@@ -136,11 +160,12 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
           @"Gacha_ef04.vfxj",@"Gacha_ef05.vfxj",@"Gacha_ef06.vfxj",@"Gacha_ef07.vfxj",@"Gacha_ef10.vfxj"];
     BOOL ok=YES;
     for(NSString *cfg in configs){
-        if(!config251(dir,src,bundle,cfg,effects)){
+        int cfgRoot=effectRoot55(bundle,original,cfg);
+        if(!config251(dir,src,cfgRoot,cfg,effects)){
             // These skeletons declare no SparkGear file in either the pack
             // or CN manifest. Still honor new configs and numbered effects.
             BOOL plain=battle&&([cfg isEqual:@"mini_699999_l.vfxj"]||[cfg isEqual:@"mini_750100_l.vfxj"])&&
-                !mg221has(bundle,cfg.UTF8String)&&!mg221has(dir,cfg.UTF8String)&&!mg221has(src,cfg.UTF8String);
+                !mg221has(cfgRoot,cfg.UTF8String)&&!mg221has(dir,cfg.UTF8String)&&!mg221has(src,cfg.UTF8String);
             if(!plain)magiaStage(@"resource",@"spfx_config251",NO,cfg);
             if(!battle){ok=NO;break;}
             // When a battle config cannot be parsed (e.g. 710300_l), leave
@@ -148,7 +173,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
             [effects removeAllObjects];
             for(int i=0;i<64;i++){
                 NSString *file=[NSString stringWithFormat:@"%@_ef%02d.vfxb",cfg.stringByDeletingPathExtension,i];
-                if(mg221has(bundle,file.UTF8String)||mg221has(dir,file.UTF8String)||mg221has(src,file.UTF8String))
+                if(mg221has(bundle,file.UTF8String)||mg221has(original,file.UTF8String)||mg221has(dir,file.UTF8String)||mg221has(src,file.UTF8String))
                     [effects addObject:file];
             }
             if(plain&&!effects.count)continue;
@@ -160,7 +185,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     size_t count=0;
     if(ok)for(NSString *file in effects){
         @autoreleasepool {
-            if(!effect251(dir,src,bundle,file,changes,&count,battle)){ok=NO;break;}
+            if(!effect251(dir,src,effectRoot55(bundle,original,file),file,changes,&count,battle)){ok=NO;break;}
             [paths addObject:[prefix stringByAppendingString:file]];
         }
     }

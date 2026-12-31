@@ -391,6 +391,8 @@ static BOOL publishQuest521(NSString *base,NSString *bundle,BOOL *retry){
         ?: [NSMutableDictionary dictionary];
     unsigned made=0,cached=0,invalid=0,failed=0;
     int orig=mgOpen(bundle.fileSystemRepresentation,MG221_ROOT "effect/quest",1);
+    int external=mg55questOpen(bundle.fileSystemRepresentation,state.fileSystemRepresentation);
+    BOOL retired=NO;
     for(NSString *prefix in @[@"",@"magica/"]){
         NSString *parent=[prefix stringByAppendingString:@"resource/image_native/effect/"];
         int dir=mgOpen(base.fileSystemRepresentation,[parent stringByAppendingString:@"quest_v2"].UTF8String,1);
@@ -405,6 +407,12 @@ static BOOL publishQuest521(NSString *base,NSString *bundle,BOOL *retry){
             if(!mg521name(file))continue;
             NSString *key=[prefix stringByAppendingString:[NSString stringWithUTF8String:file]];
             NSData *prior=owners[key];
+            if(mg55questOriginal(dst,external,file)){
+                // A previously assembled output may now be a native original.
+                // Stop checking its obsolete source/side stamps on warm starts.
+                if(prior){[owners removeObjectForKey:key];retired=YES;}
+                continue;
+            }
             MG521Proof proof={0};
             if([prior isKindOfClass:NSData.class]&&prior.length==sizeof proof)
                 [prior getBytes:&proof length:sizeof proof];
@@ -423,7 +431,8 @@ static BOOL publishQuest521(NSString *base,NSString *bundle,BOOL *retry){
         close(dst);
     }
     if(orig>=0)close(orig);
-    if(made&&![owners writeToFile:path atomically:YES])failed++;
+    if(external>=0)close(external);
+    if((made||retired)&&![owners writeToFile:path atomically:YES])failed++;
     magiaStage(@"resource",@"quest_effects521",!invalid&&!failed,[NSString stringWithFormat:
         @"assembled=%u cached=%u invalid=%u failed=%u",made,cached,invalid,failed]);
     if((invalid||failed)&&retry)*retry=YES;

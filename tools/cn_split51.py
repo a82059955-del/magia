@@ -105,34 +105,72 @@ def write_pack(path, sources):
         os.replace(staged,path)
 
 
+GROUPS = ('updates', 'native', 'web')
+
+
+def delta_sizes(info):
+    result = {}
+    for kind in GROUPS:
+        for row in info[kind].values():
+            h, n = row['sha'], row['bytes']
+            if not re.fullmatch('[a-f0-9]{64}', h) or type(n) is not int or not 0 < n <= LIMIT:
+                raise ValueError('Invalid resource identity')
+            if row['source'] == 'delta' and result.setdefault(h, n) != n:
+                raise ValueError('Inconsistent resource size')
+    return result
+
+
 def dependencies(info):
-    return {row['sha'] for row in info['updates'].values() if row['source']=='delta'}
+    return set(delta_sizes(info))
 
 
-def make_upgrade(previous, current, full, output):
-    """Select only new hashes. An upgrade is for a verified previous installation."""
-    if Path(output).resolve() in {Path(p).resolve() for p in [previous,current,full]}:
+def make_upgrade(previous, current, full, output, *, verified=None):
+    """Copy verified compressed records without recompressing the cumulative pack."""
+    if Path(output).resolve() in {Path(p).resolve() for p in [previous, current, full]}:
         raise ValueError('Choose a separate patch filename')
-    old,new=[json.loads(Path(p).read_bytes()) for p in [previous,current]]
-    if any(x.get('schema')!=51 for x in [old,new]) or old['basis']!=new['basis']:
+    old, new = [json.loads(Path(p).read_bytes()) for p in [previous, current]]
+    if any(x.get('schema') != 51 for x in [old, new]) or old['basis'] != new['basis']:
         raise ValueError('Base packs differ, use the new cumulative .mgpack')
-    # Only count bytes previously published at the same destination. V43 can
-    # preserve local customizations, so the cumulative file is always retained.
-    needed={r['sha'] for k,r in new['updates'].items() if r['source']=='delta'
-            and old['updates'].get(k,{}).get('sha')!=r['sha']}
+    needed = set()
+    for kind in GROUPS:
+        for key, row in new[kind].items():
+            prior = old[kind].get(key, {})
+            if row['source'] == 'delta' and any(prior.get(k) != row[k] for k in ('path', 'sha', 'bytes', 'source')):
+                needed.add(row['sha'])
+    sizes = delta_sizes(new)
+    if verified is None:
+        verified = {k: len(data) for k, data in read_pack(full)}
+    if verified != sizes:
+        raise ValueError('Cumulative pack does not match this release')
     with tempfile.TemporaryDirectory(dir=Path(output).parent) as tmp:
-        sources={}
-        seen=set()
-        for key,data in read_pack(full):
-            seen.add(key)
-            if key in needed:
-                file=Path(tmp)/key
-                file.write_bytes(data)
-                sources[key]=file
-        if seen!=dependencies(new):
-            raise ValueError('Cumulative pack does not match this release')
-        write_pack(output,sources)
-    print('V51 incremental members',len(needed))
+        staged = Path(tmp) / 'upgrade.mgpack'
+        with Path(full).open('rb') as src, staged.open('wb') as out:
+            if src.read(HEADER.size) != HEADER.pack(MAGIC, len(sizes)):
+                raise ValueError('Invalid cumulative header')
+            out.write(HEADER.pack(MAGIC, len(needed)))
+            for h, n in sorted(sizes.items()):
+                header = src.read(ENTRY.size)
+                if len(header) != ENTRY.size:
+                    raise ValueError('Truncated member')
+                raw, size, remaining = ENTRY.unpack(header)
+                if raw.hex() != h or size != n or not 0 < remaining <= LIMIT + 1048576:
+                    raise ValueError('Wrong cumulative member')
+                if h not in needed:
+                    src.seek(remaining, 1)
+                    continue
+                out.write(header)
+                while remaining:
+                    data = src.read(min(remaining, 1 << 20))
+                    if not data:
+                        raise ValueError('Truncated member data')
+                    out.write(data)
+                    remaining -= len(data)
+            if src.tell() != os.fstat(src.fileno()).st_size:
+                raise ValueError('Incorrect cumulative length')
+        if {k: len(data) for k, data in read_pack(staged)} != {k: sizes[k] for k in needed}:
+            raise ValueError('Bad incremental pack')
+        os.replace(staged, output)
+    print('V51 incremental members', len(needed))
 
 
 def base_files(index,updates):
@@ -156,8 +194,36 @@ def basis_hash(index):
     return basis.hexdigest()
 
 
+def reusable55(path):
+    return safe(path) and path.startswith(('resource/image_native/', 'resource/scenario/',
+            'resource/sound_native/', 'resource/movie/', 'magica/resource/image_web/'))
+
+
+def reuse55(info, index, reserved):
+    """After direct matches, find byte-identical data under another stable name.
+
+    The donor name is only used on import. Never change an engine path, reuse
+    a staged overwrite, infer content from a filename, or adopt a CDN chunk.
+    """
+    pending = {}
+    for kind in GROUPS:
+        for row in info[kind].values():
+            if row['source'] == 'delta':
+                pending.setdefault((row['sha'], row['bytes']), []).append(row)
+    if not pending:
+        return
+    for path in sorted(index):
+        identity = index[path]
+        if identity not in pending or path.casefold() in reserved or not reusable55(path):
+            continue
+        for row in pending.pop(identity):
+            row.update(source='base', reuse=path)
+        if not pending:
+            break
+
+
 def stage51(app,index,dest,previous=None):
-    from cn_native51 import native_candidates
+    from cn_native51 import native_sources55
     app,dest=Path(app),Path(dest)
     plan=json.loads((app/UP/'plan.json').read_bytes())
     if previous and Path(previous).resolve()==(dest/'resources51.json').resolve():
@@ -167,12 +233,15 @@ def stage51(app,index,dest,previous=None):
     skip=set()
     sources={}
     reserved={p for name in plan for p in aliases(name)}
+    folded={p.casefold() for p in reserved}
     def matches(name,h,n):
         return index.get(name)==(h,n)
-    def add(section,key,file,provider,source):
-        data=(app/file).read_bytes()
-        row=dict(path=provider,bytes=len(data),sha=sha(data),source=source)
-        if not safe(key) or not safe(provider) or not 0<len(data)<=LIMIT:
+    def add(section,key,file,provider,source,identity=None):
+        if identity is None:
+            data=(app/file).read_bytes()
+            identity=sha(data),len(data)
+        row=dict(path=provider,bytes=identity[1],sha=identity[0],source=source)
+        if not safe(key) or not safe(provider) or not 0<row['bytes']<=LIMIT:
             raise ValueError('Unsafe V51 resource '+file)
         if source=='base' and not matches(provider,row['sha'],row['bytes']):
             raise ValueError('Resource not proven in base '+file)
@@ -192,23 +261,32 @@ def stage51(app,index,dest,previous=None):
         add('updates',key,UP+key,path,source)
         if info['updates'][key]['sha']!=row['sha'] or info['updates'][key]['bytes']!=row['bytes']:
             raise ValueError('Staged update changed '+key)
-    for path in sorted((app/WEB/'resource/image_web').rglob('*')):
+    images=sorted((app/WEB/'resource/image_web').rglob('*'))
+    seen=set()
+    for path in images:
+        key=path.relative_to(app/WEB).as_posix().casefold()
+        if key in seen:
+            folded.add(key)
+        seen.add(key)
+    for path in images:
         if not path.is_file() or path.is_symlink() or path.suffix.lower() not in ('.jpg','.png','.jpeg'):
             continue
         key=path.relative_to(app/WEB).as_posix()
         provider=external(key)
-        if key in reserved or not safe(provider) or not 8<=path.stat().st_size<=16*1024**2:
+        if key.casefold() in folded or provider.casefold() in folded or not safe(provider) or not 8<=path.stat().st_size<=16*1024**2:
             continue
         # Keep anything the native mgCheckFile image reader would reject.
         data=path.read_bytes()
-        if (not data.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff')) or
-                not matches(provider,sha(data),len(data))):
+        if not data.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff')):
             continue
-        add('web',key,WEB+key,provider,'base')
-    for key,provider in sorted(native_candidates(app,matches,reserved).items()):
+        identity=sha(data),len(data)
+        add('web',key,WEB+key,provider,'base' if matches(provider,*identity) else 'delta',identity)
+    for key,provider,source,identity in native_sources55(app,index,reserved):
         if not key.startswith('resource/') or key in reserved or provider in reserved:
             raise ValueError('Conflicting V51 native file '+key)
-        add('native',key,key,provider,'base')
+        add('native',key,key,provider,source,identity)
+    reuse55(info,index,folded)
+    sources={h:sources[h] for h in dependencies(info)}
     baseline=''.join(k+'\n' for k in base_files(index,info['updates'])).encode()
     (app/BASIC).write_bytes(baseline)
     info['checklist']=sha(baseline)
@@ -225,12 +303,13 @@ def stage51(app,index,dest,previous=None):
     full=dest/'MagiaDelta51.mgpack'
     write_pack(full,sources)
     if previous:
-        make_upgrade(previous,dest/'resources51.json',full,dest/'MagiaUpgrade51.mgpack')
+        make_upgrade(previous,dest/'resources51.json',full,dest/'MagiaUpgrade51.mgpack',verified=delta_sizes(info))
     print('V51 split',json.dumps(report),'cumulative bytes',full.stat().st_size)
     return skip
 
 
-def verify51(ipa,prefix,folder,index=None):
+def verify51(ipa,prefix,folder,index=None,*,verified=None):
+    from cn_native51 import movable55
     app=prefix.split(WEB)[0]
     raw=ipa.read(app+SPLIT)
     info=json.loads(raw)
@@ -239,7 +318,10 @@ def verify51(ipa,prefix,folder,index=None):
         raise ValueError('Invalid V51 manifest')
     if sha(ipa.read(app+BASIC))!=info['checklist'] or sha(ipa.read(app+UP+'plan.json'))!=info['plan']:
         raise ValueError('Mismatched V51 baseline or update plan')
-    if {h for h,_ in read_pack(folder/'MagiaDelta51.mgpack')}!=dependencies(info):
+    reserved={p.casefold() for name in json.loads(ipa.read(app+UP+'plan.json')) for p in aliases(name)}
+    if verified is None:
+        verified={h:len(data) for h,data in read_pack(folder/'MagiaDelta51.mgpack')}
+    if verified!=delta_sizes(info):
         raise ValueError('Invalid V51 cumulative update')
     if index is not None and (info['basis']!=basis_hash(index) or
             ipa.read(app+BASIC)!=''.join(k+'\n' for k in base_files(index,info['updates'])).encode()):
@@ -248,11 +330,19 @@ def verify51(ipa,prefix,folder,index=None):
         for key,row in info[kind].items():
             path=row['path']
             if (app+where+key in ipa.NameToInfo or not safe(key) or not safe(path)
-                or row['source'] not in (('base','delta') if kind=='updates' else ('base',))
+                or row['source'] not in ('base','delta')
+                or (kind!='updates' and (key.casefold() in reserved or path.casefold() in reserved))
+                or (kind=='native' and row['source']=='delta' and (path!=key or not movable55(key)))
+                or (kind=='web' and (not key.startswith('resource/image_web/') or
+                    not key.lower().endswith(('.png','.jpg','.jpeg'))))
                 or (kind=='native' and path not in set(aliases(key))|{key})
                 or (kind!='native' and path!=external(key))):
                 raise ValueError('Invalid V51 split row '+key)
-            if row['source']=='base' and index is not None and index.get(path)!=(row['sha'],row['bytes']):
+            donor=row.get('reuse',path)
+            if 'reuse' in row and (row['source']!='base' or not reusable55(donor)
+                    or donor.casefold() in reserved or path!=external(key)):
+                raise ValueError('Unsafe V55 provider '+key)
+            if row['source']=='base' and index is not None and index.get(donor)!=(row['sha'],row['bytes']):
                 raise ValueError('V51 base file mismatch '+key)
     if len(ipa.namelist())!=len(set(ipa.namelist())):
         raise ValueError('Repeated IPA path')

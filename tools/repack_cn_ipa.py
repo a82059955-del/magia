@@ -111,11 +111,12 @@ def repack(root,patched_bin,dylib,out):
         app_prefix=os.path.relpath(app,root)+'/'
         overrides=native44(app_prefix)
         if slim:
-            from cn_cache53 import prepare_split
+            from cn_cache53 import prepare_split,verified_sizes
+            proof={}
             base=sys.argv[sys.argv.index('--slim51')+1]
             cache=Path(sys.argv[sys.argv.index('--cache53')+1]) if '--cache53' in sys.argv[6:] else None
             removed,index,publish=prepare_split(app,base,folder,os.environ.get('MG_PREVIOUS51'),
-                                                cache,os.environ.get('MG_VERIFY51')=='1')
+                                                cache,os.environ.get('MG_VERIFY51')=='1',verified=proof)
             skip={app_prefix+k for k in removed}
             if skip.intersection(overrides):
                 raise ValueError('SD44 override selected for removal')
@@ -152,7 +153,8 @@ def repack(root,patched_bin,dylib,out):
             prefix=app_prefix+'offline-web/www/magica/'
             if slim:
                 from cn_split51 import verify51
-                verify51(staged,prefix,folder,index)
+                verify51(staged,prefix,folder,index,verified=verified_sizes(
+                    proof,folder/'MagiaDelta51.mgpack',(folder/'resources51.json').read_bytes()))
             verify43(staged,prefix)
         if publish:
             if '--defer-cache53' in sys.argv[6:]:

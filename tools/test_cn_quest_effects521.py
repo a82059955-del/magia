@@ -44,7 +44,10 @@ int main(int argc, char **argv) {
         struct rlimit limit = {8, 8};
         assert(signal(SIGXFSZ, SIG_IGN) != SIG_ERR && !setrlimit(RLIMIT_FSIZE, &limit));
     }
-    int result = mg521file(dst, src, bundle, argv[2], &proof);
+    int external = mg55questOpen("bundle", "MagiaUpdates43");
+    int result = mg55questOriginal(dst, external, argv[2]) ? MG521_SKIP
+                                                        : mg521file(dst, src, bundle, argv[2], &proof);
+    if (external >= 0) close(external);
     close(src); close(dst); close(parent); close(bundle);
     if (result == MG521_WRITTEN) {
         f = fopen("proof", "wb");
@@ -224,6 +227,51 @@ class QuestEffects(unittest.TestCase):
         self.check('skip')
         self.assertFalse(self.alias.exists())
         self.assertEqual(snapshot(bundled), before)
+
+    def mark_external(self, plan=True):
+        marker = self.root / 'MagiaUpdates43/external55' / BASE / 'quest' / MODEL
+        marker.parent.mkdir(parents=True)
+        os.link(self.alias, marker)
+        if plan:
+            path = self.root / 'bundle/offline-web/resources51.json'
+            path.parent.mkdir()
+            path.write_bytes(b'{}')
+        return marker
+
+    def test_split_native_marker_blocks_assembly_only_for_same_inode(self):
+        model, side, native = fixture()
+        self.publish(model, side)
+        marker = self.mark_external()
+        self.assertTrue(marker.samefile(self.model))
+        before = snapshot(marker)
+        self.check('skip')
+        replace(self.side, fixture(pixel=3)[1])
+        self.check('skip')
+        self.assertEqual(snapshot(self.alias), before)
+        self.assertFalse((self.root / 'proof').exists())
+        # Same name and bytes, but a detached marker no longer owns this path.
+        replace(marker, model)
+        replace(self.side, side)
+        self.check('written')
+        self.assertEqual(self.alias.read_bytes(), native)
+        self.check('cached')
+
+    def test_full_ipa_ignores_leftover_split_marker(self):
+        model, side, native = fixture()
+        self.publish(model, side)
+        marker = self.mark_external(plan=False)
+        self.check('written')
+        self.assertEqual(self.alias.read_bytes(), native)
+        self.assertEqual(marker.read_bytes(), model)
+
+    def test_external_marker_rejects_symlink(self):
+        model, side, native = fixture()
+        self.publish(model, side, 'magica/')
+        marker = self.mark_external()
+        marker.unlink()
+        marker.symlink_to(self.alias)
+        self.check('written')
+        self.assertEqual(self.alias.read_bytes(), native)
 
     def test_embedded_and_other_names(self):
         model, side, embedded = fixture()

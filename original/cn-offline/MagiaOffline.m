@@ -179,7 +179,10 @@ static MGImport51 importFiles51(NSURL *docs,NSURL *support) {
 
 static void finishImport43(NSURL *dst,MGImport51 r) {
     BOOL imported=r.moved||r.failed;
-    int prepared=r.failed&&slim51?-1:magiaPrepare51(dst.path,imported);
+    int prepared;
+    // Release the expanded native manifest before applying updates and
+    // indexing the 15 volumes. The verified providers are retained separately.
+    @autoreleasepool {prepared=r.failed&&slim51?-1:magiaPrepare51(dst.path,imported);}
     if(slim51&&(prepared<1||r.failed)){
         NSString *why=r.failed?@"部分资源未能导入，请检查剩余空间和文件是否完整。":
             @"资源尚未就绪。请查看游戏文稿中的 MagiaMissing51.txt。";

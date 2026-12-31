@@ -17,7 +17,7 @@ NSData *magiaSplitImage51(NSString *path,BOOL *managed) {
     static NSDictionary *images;
     static NSString *support;
     static dispatch_once_t once;
-    dispatch_once(&once,^{
+    dispatch_once(&once,^{ @autoreleasepool {
         NSString *plan=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/resources51.json"];
         NSData *raw=[NSData dataWithContentsOfFile:plan];
         if(!raw)return;
@@ -25,12 +25,18 @@ NSData *magiaSplitImage51(NSString *path,BOOL *managed) {
         if(![info isKindOfClass:NSDictionary.class]||![info[@"web"] isKindOfClass:NSDictionary.class])return;
         images=info[@"web"];
         support=NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,YES).firstObject;
-    });
+    }});
     NSString *key=[path substringFromIndex:8];
     NSDictionary *row=images[key];
     if(![row[@"path"] isEqual:[path substringFromIndex:1]])return nil;
     if(managed)*managed=YES;
-    int fd=mgWebOpen27(support.fileSystemRepresentation,0,key.UTF8String);
+    int fd;
+    if(row[@"reuse"]||[row[@"source"] isEqual:@"delta"]){
+        NSString *original=[@"MagiaUpdates43/external55/" stringByAppendingString:row[@"path"]];
+        fd=mgOpen(support.fileSystemRepresentation,original.UTF8String,0);
+        off_t size=0;
+        if(fd>=0&&!mgCheckFile(fd,NULL,&size)){close(fd);return nil;}
+    }else fd=mgWebOpen27(support.fileSystemRepresentation,0,key.UTF8String);
     if(fd<0)return nil;
     struct stat st;
     NSMutableData *data=nil;
