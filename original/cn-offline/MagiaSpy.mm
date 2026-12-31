@@ -83,6 +83,14 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 
 static __weak WKWebView *questView;
 static NSString *questID32;
+static BOOL mirror60,viewing60,draining60;
+extern "C" void magiaReplayClear60(void);
+extern "C" BOOL magiaReplayGet60(WKWebView *,NSString *,NSString *,BOOL);
+extern "C" id magiaReplayMessage60(WKWebView *,NSDictionary *,NSString *);
+extern "C" id magiaReplayRequest60(WKWebView *view,NSDictionary *body){
+    if(![NSThread isMainThread]||view!=questView||!localIndex(view.URL))return nil;
+    return magiaReplayMessage60(view,body,questID32);
+}
 // Only observe default fatal dispositions during a quest. The handler uses no
 // Foundation, heap or loader calls. Never consume a signal.
 #include <signal.h>
@@ -379,13 +387,22 @@ extern "C" id magiaCheckpoint532(WKWebView *view,NSDictionary *body){
 extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *)) {
     BOOL battle=[path isEqual:@"/magica/api/quest/native/get"]||[path isEqual:@"/magica/api/quest/native/result/send"];
     NSString *expected;
-    BOOL live;
+    BOOL live,mirror,viewing,draining;
     unsigned epoch;
-    @synchronized([MagiaVisibility15 class]) { epoch=questEpoch37; expected=questID32; live=slotsLive33; }
+    @synchronized([MagiaVisibility15 class]) { epoch=questEpoch37; expected=questID32; live=slotsLive33; mirror=mirror60; viewing=viewing60; draining=draining60; }
+    // A spectator owns no live receipt. Consume any late native write here,
+    // before it could fall through to another transport or the slot engine.
+    auto denyReplay=[&]() -> BOOL {
+        if(!viewing&&!draining)return NO;
+        reply(@"{\"status\":409,\"body\":{\"resultCode\":\"error\",\"errorCode\":\"replay_read_only\"}}");
+        return YES;
+    };
+    if((battle&&draining)||(viewing&&[method isEqual:@"POST"]&&![path isEqual:@"/magica/api/quest/native/get"]&&
+       ([path hasPrefix:@"/magica/api/quest/"]||[path hasPrefix:@"/magica/api/arena/"])))return denyReplay();
     if (battle) {
-        if (![method isEqual:@"POST"] || !expected || !body.length) return NO;
+        if (![method isEqual:@"POST"] || !expected || !body.length) return denyReplay();
         id input=[NSJSONSerialization JSONObjectWithData:[body dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-        if (![input isKindOfClass:NSDictionary.class]) return NO;
+        if (![input isKindOfClass:NSDictionary.class]) return denyReplay();
         if ([path hasSuffix:@"/result/send"]) {
             // CN serializes UserIdConfig's account cache. Only the live WebKit
             // reservation can reconcile an empty account ID with a native get.
@@ -399,7 +416,7 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
                 NSString *kind=[payload isKindOfClass:NSString.class]?@"string":[payload isKindOfClass:NSDictionary.class]?@"object":@"other";
                 magiaStage(@"battle",@"result40",YES,[NSString stringWithFormat:@"key=%@ type=%@ bytes=%lu",key,kind,(unsigned long)[body lengthOfBytesUsingEncoding:NSUTF8StringEncoding]]);
             }
-        } else if (![expected isEqual:input[@"userQuestBattleResultId"]]) return NO;
+        } else if (![expected isEqual:input[@"userQuestBattleResultId"]]) return denyReplay();
     } else if (!live || ![path hasPrefix:@"/magica/api/"]) return NO;
     if (@available(iOS 14.0, *)) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -422,6 +439,10 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
                     // An expired or closed quest must not reinstall battle handlers.
                     if(battle && !settling && (!allowed() || epoch!=questEpoch37 || ![expected isEqual:questID32]))ok=NO;
                     if(active && ok)ok=magiaActiveSkills(value,offered);
+                    if(mirror&&battle&&!settling&&ok){
+                        if(active)ok=magiaReplayGet60(view,expected,value,viewing);
+                        else if(viewing)ok=NO;
+                    }
                     if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
                     magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
                     if(battle && !settling && ok)session46(2);
@@ -510,13 +531,22 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
         session46(qid.length?1:0);
         magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
+        const BOOL watching=qid.length&&[d[@"replay60"] isEqual:@YES];
+        if(!watching)magiaReplayClear60();
         BOOL loading=[d[@"checkpoint532"] isEqual:@1]&&[armed532 isEqual:qid];
         armed532=nil;
         if(!loading){
             magiaActiveSkills(nil,nil);
-            if(qid.length)magiaNewBattle532();
+            if(qid.length&&!watching)magiaNewBattle532();
         }
-        @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=qid.length ? [qid copy] : nil; }
+        @synchronized([MagiaVisibility15 class]) {
+            ++questEpoch37; questID32=qid.length ? [qid copy] : nil;
+            // Late battle requests remain read-only until the next real
+            // reservation announces its own id, even after a delayed pop.
+            draining60=!qid.length&&(viewing60||draining60);
+            viewing60=watching;
+            mirror60=watching||(qid.length&&[d[@"mirror60"] isEqual:@YES]);
+        }
         return;
     }
     if ([d[@"kind"] isEqual:@"exception21"]) {
@@ -701,7 +731,8 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.scrollView.backgroundColor=UIColor.clearColor;
     armed532=nil;
     magiaActiveSkills(nil,nil);
-    @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=NO; }
+    magiaReplayClear60();
+    @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=mirror60=viewing60=draining60=NO; }
     session46(0);
     questView=view;
     installWebProbe(view);

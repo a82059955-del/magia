@@ -363,6 +363,11 @@ API_AVAILABLE(ios(14.0))
         return;
     }
     NSDictionary *body=message.body;
+    if ([body[@"key"] isEqual:@"60"] && [url.path isEqual:@"/magica/index.html"]) {
+        extern id magiaReplayRequest60(WKWebView *,NSDictionary *);
+        reply(magiaReplayRequest60(message.webView,body) ?: @0,nil);
+        return;
+    }
     if ([body[@"key"] isEqual:@"532"] && [url.path isEqual:@"/magica/index.html"]) {
         extern id magiaCheckpoint532(WKWebView *,NSDictionary *);
         reply(magiaCheckpoint532(message.webView,body) ?: @0,nil);

@@ -192,6 +192,75 @@ async function run(){
     assert.equal(app.questNativeResponse.userArenaBattleResultList[0].arenaBattleStatus,detail.arenaBattleStatus)
     if(practice||!win){
       ctx.__mgShown47(app.questNativeResponse)
+      if(g.saveReplay60){
+        await assert.rejects(ctx.__mgSaveReplay60({...app.questNativeResponse,userArenaBattleResultList:[]}))
+        const replayId=row.replayId,bytes=Buffer.from(id).toString('base64')
+        let pops=0,writes=0,state='done',reply=reads[0],opens=0
+        const mock=async m=>{
+          if(m.key==='22')return 1
+          assert.equal(m.key,'60')
+          assert.equal(m.id,id)
+          switch(m.op){
+            case 'save': ++writes;assert.equal(m.outcome,detail.arenaBattleStatus);return bytes
+            case 'open': ++opens;assert.equal(m.data,bytes);assert.equal(m.outcome,detail.arenaBattleStatus);return reply
+            case 'popped':
+              assert.equal(sent.at(-1),'game:272')
+              assert.equal(events.filter(x=>x.kind==='questSession').at(-1).replay60,true)
+              return ++pops%2===0
+            case 'show': case 'cancel': return 1
+            case 'state':
+              assert.equal(await ctx.__mgBattleAPI(native+'get',key,true,{}),reads[0])
+              if(state==='write'||state==='foreign'){
+                await assert.rejects(ctx.__mgBattleAPI(native+(state==='write'?'result/send':'get'),'{}'),/read-only/)
+                return 'done'
+              }
+              return state
+            default: assert.fail(m.op)
+          }
+        }
+        ctx.handlers=()=>({mgTrace17:{postMessage:m=>events.push(m)},magiaPacks:{postMessage:mock}})
+        const saves=await Promise.all([1,2].map(()=>ctx.__mgSaveReplay60(app.questNativeResponse)))
+        assert.equal(saves[0].resultCode,'success')
+        assert.equal(writes,1)
+        assert.equal(saves[0].expiresAt,saves[1].expiresAt)
+        assert.equal((await g.loadReplay60(replayId)).replayData,bytes)
+        assert(ctx.nativeQuest32('game:272'))
+        await g.flush()
+        assert(!g.readResult48())
+        ctx.location.hash='#/ArenaHistory/replay'
+        ctx.__mgQuestRoute481()
+        const current=sent.length,load=g.loadReplay60
+        const play=()=>ctx.__mgPlayReplay60(replayId)
+        await assert.rejects(ctx.__mgSaveReplay60(app.questNativeResponse))
+        g.loadReplay60=async key=>({...await load(key),replayVersion:'older'})
+        await assert.rejects(play(),/版本/)
+        assert.equal(opens,0)
+        g.loadReplay60=load
+        reply='{}'
+        await assert.rejects(play(),/不完整/)
+        assert.equal(sent.length,current)
+        reply=reads[0]
+        let fallthrough=0
+        g.questAPI=()=>{++fallthrough;throw Error('live quest touched')}
+        for(state of ['done','cancel','diverged','write','foreign']){
+          const beforePlay=sent.length
+          const viewing=play()
+          await assert.rejects(play(),/请先结束/)
+          if(['done','cancel'].includes(state))await viewing
+          else await assert.rejects(viewing,/不一致/)
+          assert.equal(sent.length,beforePlay+2)
+          assert.equal(JSON.parse(sent[beforePlay].slice('game:271,'.length)).replayId,replayId)
+          assert.equal(sent.at(-1),'game:272')
+          assert.equal(events.filter(x=>x.kind==='questSession').at(-1).id,'')
+          assert.deepEqual(balance(),after)
+          assert(!g.checkPreparation()&&!g.readResult48())
+        }
+        g.questAPI=original
+        assert.equal(fallthrough,0)
+        assert.equal(pops,10)
+        console.log('V60 native bridge fixture',practice?'SIMULATE':'FREE_RANK',detail.arenaBattleStatus)
+        continue
+      }
       assert(ctx.nativeQuest32('game:272'))
       await g.flush()
       assert(!g.readResult48())

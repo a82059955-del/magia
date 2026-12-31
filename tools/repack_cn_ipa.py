@@ -124,6 +124,10 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             from cn_arena_ui59 import stage_arena_ui59
             patch_arena59(web)
             stage_arena_ui59(web)
+            from cn_replay60 import stage_replay60
+            from cn_replay_ui60 import stage_replay_ui60
+            stage_replay60(web)
+            stage_replay_ui60(web)
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')

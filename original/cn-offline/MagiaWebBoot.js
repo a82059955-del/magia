@@ -625,6 +625,112 @@
   // reference until the result view consumes the very same committed receipt.
   let page47=null,transition47=null,replay48=false;
   const route48=()=>location.hash.split('?')[0];
+  // Mirrors spectator sessions have no reservation and cannot enter submit32.
+  // Keep the native scene on the current history route until the signed build
+  // reports a verified finish, a user cancellation, or a mismatch.
+  let spectator60=null,committed60=null;
+  const format60='60.0.1';
+  const history60=()=>/^#\/ArenaHistory(?:\/[^?]*)?$/.test(route48());
+  async function pack60(op,id,fields={}){
+    const packs=handlers().magiaPacks;
+    if(!packs?.postMessage)throw Error('当前客户端没有可用的回放接口。');
+    let timeout;
+    try{
+      return await Promise.race([packs.postMessage({key:'60',op,id,...fields}),
+        new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('回放接口超时。')),10000)})]);
+    }catch(_){throw Error('回放接口没有响应，请重试。')}
+    finally{clearTimeout(timeout)}
+  }
+  window.__mgSaveReplay60=async model=>{
+    const game=window.iosGame,proof=committed60,a=model?.userArenaBattleResultList?.[0];
+    if(!game?.saveReplay60||!proof||game!==proof.game||spectator60||route48()!=='#/ArenaResult'||
+       !battle||proof.epoch!==epoch37||proof.id!==battle.userQuestBattleResultId||
+       !mirrorReply59(model,battle)||proof.outcome!==a.arenaBattleStatus||
+       model.userQuestBattleResultList[0].questBattleStatus!==proof.status)
+      throw Error('本场没有可用的完整回放记录。');
+    if(proof.pending)return proof.pending;
+    proof.pending=(async()=>{
+      const data=await pack60('save',proof.id,{outcome:proof.outcome});
+      if(typeof data!=='string'||!data.length)throw Error('战斗记录不完整或与结算不符，未保存。');
+      if(committed60!==proof||epoch37!==proof.epoch||window.iosGame!==game)
+        throw Error('战斗或存档已切换，未保存。');
+      return game.saveReplay60({userQuestBattleResultId:proof.id,replayId:proof.replayId,
+        replayVersion:format60,replayData:data});
+    })();
+    try{return await proof.pending}finally{proof.pending=null}
+  };
+  function canWatch60(game){
+    return window.iosGame===game&&!!game?.loadReplay60&&!!window.__mgQuestWK&&!!cnPost&&history60()&&
+      !battle&&!resume46&&!receipt46&&!game.checkPreparation()&&!game.readResult48?.();
+  }
+  function matchesReplay60(x,payload){
+    if(payload?.status!==200||payload.body?.resultCode==='error')return false;
+    const b=payload.body,w=b?.webData;
+    const units=list=>Array.isArray(list)&&list.length>0&&list.length<=9&&list.every(u=>
+      u&&Number.isSafeInteger(u.hp)&&u.hp>0&&Number.isSafeInteger(u.pos)&&u.pos>=1&&u.pos<=9)&&
+      new Set(list.map(u=>u.pos)).size===list.length;
+    return b?.battleType==='ARENA'&&mirrorReply59(w,x)&&
+      w.gameUser.userId===x.userId&&w.gameUser.userQuestBattleResultId===x.userQuestBattleResultId&&
+      w.userQuestBattleResultList[0].questBattleStatus==='LOTTERY'&&
+      w.userQuestBattleResultList[0].questBattle?.questBattleId===undefined&&
+      units(b.playerList)&&Array.isArray(b.waveList)&&b.waveList.length===1&&units(b.waveList[0].enemyList)&&
+      ['artList','memoriaList'].every(k=>Array.isArray(b[k])&&b[k].every(v=>v&&typeof v==='object'));
+  }
+  window.__mgPlayReplay60=async replayId=>{
+    const game=window.iosGame;
+    if(spectator60||!canWatch60(game))throw Error('请先结束当前战斗，再播放回放。');
+    const current=spectator60={game,route:location.hash};
+    let pushed=false,opened=false,notified=false;
+    try{
+      const x=await game.loadReplay60(replayId);
+      if(!canWatch60(game)||location.hash!==current.route)return;
+      if(x.replayVersion!==format60)throw Error('当前国服引擎不支持这份回放的版本。');
+      if(x.replayId!==replayId||!['WIN','LOSE'].includes(x.arenaBattleStatus)||
+         !['FREE_RANK','SIMULATE'].includes(x.arenaBattleType)||game.state().gameUser.userId!==x.userId)
+        throw Error('回放与当前存档不符。');
+      const id=current.id=x.userQuestBattleResultId;
+      opened=true;
+      const reply=await pack60('open',id,{data:x.replayData,version:x.replayVersion,outcome:x.arenaBattleStatus});
+      let frozen;
+      try{if(typeof reply==='string')frozen=JSON.parse(reply)}catch(_){}
+      if(!matchesReplay60(x,frozen))throw Error('回放数据不完整或与本场记录不符。');
+      await prepareBattle32(frozen.body);
+      if(location.hash!==current.route||!canWatch60(game))return;
+      if(await pack60('show',id)!==1)throw Error('无法打开回放画面。');
+      if(location.hash!==current.route||!canWatch60(game))return;
+      current.reply=reply;
+      handlers().mgTrace17.postMessage({kind:'questSession',id,replay60:true});
+      notified=true;
+      command('game:400,false');
+      const back='/magica/index.html#/ArenaHistory/replay';
+      cnPost('game:271,'+JSON.stringify({questId:id,replayId,retireUrl:back,resultUrl:back,questLoop:false,tips:{type:2}}));
+      pushed=true;
+      const start=Date.now();
+      for(;;){
+        await new Promise(resolve=>setTimeout(resolve,350));
+        if(game!==window.iosGame||location.hash!==current.route)return;
+        const status=await pack60('state',id);
+        if(!current.failed&&(status==='cancel'||status==='done'))return;
+        if(current.failed||!['loading','playing'].includes(status))
+          throw Error('回放与原战斗不一致，已停止播放。');
+        if(Date.now()-start>(status==='loading'?90000:1200000))throw Error('回放未正常结束，已退出。');
+      }
+    }finally{
+      if(pushed)try{
+        cnPost('game:272');
+        // SceneLayerManager processes a pop asynchronously. Keep the input
+        // shield and the read-only handlers up while the engine drains.
+        for(let n=0;n<30;n++){
+          await new Promise(resolve=>setTimeout(resolve,100));
+          if(await pack60('popped',current.id))break;
+        }
+      }catch(_){}
+      if(notified)try{handlers().mgTrace17.postMessage({kind:'questSession',id:''})}catch(_){}
+      if(opened)try{await pack60('cancel',current.id)}catch(_){}
+      if(spectator60===current)spectator60=null;
+      if(notified)command('game:400,true');
+    }
+  };
   function resultRoute50(kind,quest){
     if(kind==='ARENA')return '#/ArenaResult';
     if(kind==='GROUP_BATTLE_EVENT')return '#/RegularEventGroupBattleTop/'+quest;
@@ -702,6 +808,7 @@
       }
       return false;
     }
+    if(spectator60)return false;
     if(!battle&&!receipt46)return true;
     if(b==='purchasePopup')return true;
     if(!b||typeof b!=='object')return false;
@@ -817,6 +924,8 @@
     const kind=current.recoveryKind||current.page50;
     if(kind==='ARENA'&&!mirrorReply59(body,current))return;
     receipt46={id:rows[0].id,quest:current.questBattleId,kind:kind==='ACCOMPLISH'?undefined:kind,epoch:epoch37,status:rows[0].questBattleStatus,body:JSON.stringify(body),resumed:resumed35};
+    if(kind==='ARENA')committed60={game:window.iosGame,id:receipt46.id,epoch:epoch37,replayId:current.replayId,
+      status:receipt46.status,outcome:body.userArenaBattleResultList[0].arenaBattleStatus};
     trace46('receipt46');
     if(receipt46.status==='FAILED'){
       try{handlers().mgTrace17.postMessage({kind:'questExitCheck481',id:receipt46.id,epoch:epoch37})}
@@ -1002,6 +1111,13 @@
   }
   let opening59=null;
   window.__mgBattleAPI=async function(path,body,active=false,hits={}){
+    if(spectator60){
+      const p=spectator60;
+      if(path==='/magica/api/quest/native/get'&&p.reply&&p.game===window.iosGame&&
+         location.hash===p.route&&JSON.parse(body)?.userQuestBattleResultId===p.id)return p.reply;
+      p.failed=true;
+      throw Error('read-only replay');
+    }
     const row=battle;
     if(path!=='/magica/api/quest/native/get'||row?.recoveryKind!=='ARENA'||!row.preparationOnly)
       return battleRequest59(path,body,active,hits);
@@ -1124,6 +1240,7 @@
     }catch(_){return null}
   }
   function nativeQuest32(c,checkpoint=null){
+    if(spectator60)return typeof c==='string'&&(c==='game:272'||c.startsWith('game:271,'));
     // The read-only result view did not push a native quest scene.
     if(c==='game:272'&&replay48&&!battle)return true;
     if(c==='game:272'&&battle&&cnPost){
@@ -1150,7 +1267,7 @@
       // A page-supplied command must never select a different native save.
       delete req.jsonMode;
       if(checkpoint)req.jsonMode=0;
-      handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId,checkpoint532:!!checkpoint});
+      handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId,checkpoint532:!!checkpoint,mirror60:row.recoveryKind==='ARENA'});
       ending=null;
       ++epoch37;
       roster38=checkpoint?{id:req.questId,epoch:epoch37,players:checkpoint}:null;
@@ -1194,6 +1311,7 @@
       typeof req.retireUrl==='string'&&/^\/magica\/index\.html#\/[A-Za-z][A-Za-z0-9_]*(?:\/[A-Za-z0-9_-]+)*$/.test(req.retireUrl);
   }
   function closeSession481(){
+    committed60=null;
     restart483=null;
     page47=null;
     roster38=null;
@@ -1212,6 +1330,7 @@
     window.__mgNativeQuest482=c=>typeof c==='string'&&c.startsWith('game:271,')&&
       forwarding482!==c&&nativeQuest32(c);
     window.__mgResumeQuest32=questId=>{
+      if(spectator60)return false;
       if(battle)return resumed35&&battle.userQuestBattleResultId===questId;
       if(resume46)return resume46.id===questId;
       const row=window.iosGame.checkPreparation();

@@ -182,6 +182,13 @@ extern "C" int magiaGachaState551(void) {
     return api.visible(manager,17)?1:2;
 }
 
+// During replay the WebView remains hidden until the quest layer is gone.
+extern "C" BOOL magiaReplayPopped60(void) {
+    if (![NSThread isMainThread] || !api.manager || !api.exists) return NO;
+    void *manager=*api.manager;
+    return manager && !api.exists(manager,13) && !api.exists(manager,26);
+}
+
 // A hidden quest layer still belongs to the result view. Unknown state
 // cannot authorize a return to MyPage. Independent of the diagnostic timer.
 extern "C" BOOL magiaQuestPopped481(void) {
@@ -617,6 +624,7 @@ static NSDictionary *receipt532(NSDictionary *body,int mask,unsigned superior){
     if(![rows isKindOfClass:NSArray.class]||rows.count!=1||![rows[0] isKindOfClass:NSDictionary.class]||
        ![user isKindOfClass:NSDictionary.class])return nil;
     NSDictionary *r=rows[0],*q=r[@"questBattle"];
+    if([body[@"battleType"] isEqual:@"ARENA"]||[r[@"battleType"] isEqual:@"ARENA"])return nil;
     id qid=r[@"id"],uid=r[@"userId"],quest=r[@"questBattleId"];
     if(!quest&&[q isKindOfClass:NSDictionary.class])quest=q[@"questBattleId"];
     if(![qid isKindOfClass:NSString.class]||![qid isEqual:user[@"userQuestBattleResultId"]]||
