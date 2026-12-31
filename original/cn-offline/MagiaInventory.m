@@ -416,8 +416,8 @@ static BOOL publishQuest521(NSString *base,NSString *bundle,BOOL *retry){
                 continue;
             }
             MG521Proof proof={0};
-            if([prior isKindOfClass:NSData.class]&&prior.length==sizeof proof)
-                [prior getBytes:&proof length:sizeof proof];
+            if([prior isKindOfClass:NSData.class]&&mg621proofSize(prior.length))
+                [prior getBytes:&proof length:prior.length];
             int result=mg521file(dst,dirfd(entries),orig,file,&proof);
             if(result==MG521_WRITTEN){
                 owners[key]=[NSData dataWithBytes:&proof length:sizeof proof];
@@ -459,8 +459,8 @@ static BOOL questChanged54(NSString *base,NSString *state){
             if(!mg521name(file))continue;
             NSData *data=owners[key];
             MG521Proof proof={0};
-            if(![data isKindOfClass:NSData.class]||data.length!=sizeof proof)continue;
-            [data getBytes:&proof length:sizeof proof];
+            if(![data isKindOfClass:NSData.class]||!mg621proofSize(data.length))continue;
+            [data getBytes:&proof length:data.length];
             if(mg521unchanged(dst,file,proof.output)&&!mg54inputs(src,file,&proof)){
                 changed=YES;
                 break;

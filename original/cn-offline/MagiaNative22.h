@@ -69,10 +69,20 @@ static inline int mg22json(int dir,const char *name) {
     unlinkat(dir,temp,0);
     return mg22file(dir,name);
 }
+// Base animations also reference these shared effects by bare filename.
+static inline int mg621siblingName(const char *file){
+    return !strncmp(file,"mini_",5)||
+        !strcmp(file,"ef_appearance_item0.vfxb")||
+        !strcmp(file,"ef_dead_item0.vfxb")||
+        !strcmp(file,"ef_dead_item1.vfxb")||
+        !strcmp(file,"ef_dead_item2.vfxb")||
+        !strcmp(file,"ef_shadow_item0.vfxb")||
+        !strcmp(file,"ef_shadow_item1.vfxb");
+}
 // Supply absent neighbours of an extracted skeleton without overwriting imports.
 // Only publish a complete file. Do not link writable files to the signed bundle.
 static inline int mg27sibling(int dst,int bundle,const char *file){
-    if(dst<0||bundle<0||!mg221safe(file)||strchr(file,'/')||strncmp(file,"mini_",5))return 0;
+    if(dst<0||bundle<0||!mg221safe(file)||strchr(file,'/')||!mg621siblingName(file))return 0;
     if(mg221has(dst,file))return 1;
     int in=openat(bundle,file,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(in<0)return 0;
@@ -106,6 +116,17 @@ static inline int mg32part(int dst,int src,int bundle,const char *name){
     int ok=mg221valid(fd,name);
     close(fd);
     return ok;
+}
+// SPFXDataManager resolves ef_list names relative to the loaded .vfxj.
+// A bundle-only model is not a sibling of a configuration in anime/.
+// Publish only the already self-contained CN file, never a raw v2 stream.
+static inline int mg621effectSibling(int dir,int bundle,const char *file){
+    if(!mg221safe(file)||strchr(file,'/')||!mg221suffix(file,".vfxb"))return 0;
+    // effect251 has already checked the local configuration's dependencies.
+    // Only restrict which missing files can be supplied from the bundle.
+    if(mg221has(dir,file))return 1;
+    if(dir<0)return mg621siblingName(file)&&mg221has(bundle,file);
+    return mg27sibling(dir,bundle,file);
 }
 // Cocos Studio writes its two lists after texture_data. Compare to generated
 // names, never open paths supplied by a skeleton. A missing page can be absent

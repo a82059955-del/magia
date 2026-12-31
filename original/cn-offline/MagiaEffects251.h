@@ -59,7 +59,10 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             NSString *pair=[name.stringByDeletingPathExtension stringByAppendingString:@".mobile.vfxt"];
             side=legacy?part251(dir,pair,67108864):nil;
             if(!side)side=part251(src,pair,67108864)?:part251(dir,pair,67108864);
-            if(side)status=mg251assemble(file,(MG251Span){side.bytes,side.length},&result,&n);
+            if(side){
+                MG251Span texture={side.bytes,side.length};
+                status=battle?mg621assemble(file,texture,&result,&n):mg251assemble(file,texture,&result,&n);
+            }
         }
         if(status==2){
             // Detached split-file replacement needs the exact source for rollback.
@@ -166,9 +169,25 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
           @"Gacha_ef04.vfxj",@"Gacha_ef05.vfxj",@"Gacha_ef06.vfxj",@"Gacha_ef07.vfxj",@"Gacha_ef10.vfxj"];
     BOOL ok=YES,readable=NO;
     NSString *fallback=nil;
+    BOOL localConfig=NO;
     for(NSString *cfg in configs){
         int cfgRoot=effectRoot55(bundle,original,cfg);
-        if(!config251(dir,src,cfgRoot,cfg,effects,&readable)){
+        if(mini&&dir>=0){
+            // The config can come from a different provider than the
+            // skeleton. Inspect the actual file CN will open, including
+            // independent imports, not another provider's ef_list.
+            const char *key=cfg.UTF8String;
+            if(!mg221has(dir,key)&&(mg221has(src,key)||mg221has(cfgRoot,key)))
+                mg32part(dir,src,cfgRoot,key);
+            localConfig=mg221has(dir,key);
+            if(localConfig)cfgRoot=-1;
+            else if(mg221has(src,key)||mg221has(cfgRoot,key)){
+                magiaStage(@"resource",@"spfx_config_path621",NO,cfg);
+                ok=NO;
+                break;
+            }
+        }
+        if(!config251(dir,localConfig?-1:src,cfgRoot,cfg,effects,&readable)){
             // These skeletons declare no SparkGear file in either the pack
             // or CN manifest. Still honor new configs and numbered effects.
             BOOL plain=battle&&([cfg isEqual:@"mini_699999_l.vfxj"]||[cfg isEqual:@"mini_750100_l.vfxj"])&&
@@ -192,7 +211,13 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     size_t count=0;
     if(ok)for(NSString *file in effects){
         @autoreleasepool {
-            if(!effect251(dir,src,effectRoot55(bundle,original,file),file,changes,&count,battle)){ok=NO;break;}
+            int root=effectRoot55(bundle,original,file);
+            if(!effect251(dir,src,root,file,changes,&count,battle)){ok=NO;break;}
+            if(localConfig&&!mg621effectSibling(dir,root,file.UTF8String)){
+                magiaStage(@"resource",@"spfx_sibling621",NO,file);
+                ok=NO;
+                break;
+            }
             [paths addObject:[prefix stringByAppendingString:file]];
         }
     }

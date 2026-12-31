@@ -2,13 +2,14 @@
 import gzip
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from test_cn_quest_effects521 import INCLUDE, fixture, replace, snapshot
+from test_cn_quest_effects521 import INCLUDE, chunk, fixture, replace, snapshot, word
 
 STEM = 'mini_405300_d_r_ef00'
 MODEL, SIDE = STEM+'.vfxb', STEM+'.mobile.vfxt'
@@ -42,11 +43,36 @@ int main(int argc,char **argv){
         assert(mg54movieStem("movie_220200_d_r.usm",stem));
         assert(!strcmp(stem,"220200_d_r"));
         MGFrameInfo54 info;
-        if(mg54scanFrames(src,stem,&info)){
+        MGFrameOrigin551 origin;
+        MGFrameRoot551 root={src,"test"};
+        if(mg551movieFrames(&root,1,stem,&info,&origin)){
             printf("%u %u %d %d %u\n", info.events,info.movies,info.first,info.second,info.other);
         }else puts("invalid");
         close(dst);close(src);close(bundle);
         return 0;
+    }
+    if(!strcmp(argv[2],"v62")){
+        // The old xattr ends at the output stamp. It authorizes replacing
+        // this file but must never permit a cache hit under the new format.
+        MG521Proof proof={0};
+        char side[144];
+        assert(mg54side(argv[1],side));
+        assert(mg494stamp(src,argv[1],&proof.source)==1);
+        assert(mg494stamp(src,side,&proof.side)==1);
+        assert(mg494stamp(dst,argv[1],&proof.output)==1);
+        int fd=openat(dst,argv[1],O_RDONLY|O_NOFOLLOW);
+        assert(fd>=0);
+        size_t oldSize=3*sizeof(MG494Stamp);
+        assert(mg621proofSize(oldSize)&&!mg621proofSize(oldSize-1));
+#ifdef __APPLE__
+        assert(!fsetxattr(fd,MG54_PROOF,&proof,oldSize,0,0));
+#else
+        assert(!fsetxattr(fd,MG54_PROOF,&proof,oldSize,0));
+#endif
+        close(fd);
+        proof.format=MG621_FORMAT;
+        assert(mg54proof(dst,argv[1],&proof,0)&&!proof.format);
+        assert(!mg54inputs(src,argv[1],&proof));
     }
     MG261Change change;
     int recorded=0;
@@ -126,6 +152,113 @@ class Effects54(unittest.TestCase):
         self.stage('cached')
         self.assertEqual(self.output.read_bytes(),self.built)
         self.assertNotEqual(self.output.stat().st_ino,(self.src/MODEL).stat().st_ino)
+
+    def embedded(self, *particles, extra=b'', tail=chunk(b'keep',b'2VrP')):
+        unit=chunk(b'tinU',b''.join(chunk(b'lctP',p) for p in particles))
+        head, pack=self.built.split(b'kcaP',1)
+        return head+chunk(b'kcaP',pack[4:]+unit+extra)+tail
+
+    def test_particle_types_tables_bill_and_padding(self):
+        tags=(b'1oCT',b'2oCT',b'3oCT',b'1sDT',b'2sDT',b'tlPT',b'mrNT',b'feRT')
+        table=chunk(b'lbT\0',b'\xff\xff\x80\xff\x7f\x00\x01\x00\x00\x00')
+        fixed=chunk(b'tsiL',b'\xff\x80\x7f\x01\x00')
+        selector=chunk(b'oNxT',word(2))
+        old=b''.join(chunk(tag,table+selector) for tag in tags)
+        new=b''.join(chunk(tag,fixed+selector) for tag in tags)
+        bill=chunk(b'lliB',word(1))
+        raw, expected=[], []
+        for i, kind in enumerate((0,10,5,3,9,8,7,6,12,0,0,2,4,13,0)):
+            raw.append(chunk(b'2VrP',word(i))+bill+chunk(b'PtaD',b'')+old)
+            if not kind:
+                expected.append(raw[-1])
+                continue
+            data=chunk(b'PtaD',bill) if i==4 else bill+chunk(b'PtaD',b'')
+            expected.append(chunk(b'1VrP',word(kind))+data+new)
+        # Already converted model indices must not be narrowed twice.
+        native=chunk(b'1VrP',word(5))+chunk(b'PtaD',fixed)
+        original=self.embedded(*raw,native)
+        (self.src/MODEL).write_bytes(original)
+        self.stage('written')
+        ready=self.embedded(*expected,native)
+        self.assertEqual(self.output.read_bytes(),ready)
+        self.assertEqual((self.src/MODEL).read_bytes(),original)
+        self.stage('cached')
+        replace(self.src/MODEL,ready)
+        self.stage('written')
+        self.assertEqual(self.output.read_bytes(),ready)
+
+    def test_emitter_constants_only(self):
+        def count(value, random=0, variant=0):
+            constant=chunk(b'lVoC',struct.pack('<f',value))+chunk(b'SRoC',word(random))
+            constant+=chunk(b'GRoC',word(0))+chunk(b'TRoC',word(0))
+            return chunk(b'tnCG',chunk(b'TVrP',word(variant))+chunk(b'snoC',constant))
+        def emitter(first):
+            keep=count(1,variant=1)+count(1,random=1)+count(0.5)+count(float('nan'))+count(32768)
+            hybrid=chunk(b'ITeG',count(8)+chunk(b'nCnG',word(4)))
+            return chunk(b'tinU',chunk(b'timE',chunk(b'ITeG',first)+chunk(b'ITeG',keep)+hybrid+count(2)))
+        before=self.embedded(extra=emitter(count(3)))
+        after=self.embedded(extra=emitter(chunk(b'nCnG',word(3))))
+        (self.src/MODEL).write_bytes(before)
+        self.stage('written')
+        self.assertEqual(self.output.read_bytes(),after)
+        self.stage('cached')
+
+    def test_mesh_and_invalid_input_rollback(self):
+        def mesh(tag, uv, index=0):
+            coords=uv.to_bytes(2,'little',signed=True)*12
+            return chunk(tag,bytes(range(24))+coords)+chunk(b'xdI\0',index.to_bytes(2,'little'))
+        def modern(data):
+            return chunk(b'2VrP',word(13))+chunk(b'PtaD',data)
+        data=modern(mesh(b'L2V\0',-8192))
+        (self.src/MODEL).write_bytes(self.embedded(data))
+        self.stage('written')
+        ready=snapshot(self.output)
+        self.assertEqual(ready[-1],self.embedded(chunk(b'1VrP',word(13))+chunk(b'PtaD',mesh(b'LxtV',-1000))))
+        for bad in [modern(mesh(b'R2V\0',8192,1)),modern(chunk(b'R2V\0',bytes(47))),
+                    chunk(b'2VrP',word(4))+b'bad!',chunk(b'2VrP',bytes(2)),
+                    *(chunk(b'2VrP',word(4))+chunk(b'1oCT',chunk(b'lbT\0',v))
+                      for v in [b'X',b'\x80\x00',b'\x7f\xff',bytes(512)])]:
+            replace(self.src/MODEL,self.embedded(data,bad))
+            self.stage('invalid')
+            self.assertEqual(snapshot(self.output),ready)
+
+    def test_v62_conversion_and_ownership(self):
+        # Embedded DDS with newer particle metadata, like the 610200 pair.
+        prior=self.embedded(chunk(b'2VrP',word(4))+chunk(b'1oCT',chunk(b'lbT\0',bytes(6))))
+        ready=self.embedded(chunk(b'1VrP',word(9))+chunk(b'1oCT',chunk(b'tsiL',bytes(3))))
+        (self.src/MODEL).write_bytes(prior)
+        replace(self.output,prior)
+        self.stage('written','v62')
+        self.assertEqual(self.output.read_bytes(),ready)
+        self.stage('cached')
+        self.assertEqual((self.src/MODEL).read_bytes(),prior)
+        # Lost receipt, but exact rebuilt bytes from the retained pair.
+        replace(self.output,ready)
+        self.stage('written')
+        self.stage('cached')
+        replace(self.output,ready[:-1]+b'!')
+        self.stage('skip')
+        self.assertEqual(self.output.read_bytes(),ready[:-1]+b'!')
+
+    def test_upgrade_split_output_with_and_without_receipt(self):
+        # A V62 split output differs from the source AND the upgraded bytes.
+        prior=chunk(b'2VrP',word(4))+chunk(b'PtaD',b'')
+        current=chunk(b'1VrP',word(9))+chunk(b'PtaD',b'')
+        prefix, block=self.raw.split(b'SPMC',1)
+        # Skip length, PCPS header and the literal-only LZ4 prefix, excluding chunk padding.
+        size=struct.unpack_from('<I',block,12)[0]
+        data=block[22:22+size]+chunk(b'tinU',chunk(b'lctP',prior))
+        block=bytes([0xf0,len(data)-15])+data
+        model=prefix+chunk(b'SPMC',b'PCPS'+word(1)+word(len(data))+word(len(block))+block)
+        (self.src/MODEL).write_bytes(model)
+        old=self.embedded(prior,tail=b'')
+        ready=self.embedded(current,tail=b'')
+        for op in ['commit','v62']:
+            replace(self.output,old)
+            self.stage('written',op)
+            self.assertEqual(self.output.read_bytes(),ready)
+            self.stage('cached')
+            self.assertEqual((self.src/MODEL).read_bytes(),model)
 
     def test_broken_update(self):
         self.stage('written')

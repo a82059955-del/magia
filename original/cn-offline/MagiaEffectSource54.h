@@ -18,11 +18,13 @@ static inline int mg54proof(int dst,const char *file,MG521Proof *proof,int write
         if(ok)ok=fsetxattr(fd,MG54_PROOF,proof,sizeof *proof,0)==0;
 #endif
     }else if(ok){
+        proof->format=0;
 #ifdef __APPLE__
-        ok=fgetxattr(fd,MG54_PROOF,proof,sizeof *proof,0,0)==sizeof *proof;
+        ssize_t n=fgetxattr(fd,MG54_PROOF,proof,sizeof *proof,0,0);
 #else
-        ok=fgetxattr(fd,MG54_PROOF,proof,sizeof *proof)==sizeof *proof;
+        ssize_t n=fgetxattr(fd,MG54_PROOF,proof,sizeof *proof);
 #endif
+        ok=n>0&&mg621proofSize((size_t)n);
     }
     close(fd);
     return ok;
@@ -39,9 +41,14 @@ static inline int mg54previous(int dst,int src,const char *file,const char *side
        st.st_dev!=current.device||st.st_ino!=current.inode||st.st_nlink!=1)return 0;
     uint8_t *raw=mg521read(src,file,source),*tex=mg521read(dst,side,legacy),*built=NULL;
     size_t n=0;
-    int ok=raw&&tex&&mg251assemble((MG251Span){raw,(size_t)source.bytes},
-        (MG251Span){tex,(size_t)legacy.bytes},&built,&n)==2&&
-        mg485matches(dst,file,&st,built,n)&&mg521unchanged(dst,file,current)&&
+    MG251Span model={raw,(size_t)source.bytes};
+    int result=raw&&tex?mg251assemble(model,(MG251Span){tex,(size_t)legacy.bytes},&built,&n):0;
+    int match=result==2&&mg485matches(dst,file,&st,built,n);
+    if(result==1&&mg521embedded(model)){
+        built=raw;raw=NULL;n=model.n;
+    }
+    if(!match&&built&&mg621particles(built,&n)==2)match=mg485matches(dst,file,&st,built,n);
+    int ok=match&&mg521unchanged(dst,file,current)&&
         mg521unchanged(src,file,source)&&mg521unchanged(dst,side,legacy);
     free(raw);free(tex);free(built);
     return ok;

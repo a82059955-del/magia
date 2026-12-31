@@ -60,23 +60,44 @@ function frame(){
   count(step);
   if(step<50)window.requestAnimationFrame(frame);
 }
-this.gauge62=window.__mgMotion62(bar,["arenaPoint62","arenaRank62"],()=>{
+function finishGauge(){
+  if(!owner.gauge62)return;
+  owner.gauge62();
   owner.gauge62=null;
+  owner.fastForward62=null;
   if(!owner.live62())return;
   count(50);
-  if(bar)bar.style.width=c+"%";
+  if(bar){bar.style.width=c+"%";bar.style.animation="none"}
   if(owner.model.rankup){
     owner.rankUps();
-    const next=a.doc.getElementById("rankupWrap")?.getElementsByClassName("nextMirrorAfter")[0];
-    owner.rank62=window.__mgMotion62(next,"nextMirrorAfterFadeIn",()=>{
-      if(owner.live62())owner.rankUpAfter()
-    });
+    const rank=a.doc.getElementById("rankupWrap");
+    const next=rank?.getElementsByClassName("nextMirrorAfter")[0];
+    function finishRank(skipped){
+      if(!owner.rank62)return;
+      owner.rank62();
+      owner.rank62=null;
+      owner.fastForward62=null;
+      if(!owner.live62())return;
+      if(skipped||owner.transparent62(next))a.addClass(rank,"skipAnim");
+      window.__mgStory18?.("loaded","271_arenaRankReady62",skipped?1:0);
+      owner.rankUpAfter()
+    }
+    window.__mgStory18?.("loaded","271_arenaRank62",0);
+    owner.fastForward62=()=>finishRank(true);
+    owner.rank62=window.__mgMotion62(next,"nextMirrorAfterFadeIn",()=>finishRank(false));
   }else{
     for(const id of ["resultDate","enemyBtn","replayBtn"])a.addClass(a.doc.getElementById(id),"fadeOut");
     for(const id of ["mainWrap","resultMirror","resultTitle"])a.addClass(a.doc.getElementById(id),"endAnim");
     owner.nextPageHandler()
   }
-},()=>{
+}
+// Keep the original animation when untouched. A tap resolves just the
+// current step. A promoted player must still confirm the new floor.
+const screen=a.doc.getElementById("touchScreen");
+a.addClass(screen,"cover62");
+a.removeClass(screen,"nodisp");
+this.fastForward62=finishGauge;
+this.gauge62=window.__mgMotion62(bar,["arenaPoint62","arenaRank62"],finishGauge,()=>{
   if(!bar)return;
   bar.style.setProperty("--before62",e+"%");
   bar.style.setProperty("--after62",c+"%");
@@ -90,23 +111,51 @@ live62:function(){
   return this===h&&!this.closed59&&!this.removed62&&this.el.isConnected!==false&&
     location.hash.split("?")[0]==="#/ArenaResult";
 },
+transparent62:function(el){
+  return !el||window.getComputedStyle?.(el)?.opacity==="0"
+},
+introDone62:function(skip){
+  if(!this.live62()||this.leaving59||this.guageUpFlag||this.tapStep!=="first")return;
+  this.points62?.();
+  const get=id=>a.doc.getElementById(id);
+  const hidden=this.transparent62(get("pointsWrap"));
+  if(skip||hidden){
+    for(const id of ["mainWrap","resultTitle","resultDate","resultMirror","enemyBtn","enemyClip","replayBtn"])
+      a.addClass(get(id),"skipAnim");
+  }
+  this.toggleTapStep();
+  this.enemyBtnActive();
+  a.removeClass(get("touchScreen"),"cover62");
+  window.__mgStory18?.("loaded","271_arenaPoints62",skip?1:hidden?2:0)
+},
 inputs62:function(){
-  if(this.title62||!this.live62())return;
+  if(this.points62||!this.live62())return;
   const view=this;
-  // Do not unlock a new step on an animation from the step we just skipped.
-  this.title62=window.__mgMotion62(a.doc.getElementById("resultTitle"),"simpleFadeIn",()=>{
-    if(view.live62()&&!view.leaving59&&!view.guageUpFlag)view.toggleTapBlock()
-  });
-  this.points62=window.__mgMotion62(a.doc.getElementById("pointsWrap"),"simpleFadeIn",()=>{
-    if(view.live62()&&!view.leaving59&&!view.guageUpFlag)view.toggleTapStep()
-  });
-  this.enemy62=window.__mgMotion62(a.doc.getElementById("enemyBtn"),"simpleFadeIn",()=>{
-    if(view.live62()&&!view.leaving59)view.enemyBtnActive()
-  });
+  // The global ready layer still shields the page transition. Cover the
+  // transparent buttons until their shared fade with the points is over.
+  this.toggleTapBlock();
+  a.addClass(a.doc.getElementById("touchScreen"),"cover62");
+  this.points62=window.__mgMotion62(a.doc.getElementById("pointsWrap"),"simpleFadeIn",()=>view.introDone62(false));
+  this.hit62=event=>{
+    if(!view.live62()||view.leaving59)return;
+    const target=event.target?.closest?.("#ready,#tapBlock,#forceTapBlock,#touchScreen,#replayBtn,#enemyBtn");
+    const area=["ready","tapBlock","forceTapBlock","touchScreen","replayBtn","enemyBtn"].indexOf(target?.id)+1;
+    if(view.lastHit62===area)return;
+    view.lastHit62=area;
+    window.__mgStory18?.("loaded","271_arenaTouch62",area)
+  };
+  a.doc.addEventListener?.("touchstart",this.hit62,true);
+},
+revealed62:function(){
+  if(!this.live62()||this.leaving59)return;
+  const mirror=a.doc.getElementById("resultMirror")?.querySelector?.(".mirrorWrap");
+  window.__mgStory18?.("loaded","271_arenaReveal62",this.transparent62(mirror)?0:1)
 },
 dispose62:function(){
   this.removed62=true;
-  for(const key of ["title62","points62","enemy62","gauge62","rank62","fade62"])this[key]?.();
+  if(this.hit62)a.doc.removeEventListener?.("touchstart",this.hit62,true);
+  this.fastForward62=null;
+  for(const key of ["points62","gauge62","rank62","fade62"])this[key]?.();
   if(this.resultSe)clearTimeout(this.resultSe);
   if(h===this)h=null;
 },
@@ -130,7 +179,7 @@ storyCheck:function(b){
 def _mirrors(web):
     page = web / 'js/arena/ArenaResult.js'
     s = page.read_text(encoding='utf8')
-    s = _once(s, 'a.ready.hide();e.startBgm', 'a.ready.hide({afterContent62:()=>b?.inputs62()});e.startBgm')
+    s = _once(s, 'a.ready.hide();e.startBgm', 'a.ready.hide({afterContent62:()=>b?.revealed62()});e.startBgm')
     s = _once(s, 'b&&b.remove();c()', 'if(b){b.dispose62();b.remove();b=null}c()')
     page.write_text(s, encoding='utf8')
     view = web / 'js/view/arena/ArenaResultView.js'
@@ -148,19 +197,34 @@ def _mirrors(web):
     section('storyCheck:function(b){', 'enemyBtnActive:function(', _CONTROLS)
     section('b["webkitTransitionEnd #resultTitle"]', 'return b},initialize:function', '')
     s = touch_guard483(s, 'b', 'a', '#touchScreen', 'toggles:function(b)')
-    s = _once(s, 'toggles:function(b){b.preventDefault();!a.isScrolled()&&this.tapFlag&&',
+    section('toggles:function(b){b.preventDefault();!a.isScrolled()&&this.tapFlag&&',
+            'guageFunc:function(){',
               '''toggles:function(b){
 b.preventDefault();
-if(!this.live62()||this.saving60||this.leaving59||a.g_popup_instance||!this.tapFlag)return;
+if(!this.live62()||this.saving60||this.leaving59||a.g_popup_instance)return;
 if(b.currentTarget?.id==="touchScreen"?this.claimScrolled35(b):a.isScrolled())return;
+if(this.fastForward62){
+  window.__mgStory18?.("loaded","271_arenaSkip62",this.gauge62?1:2);
+  return this.fastForward62()
+}
+if(!this.tapFlag)return;
 window.__mgStory18?.("loaded","271_arenaTap62",this.tapStep==="first"?1:2);
-this.title62?.();this.points62?.();this.enemy62?.();
+if(this.tapStep==="first")return this.introDone62(true);
+this.tapFlag=false;
+const get=id=>a.doc.getElementById(id);
+a.addClass(get("mainWrap").getElementsByClassName("touch_screen")[0],"off");
+if(this.battleData.result.arenaBattleType==="FREE_RANK"){
+  if(this.guageUpFlag){
+    for(const id of ["rankupWrap","resultMirror","resultTitle"])a.addClass(get(id),"endAnim");
+  }else if(this.model.oldArenaBattle.currentFreeRankClass.nextClass)return this.guageFunc();
+}
+a.addClass(get("touchScreen"),"nodisp");
+this.nextPageHandler(b)
+},
 ''')
-    s = _once(s, 'setTimeout(function(){h.tapFlag=!0;a.removeClass(a.doc.getElementById("touchScreen"),"nodisp")},300)',
-              'this.tapFlag=true,a.removeClass(a.doc.getElementById("touchScreen"),"nodisp")')
     s = _once(s, 'window.__mgShown47?.(this.model)\n}', '''window.__mgShown47?.(this.model)
 }
-if(!a.ready.content?.classList.contains("fadeout"))this.inputs62();''')
+this.inputs62();''')
     s = _once(s, 'if(!active()||a.isScrolled()', 'if(view.guageUpFlag||!active()||a.isScrolled()')
     s = _once(s, 'this.resultSe=setTimeout(function(){f.startSe(b);\nh.resultSe=null}',
               'this.resultSe=setTimeout(()=>{if(this.live62())f.startSe(b);this.resultSe=null}')
@@ -173,6 +237,31 @@ if(!a.ready.content?.classList.contains("fadeout"))this.inputs62();''')
         out.write("""
 @keyframes arenaPoint62{from{width:var(--before62)}50%,to{width:var(--after62)}}
 @keyframes arenaRank62{from{width:var(--before62)}to{width:var(--after62)}}
+/* V62.1. Keep the information visible if WebKit drops a keyframe.
+   A running entrance animation overrides these static values during
+   its delay via backwards fill. Leave the transient flash layers alone. */
+#ArenaResult #resultTitle,#ArenaResult #resultDate{pointer-events:none}
+#ArenaResult #touchScreen.cover62{z-index:11}
+#ArenaResult #resultTitle,#ArenaResult #resultDate,#ArenaResult #replayBtn,#ArenaResult #enemyBtn,
+#ArenaResult #resultMirror .mirrorWrap,#ArenaResult #resultMirror .mirrorMemberWrap .members_left,
+#ArenaResult #resultMirror .mirrorMemberWrap .members_right,#ArenaResult #mainWrap #pointsWrap,
+#ArenaResult #mainWrap #resultMark .resultDeco,#ArenaResult #rankupWrap .nextMirror .rankDeco,
+#ArenaResult #rankupWrap .nextMirror .rankDeco2,#ArenaResult #rankupWrap .nextMirror .rankString,
+#ArenaResult #rankupWrap .nextMirrorBefore,#ArenaResult #rankupWrap .nextMirrorAfter,
+#ArenaResult #rankupWrap .nextMirrorArrow,#ArenaResult #rankupWrap .rankupReward,
+#ArenaResult #rankupWrap .nextStoryWrap{opacity:1}
+#ArenaResult #mainWrap #rankMark,#ArenaResult #mainWrap #resultMark .resultString,
+#ArenaResult #mainWrap .touch_screen,#ArenaResult #rankupWrap .touch_screen{
+  opacity:1;animation-fill-mode:both
+}
+#ArenaResult #resultDate.skipAnim:not(.fadeOut),#ArenaResult #replayBtn.skipAnim:not(.fadeOut),
+#ArenaResult #resultMirror.skipAnim .mirrorWrap,#ArenaResult #resultMirror.skipAnim .mirrorMemberWrap>div,
+#ArenaResult #rankupWrap.skipAnim .nextMirror>div,#ArenaResult #rankupWrap.skipAnim>div:not(.touch_screen){
+  opacity:1;animation:none
+}
+#ArenaResult #rankupWrap.skipAnim .touch_screen{animation-delay:0s}
+#ArenaResult #mainWrap.fadeOut,#ArenaResult #resultDate.fadeOut,#ArenaResult #enemyBtn.fadeOut,
+#ArenaResult #replayBtn.fadeOut{opacity:0;pointer-events:none}
 """)
 
 

@@ -133,7 +133,7 @@ async function ready(){
   assert.equal(nodes.ready.className,'')
   ctx.location.hash='#/ArenaResult'
 }
-function start(promote=false){
+function start(promote=false,hidden=false){
   const test=fixture(),{page,ctx,app,views,q,r,location}=test
   const old={currentFreeRankClassType:'FREE_RANK_1',currentFreeRankClass:{requiredPoint:100,nextClass:'FREE_RANK_2'},freeRankArenaPoint:4}
   const current=promote?{currentFreeRankClassType:'FREE_RANK_2',freeRankArenaPoint:105,
@@ -145,17 +145,30 @@ function start(promote=false){
   location.hash='#/ArenaResult'
   ctx.__mgEventResult50=a=>{a.questNativeResponse=model}
   const el=id=>app.doc.getElementById(id)
+  const classes=new Map(),trace=[],hits=new Set()
+  app.addClass=(e,key)=>{
+    if(!classes.has(e.id))classes.set(e.id,new Set())
+    classes.get(e.id).add(key)
+  }
+  app.removeClass=(e,key)=>classes.get(e.id)?.delete(key)
+  app.doc.addEventListener=(event,fn)=>hits.add(fn)
+  app.doc.removeEventListener=(event,fn)=>hits.delete(fn)
+  ctx.__mgStory18=(_,id,count)=>trace.push([id,count])
+  ctx.getComputedStyle=()=>({opacity:hidden?'0':'1'})
+  app.ready.content={classList:{contains:()=>hidden}}
   const title=animation(el('resultTitle'),'simpleFadeIn'),points=animation(el('pointsWrap'),'simpleFadeIn')
   page.fetch();page.init()
-  return {...test,title,points,el,view:views.last}
+  return {...test,title,points,el,view:views.last,classes,trace,hits}
 }
 async function live(){
-  for(const promotion of [false,true]){
-    const {el,view,location,commands,app,title,points}=start(promotion)
+  for(const promotion of [false,true])for(const skip of [false,true]){
+    const {el,view,location,commands,app,title,points,classes,trace,hits}=start(promotion)
     await microtasks()
-    assert(!view.tapFlag)
-    title.finish();await microtasks()
-    assert(view.tapFlag)
+    assert(view.tapFlag,'accept taps without waiting for the title')
+    assert(classes.get('touchScreen').has('cover62'))
+    for(const hit of hits)hit({target:{closest:()=>el('tapBlock')}})
+    assert.deepEqual(trace[0],['271_arenaTouch62',2])
+    if(!skip){title.finish();await microtasks()}
     const taps=view.events(),screen=el('touchScreen')
     function touch(end){
       const point={identifier:1,clientX:0,clientY:0}
@@ -165,8 +178,15 @@ async function live(){
     }
     touch(19);assert.equal(view.tapStep,'first')
     app.isScrolled=()=>true // stale scroll flag from the opponent popup
-    touch(1);assert.equal(view.tapStep,'second')
-    points.cancel();await microtasks()
+    if(skip){
+      touch(1);assert.equal(view.tapStep,'second')
+      for(const id of ['mainWrap','resultMirror','resultDate','replayBtn','resultTitle','enemyBtn'])
+        assert(classes.get(id).has('skipAnim'))
+      title.finish();points.cancel()
+    }else points.finish()
+    await microtasks()
+    assert.equal(view.tapStep,'second')
+    assert(!classes.get('touchScreen').has('cover62'))
     const bar=el('requireGuageInner'),progress=animation(bar,promotion?'arenaRank62':'arenaPoint62')
     const readyEl=app.ready.target
     const fade=animation(readyEl,'readyFadeIn')
@@ -176,9 +196,24 @@ async function live(){
     assert(view.guageUpFlag)
     await microtasks()
     assert.equal(location.hash,'#/ArenaResult')
+    assert(classes.get('touchScreen').has('cover62'))
+    assert(!classes.get('touchScreen').has('nodisp'))
+    if(skip){
+      app.g_popup_instance={};touch(0);assert(view.gauge62)
+      app.g_popup_instance=null;touch(22);assert(view.gauge62)
+      touch(0);assert.equal(view.gauge62,null)
+      assert.equal(bar.style.width,promotion?'100%':'7%')
+      assert.equal(el('leftCount').textContent,promotion?0:93)
+    }
     progress.finish();await microtasks()
     if(promotion){
       assert(!view.tapFlag)
+      if(skip){
+        touch(0)
+        assert(classes.get('rankupWrap').has('skipAnim'))
+        assert(!view.leaving59,'reward needs its own confirmation')
+        assert.equal(view.fastForward62,null)
+      }
       rank.finish();await microtasks();assert(view.tapFlag)
       touch(0);await microtasks()
     }
@@ -191,7 +226,19 @@ async function live(){
     event(readyEl,'animationend','readyFadeIn');event(readyEl,'webkitAnimationEnd','readyFadeIn')
     assert.equal(commands.filter(c=>c==='game:272').length,1)
     assert.equal(location.hash,promotion?'#/ArenaTop':'#/ArenaFreeRank')
+    assert.equal(trace.filter(([id])=>id==='271_arenaSkip62').length,skip?1+Number(promotion):0)
+    view.dispose62();assert.equal(hits.size,0)
   }
+  // Starting during the global fade must not depend on afterContent62.
+  const dropped=start(true,true)
+  await microtasks()
+  dropped.points.cancel();await microtasks()
+  assert.equal(dropped.view.tapStep,'second')
+  assert(dropped.classes.get('mainWrap').has('skipAnim'))
+  dropped.view.toggles(tap);await microtasks()
+  assert(dropped.classes.get('rankupWrap').has('skipAnim'))
+  assert(!dropped.commands.includes('game:272'))
+  dropped.view.dispose62()
   const f=start(),fade=animation(f.app.ready.target,'readyFadeIn')
   f.view.storyCheck('#/ArenaFreeRank');await microtasks()
   f.page.remove(()=>{})

@@ -4,10 +4,18 @@
 #include "MagiaAlias261.h"
 #include "MagiaEffectCache494.h"
 #include "MagiaSPFX251.h"
+#include "MagiaParticle621.h"
 
 typedef struct {
     MG494Stamp source,side,output;
+    uint64_t format;
 } MG521Proof;
+enum { MG621_FORMAT=621 };
+// V54 receipts still identify our own file. They cannot establish that
+// the particle records in it have already been converted.
+static inline int mg621proofSize(size_t n){
+    return n==sizeof(MG521Proof)||n==3*sizeof(MG494Stamp);
+}
 enum { MG521_SKIP, MG521_CACHED, MG521_WRITTEN, MG521_INVALID, MG521_IO };
 
 static inline int mg521name(const char *name){
@@ -82,7 +90,7 @@ static inline int mg54side(const char *file,char side[144]){
 
 static inline int mg54inputs(int src,const char *file,const MG521Proof *proof){
     char side[144];
-    if(!proof||!mg54side(file,side)||!mg521unchanged(src,file,proof->source))return 0;
+    if(!proof||proof->format!=MG621_FORMAT||!mg54side(file,side)||!mg521unchanged(src,file,proof->source))return 0;
     MG494Stamp now={0};
     int has=mg494stamp(src,side,&now);
     return has==1?mg494same(now,proof->side):has==0&&!proof->side.bytes;
@@ -101,7 +109,7 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
     int managed=mg494same(current,proof->output);
     if(present&&!managed&&!mg494same(current,next.source))return MG521_SKIP;
     int hasSide=mg494stamp(src,side,&next.side);
-    if(managed&&mg494same(next.source,proof->source)&&
+    if(managed&&proof->format==MG621_FORMAT&&mg494same(next.source,proof->source)&&
        ((hasSide==1&&mg494same(next.side,proof->side))||
         (hasSide==0&&!proof->side.bytes)))return MG521_CACHED;
 
@@ -113,14 +121,18 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
     int status=MG521_IO;
     if(!raw)goto done;
     if(mg521embedded(model)){
-        if(!managed){status=MG521_SKIP;goto done;}
-        // A newer pack replaced a split source with a standalone file.
-        joined=raw;raw=NULL;length=model.n;
+        // Some Android pairs already have DDS data but still use Tbl.
+        // Keep independent standalone files and unchanged aliases intact.
+        length=model.n;
+        int converted=hasSide==1?mg621particles(raw,&length):1;
+        if(!converted){status=MG521_INVALID;goto done;}
+        if(!managed&&converted==1){status=MG521_SKIP;goto done;}
+        joined=raw;raw=NULL;
     }else{
         if(hasSide!=1){status=MG521_INVALID;goto done;}
         tex=mg521read(src,side,next.side);
         if(!tex)goto done;
-        if(mg251assemble(model,(MG251Span){tex,(size_t)next.side.bytes},&joined,&length)!=2||
+        if(mg621assemble(model,(MG251Span){tex,(size_t)next.side.bytes},&joined,&length)!=2||
            !mg521embedded((MG251Span){joined,length})){
             status=MG521_INVALID;goto done;
         }
@@ -148,6 +160,7 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
     }
     if(pending)*pending=change;
     next.source=sourceAfter;
+    next.format=MG621_FORMAT;
     *proof=next;
     status=MG521_WRITTEN;
 done:

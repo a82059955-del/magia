@@ -366,7 +366,8 @@ class QuestEffects(unittest.TestCase):
             self.publish(archive.read(name), archive.read(name[:-5] + '.mobile.vfxt'))
         self.check('written')
         native = self.alias.read_bytes()
-        self.assertEqual(len(native), 2184936)
+        # 13 constant emitter counts shrink from 68-byte parameters to 4-byte integers.
+        self.assertEqual(len(native), 2184936 - 13 * 64)
         self.assertEqual(native.count(b'DDS '), 42)
         self.check('cached')
 

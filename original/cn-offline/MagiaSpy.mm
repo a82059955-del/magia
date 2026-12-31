@@ -127,6 +127,7 @@ static void snapshot49(){
 // only with the staged manager entry and the verified data extent.
 struct Lifetime497 { unsigned made,failed,deleted,held,dropped,compiled; };
 static const volatile unsigned *events497;
+static volatile unsigned *effects621;
 static mg56::Samples samples56;
 static void bind497(){
     const auto *h=reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(0));
@@ -134,10 +135,30 @@ static void bind497(){
     unsigned long size=0;
     auto *text=getsegmentdata(h,"__TEXT",&size);
     if(!text || size<0x20d718 || *reinterpret_cast<const unsigned *>(text+0x20d714)!=0x14000150)return;
+    bool trace621=*reinterpret_cast<const unsigned *>(text+0xf66f0)==0x17fc3674 &&
+                  *reinterpret_cast<const unsigned *>(text+0x424c)==0x1407a14b;
     auto *data=getsegmentdata(h,"__DATA",&size);
     constexpr size_t offset=0x1203000-0xf48000;
     if(data && size>=offset+sizeof(Lifetime497))
         events497=reinterpret_cast<const volatile unsigned *>(data+offset);
+    constexpr size_t fx=0x1203020-0xf48000;
+    if(trace621 && data && size>=fx+12*sizeof(unsigned))
+        effects621=reinterpret_cast<volatile unsigned *>(data+fx);
+}
+// One summary per battle. Slot 0 gates events between native cast and
+// cleanup. The remaining counters are separate from lifetime497.
+static void castEffects621(unsigned change){
+    using Window=mg56::Samples;
+    auto *v=effects621;
+    if(!v)return;
+    if(change&Window::Leave){
+        magiaStage(@"battle",@"cast_fx621",YES,[NSString stringWithFormat:
+            @"magia=%u doppel=%u skip=%u config=%u nonempty=%u dummy=%u nodes=%u events=%u matched=%u play=%u kick=%u",
+            v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9],v[10],v[11]]);
+        v[0]=0;
+    }
+    if(change&(Window::Start|Window::Reset))
+        for(unsigned i=0;i<12;++i)v[i]=0;
 }
 static Lifetime497 read497(){
     if(!events497)return {};
@@ -209,6 +230,7 @@ static void tick49(){
 static void monitor49(int phase,unsigned mib){
     using Window=mg56::Samples;
     unsigned change=samples56.change(phase);
+    castEffects621(change);
 #if MG_DIAGNOSTICS56
     if(change&(Window::Leave|Window::Reset)){
         [timer49 invalidate];

@@ -8,6 +8,56 @@ static void fixture(int d,const char *name) {
     close(fd);
 }
 #include "../original/cn-offline/MagiaAlias261.h"
+static void effectFixture(int dir,const char *name){
+    static const char bytes[]="diuG\4\0\0\0XFPSkcaP\14\0\0\0CxeT\4\0\0\0\0\0\0\0";
+    int fd=openat(dir,name,O_CREAT|O_WRONLY|O_EXCL,0600);
+    assert(fd>=0&&write(fd,bytes,sizeof bytes-1)==(ssize_t)sizeof bytes-1);
+    assert(!close(fd));
+}
+static void testEffectSiblings(int dst,int bundle){
+    const char *names[]={
+        "ef_appearance_item0.vfxb","ef_dead_item0.vfxb","ef_dead_item1.vfxb",
+        "ef_dead_item2.vfxb","ef_shadow_item0.vfxb","ef_shadow_item1.vfxb",
+        "mini_121700_m_r_ef00.vfxb"
+    };
+    struct stat original,copy,after;
+    for(size_t i=0;i<sizeof names/sizeof *names;i++){
+        const char *name=names[i];
+        effectFixture(bundle,name);
+        assert(mg621effectSibling(-1,bundle,name));
+        assert(mg621effectSibling(dst,bundle,name));
+        assert(!fstatat(bundle,name,&original,AT_SYMLINK_NOFOLLOW));
+        assert(!fstatat(dst,name,&copy,AT_SYMLINK_NOFOLLOW));
+        assert(S_ISREG(copy.st_mode)&&copy.st_ino!=original.st_ino&&copy.st_size==original.st_size);
+        assert(mg621effectSibling(dst,-1,name));
+        assert(mg621effectSibling(dst,bundle,name));
+        assert(!fstatat(dst,name,&after,AT_SYMLINK_NOFOLLOW)&&after.st_ino==copy.st_ino);
+    }
+    // A local config can depend on a custom effect, but cannot copy an
+    // arbitrary bundle file. Never replace an independent local file.
+    const char *custom="ef_dead_item3.vfxb";
+    effectFixture(bundle,custom);
+    assert(!mg621effectSibling(dst,bundle,custom)&&!mg221has(dst,custom));
+    effectFixture(dst,custom);
+    assert(mg621effectSibling(dst,-1,custom));
+    assert(!unlinkat(dst,names[0],0));
+    effectFixture(dst,names[0]);
+    assert(!fstatat(dst,names[0],&copy,AT_SYMLINK_NOFOLLOW));
+    assert(mg621effectSibling(dst,bundle,names[0]));
+    assert(!fstatat(dst,names[0],&after,AT_SYMLINK_NOFOLLOW)&&after.st_ino==copy.st_ino);
+    assert(!unlinkat(dst,names[1],0)&&!symlinkat(names[0],dst,names[1]));
+    assert(!mg621effectSibling(dst,bundle,names[1]));
+    assert(!fstatat(dst,names[1],&after,AT_SYMLINK_NOFOLLOW)&&S_ISLNK(after.st_mode));
+    assert(!unlinkat(dst,names[2],0)&&!unlinkat(bundle,names[2],0));
+    assert(!symlinkat(names[0],bundle,names[2]));
+    assert(!mg621effectSibling(dst,bundle,names[2])&&!mg221has(dst,names[2]));
+    assert(!unlinkat(dst,names[3],0)&&!unlinkat(bundle,names[3],0));
+    fixture(bundle,names[3]); // Invalid VFXB header.
+    assert(!mg621effectSibling(dst,bundle,names[3])&&!mg221has(dst,names[3]));
+    assert(!mg621effectSibling(dst,bundle,"../anime/ef_appearance_item0.vfxb"));
+    assert(!mg621effectSibling(dst,bundle,"mini_100100_r0.png"));
+    assert(!mg621effectSibling(dst,bundle,NULL));
+}
 int main(void){
     unsigned char h[24]={'H','C','A',0,0,0,0,0,'f','m','t',0,1,0,125,0,0,0,0,125};
     assert(mg22duration(h)==4000);
@@ -41,6 +91,7 @@ int main(void){
     assert(a.st_size==b.st_size&&a.st_ino!=b.st_ino);
     assert(!mg27sibling(dst,src,"mini_100100_bad.png"));
     assert(!mg27sibling(dst,src,"../mini_100600_r0.png"));
+    testEffectSiblings(dst,src);
     MG261Change change;
     const char *name="mini_100100_r_ef00.vfxb";
     fixture(src,name);
