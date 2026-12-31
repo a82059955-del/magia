@@ -118,6 +118,8 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             stage_quest57(web)
             stage_subquest57(web)
             stage_text57(web)
+            from cn_scene58 import stage_scene58
+            stage_scene58(web)
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')

@@ -195,6 +195,9 @@
       let path=parsed.pathname;
       const home=path==='/magica/api/page/MyPage';
       if (path.startsWith('/magica/api/')) {
+        // Only fixed Scene 0 page names. Keep IDs and arbitrary segments redacted.
+        path=path.replace(/^\/magica\/api\/page\/Scene0(Top|StorySelectBeforeFilm1|StorySelectAfterFilm1|BattleSelect|SideStorySelect)$/,
+          (_,name)=>'/magica/api/page/SceneZero'+name.replace('Film1','FilmOne'));
         path=path.split('/').map(part=>/^[a-zA-Z][a-zA-Z_]{0,39}$/.test(part)?part:(part?'_':'')).join('/');
         if(path.startsWith('/magica/api/friend/user/')) path='/magica/api/friend/user/_';
       } else path=path==='/search/friend_search/_search'?path:'static';
