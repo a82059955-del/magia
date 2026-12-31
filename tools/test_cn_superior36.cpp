@@ -8,7 +8,7 @@ void mgactive::reportSuperior36(int state) {
     ++logs;
     last=state!=0;
 }
-void mgactive::reportHit(bool,int) { assert(false); }
+void mgactive::reportHit(HitNotice,int) { assert(false); }
 void mgactive::Active::report(int,int) { assert(false); }
 static int query(void *unit,int trigger,void *&borrowed,unsigned flags) {
     assert(unit==&calls && trigger==mgactive::superiorTrigger && !flags && !borrowed);
@@ -16,11 +16,28 @@ static int query(void *unit,int trigger,void *&borrowed,unsigned flags) {
     ++calls;
     return result;
 }
+static int keepQuery(void *unit,int trigger,void *&borrowed,unsigned flags){
+    assert(unit==&calls && trigger==mgactive::keepTrigger && !flags && !borrowed);
+    ++calls;
+    borrowed=unit;
+    return result;
+}
 int main() {
     using namespace mgactive;
     for(int battle=0;battle<3;++battle){
         resetHits();
         assert(!superiorMask53 && !attack.superior && !haveSuperior);
+        assert(!haveKeep);
+        calls=0;
+        assert(chargeDisc531(1,&calls,keepQuery)==1 && !calls);
+        haveKeep=true;
+        assert(chargeDisc531(2,nullptr,keepQuery)==2 && !calls);
+        for(int disc=0;disc<=9;++disc)for(result=0;result<=2;++result){
+            const bool ordinary=disc>=1&&disc<=4;
+            const int expected=ordinary&&result?(disc|0x100):disc;
+            assert(chargeDisc531(disc,&calls,keepQuery)==expected);
+        }
+        assert(calls==12);
         for(int key:superiorIds)assert(superiorTrigger53(key,10)==10);
         superiorMask53=superiorBit53(superiorIds[battle]);
         assert(superiorMask53==(1u<<battle));

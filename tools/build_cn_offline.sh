@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V51}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-53.0-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-53.1-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -57,7 +57,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v53.py "$GAME" "$tmp/MagiaCN53"
+"$PY" ../../tools/cn_battle_v531.py "$GAME" "$tmp/MagiaCN53"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")

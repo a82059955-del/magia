@@ -342,9 +342,21 @@ void mgactive::reportSuperior36(int state) {
     }
     magiaStage(@"battle",@"superior_query36",YES,state<0?@"begin":state?@"active":@"inactive");
 }
-void mgactive::reportHit(bool shield,int amount) {
-    magiaStage(@"battle",shield?@"barrier_absorb":@"mp_damaged",YES,
-               [NSString stringWithFormat:@"amount=%d",amount]);
+void mgactive::reportHit(HitNotice event,int value) {
+    // One per kind per battle. Marker eligibility alone does not indicate
+    // that a special ticket actually spent Charge.
+    switch(event){
+        case HitNotice::Shield: case HitNotice::Mp:
+            magiaStage(@"battle",event==HitNotice::Shield?@"barrier_absorb":@"mp_damaged",YES,
+                       [NSString stringWithFormat:@"amount=%d",value]);
+            break;
+        case HitNotice::ChargeMarker:
+            magiaStage(@"battle",@"charge_marker531",YES,[NSString stringWithFormat:@"disc=%d",value]);
+            break;
+        case HitNotice::Reflect:
+            magiaStage(@"battle",@"reflect531",YES,value?@"source_alive":@"source_dead");
+            break;
+    }
 }
 
 // The CN92 game stores these battle dispatch entries in writable __DATA.
@@ -367,7 +379,7 @@ static NSDictionary *hitDispatch34(int enable) {
     static int installed=0;
     if(!installed&&enable==0)return @{};
     NSDictionary *available=@{};
-    const unsigned calls[]={0x195fcc,0x196028,0x2bd610,0x2c1154,0x2bdd70,0x2bd4d8,0x2bd5c4,0x2be450,0x2be650,0x2beae8,0x2beafc};
+    const unsigned calls[]={0x195fcc,0x196028,0x2bd610,0x2c1154,0x2bdd70,0x2bd4d8,0x2be450,0x2be650,0x2beae8,0x2beafc};
     for(unsigned call:calls){
         unsigned op=0;
         if(!field((uintptr_t)image,call,op)||op!=0xd63f0100)return available;
@@ -377,7 +389,8 @@ static NSDictionary *hitDispatch34(int enable) {
         {0xf75098,0x11ded0,(uintptr_t)mgactive::setTrigger},
         {0xf87ba0,0x1bbdcc,(uintptr_t)mgactive::setDamage},
         {0xf87bc0,0x1bbdec,(uintptr_t)mgactive::setGaugeMp},
-        {0xf87b80,0x1bbd8c,(uintptr_t)mgactive::resultUnit},
+        {0xf87bd0,0x1bbdfc,(uintptr_t)mgactive::setEffectValueMp},
+        {0xf86038,0x196050,(uintptr_t)mgactive::resolveBlast},
         {0xf61d80+104,0x23d84,(uintptr_t)mgactive::discType},
         {0xf67750+96,0xbc9c0,(uintptr_t)mgactive::combatAlignment},
         {0xf7f738+96,0xbc9c0,(uintptr_t)mgactive::combatAlignment},
@@ -411,8 +424,10 @@ static NSDictionary *hitDispatch34(int enable) {
     const auto selected=[](const Dispatch &d,int mask)->bool{
         if(d.handler==(uintptr_t)mgactive::setTrigger)return mask&~Modifier35;
         if(d.handler==(uintptr_t)mgactive::setDamage)return mask&(Barrier35|Modifier35);
-        if(d.handler==(uintptr_t)mgactive::setGaugeMp)return mask&Mp35;
-        if(d.handler==(uintptr_t)mgactive::resultUnit||d.handler==(uintptr_t)mgactive::discType)return mask&Keep35;
+        if(d.handler==(uintptr_t)mgactive::setGaugeMp||d.handler==(uintptr_t)mgactive::setEffectValueMp)
+            return mask&Mp35;
+        if(d.handler==(uintptr_t)mgactive::resolveBlast)return mask&Barrier35;
+        if(d.handler==(uintptr_t)mgactive::discType)return mask&Keep35;
         if(d.handler==(uintptr_t)mgactive::combatAlignment)return mask&Superior35;
         if(d.handler==(uintptr_t)mgactive::ticketUnit)return mask&(Superior35|Modifier35);
         if(d.handler==(uintptr_t)mgactive::resolveDebuff)return mask&(Reflect35|Modifier35);
@@ -437,8 +452,29 @@ static NSDictionary *hitDispatch34(int enable) {
     }
     NSMutableDictionary *ids=[NSMutableDictionary dictionary];
     for(int key:shieldIds)ids[@(key).stringValue]=@"BARRIER";
-    for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
-    for(int key:keepIds)ids[@(key).stringValue]=@"NO_COST_CHARGE";
+    const unsigned mpSites[][2]={{0x2bdd54,0xf9402908},{0x2bdd5c,0xd63f0100},
+        {0x2aef14,0xf9402908},{0x2aef20,0xd63f0100},{0x1bbdf4,0xb9403400},
+        {0x1bbdfc,0xb9003401},{0x2bdd68,0xf9402108},{0x2bdd70,0xd63f0100}};
+    bool mpOK=true;
+    for(const auto &site:mpSites){
+        unsigned op=0;
+        if(!field((uintptr_t)image,site[0],op)||op!=site[1]){mpOK=false;break;}
+    }
+    if(mpOK){
+        for(int key:mpIds)ids[@(key).stringValue]=@"MP_PLUS_DAMAGED";
+    }else if(enable>0&&(enable&Mp35))return available;
+    // Do not return a tagged enum to a caller that cannot consume it.
+    const unsigned keepSites[][2]={{0x2bd4ec,0x12177a60},{0x2bd4f0,0xb90033e0},
+        {0x2bd530,0xb94033e8},{0x2bd588,0x37400073},{0x23e0a4,0xd10203ff},
+        {0x23e2dc,0x6b15001f},{0xa8924,0xb940ec08}};
+    bool keepOK=true;
+    for(const auto &site:keepSites){
+        unsigned op=0;
+        if(!field((uintptr_t)image,site[0],op)||op!=site[1]){keepOK=false;break;}
+    }
+    if(keepOK){
+        for(int key:keepIds)ids[@(key).stringValue]=@"NO_COST_CHARGE";
+    }else if(enable>0&&(enable&Keep35))return available;
     // The two Blast constructors pass trigger 10 to the same setter. Check
     // both, the per-unit scalar query and the ordinary CN92 rate call sites
     // before offering superior markers, and again before handing them off.
@@ -485,8 +521,13 @@ extern "C" BOOL magiaActiveSkillsAvailable(void) {
     if(![imageUUID(header) isEqual:@"57BF2F10-9D72-3BF1-84C0-FF8775DF451D"])return NO;
     auto image=reinterpret_cast<const unsigned char*>(header);
     const unsigned checks[][2]={{0x11dee0,0xf9007801},{0x241a34,0xa9bd57f6},
-        {0x23b938,0x6dba23e9},{0x1460e0,0xb9402800},{0x253b8c,0xf9400c00},{0x1c0a3c,0xa9bd57f6}};
+        {0x23b938,0x6dba23e9},{0x1460e0,0xb9402800},{0x253b8c,0xf9400c00},{0x1c0a3c,0xa9bd57f6},
+        {0x23a0a0,0xa9be4ff4},{0xbceb8,0xf9414800},{0xbcfb0,0xf941ac00},
+        {0x189ac,0xf9406400},{0x23d2c,0xf9401000},{0x23a5c0,0xf9405808},
+        {0x23b5ec,0xa9be4ff4},{0x239e48,0xf9405008},{0x145a24,0x36f800d4},{0x145a34,0x940000bf},
+        {0x145a48,0x9400009e},{0x145a4c,0x34fffe40}};
     for(const auto &check:checks)if(std::memcmp(image+check[0],&check[1],4))return NO;
+    mgactive::finiteExtension531=true;
     mgactive::image=image;
     return YES;
 }
@@ -542,6 +583,12 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
             [art[@"sub"] isEqual:@"MP_PLUS_BLAST"])||
            ([mapping isKindOfClass:NSDictionary.class]&&[art[@"code"] isEqual:@"DEBUFF"]&&
             [art[@"sub"] isEqual:@"WEAK_WATER"]&&[art[@"effect"] isEqual:@0])){
+            if(hitMask35(mapping)==Keep35){
+                const int key=[art[@"artId"] intValue], duration=key/10000000%10, target=key/100000%10;
+                if(![art[@"effect"] isEqual:@1]||![art[@"growPoint"] isEqual:@0]||
+                   ![art[@"rate"] isEqual:@1000]||![(art[@"turn"]?:@0) isEqual:@(duration==9?0:duration)]||
+                   ![art[@"target"] isEqual:(target==4?@"CONNECT":target==3?@"ALL":@"SELF")])return NO;
+            }
             if(hitMask35(mapping)==Superior35){
                 int key=[art[@"artId"] intValue];
                 if(![art[@"effect"] isEqual:@1]||![art[@"growPoint"] isEqual:@0]||

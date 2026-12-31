@@ -21,7 +21,23 @@ const boot = fs.readFileSync(path.join(__dirname, '../original/cn-offline/MagiaW
 const decode = vm.runInNewContext(cut(engine, 'const decode=function readCompactCatalog', 'function require(key)') + ';decode', {TextDecoder})
 const bytes = fs.readFileSync(path.join(root, 'master.bin'))
 const catalog = decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
-const battle = catalog.battle, arts = battle.arts, spirit = catalog.mentalEnhancement.nativeSkills
+const battle = catalog.battle, spirit = catalog.mentalEnhancement.nativeSkills
+// The global art map omits local enemy, NPC and reinforcement definitions.
+// Preserve shared references while checking each distinct definition once.
+const arts = {...battle.arts}, visited = new Set()
+function collect(node) {
+  if (!node || typeof node!=='object' || visited.has(node)) return
+  visited.add(node)
+  if (node.artId && node.code) {
+    const prior = arts[node.artId]
+    if (prior && prior!==node) assert.deepEqual(prior,node,'conflicting art '+node.artId)
+    arts[node.artId]=node
+  }
+  for (const value of Object.values(node)) collect(value)
+}
+collect(battle)
+collect(catalog.mentalEnhancement)
+visited.clear()
 const artifacts = vm.runInNewContext(cut(engine, 'function artifacts(skill, arts)', 'function applyExterminationMaster') + ';artifacts')
 let events
 const {suspect32, questEffects32} = vm.runInNewContext(
@@ -72,7 +88,7 @@ for (const a of candidates) {
     skillIdsBySource:Object.fromEntries([...refs].map(([name, ids]) => [name, [...ids]]))}))
 }
 console.log('Master definitions (source counts overlap)', JSON.stringify({
-  total:Object.keys(arts).length, candidates:candidates.length, bySource, byType
+  global:Object.keys(battle.arts).length, total:Object.keys(arts).length, candidates:candidates.length, bySource, byType
 }))
 
 // Replay staged skill definitions against controlled rosters. Capabilities
@@ -94,6 +110,85 @@ function project(playerList, lists, hits = {}, active = true) {
 }
 const seen = (tag, id) => events.some(([key, value]) => key === '271_' + tag && value === id)
 const art = (out, id) => out.artList.find(a => a.artId === id)
+// Replay the definitions the build actually exposes. A new art in an
+// individual quest cannot pass this check by being absent from battle.arts.
+const header = ['MagiaHitSkills.hpp','MagiaBattleEffects.hpp'].map(name =>
+  fs.readFileSync(path.join(__dirname,'../original/cn-offline',name),'utf8')).join('\n')
+const offered = {}
+for (const [name,sub] of Object.entries({shield:'BARRIER',mp:'MP_PLUS_DAMAGED',keep:'NO_COST_CHARGE',
+  reflect:'REFLECT_DEBUFF',superior:'IMITATE_ATTRIBUTE'})) {
+  for (const key of cut(header, name+'Ids[]={', '}').match(/\d+/g)) {
+    assert.equal(arts[key]?.sub, sub, key)
+    offered[key] = sub
+  }
+}
+for (const [,key,amount,sub] of header.matchAll(/\{(\d+),-?\d+,(\d+),"([A-Z_]+)"\}/g)) {
+  assert.equal(arts[key]?.sub, sub, key)
+  assert.equal(arts[key].effect, Number(amount), key)
+  offered[key] = {sub,effect:Number(amount)}
+}
+const verified = {}
+for (const a of candidates) {
+  const id = a.artId
+  if (a.code === 'DAMAGE' || a.code.startsWith('TURN_')) continue
+  const caster = {...player(15025,[123]), hp:20000, align:a.sub.slice(7)}
+  const lists = a.target === 'CONNECT' ? {connectList:[{connectId:caster.connectId,artList:[id]}]} :
+    {memoriaList:[{memoriaId:123, type:'SKILL', artList:[id]}]}
+  const out = project([caster,{...caster,connectId:2,charId:2,memoriaList:[]}],lists,offered)
+  const keys = out[Object.keys(lists)[0]][0]?.artList
+  assert(keys?.length,'unhandled '+JSON.stringify(a))
+  const row = art(out,id)
+  if (a.code === 'IGNORE') {
+    assert.equal(keys.length,13)
+    assert(keys.every(k=>art(out,k).code==='IGNORE'))
+  } else {
+    assert(keys.includes(id),id)
+    assert.equal(row.sub, a.code==='BUFF'?'ATTACK':a.code==='CONDITION_GOOD'?'MP_PLUS_BLAST':'WEAK_WATER',id)
+  }
+  count(verified,a.code==='CONDITION_GOOD'?a.sub:a.code)
+}
+const specials = new Map()
+for (const rows of [battle.pieceSkills,battle.intrinsicSkills,spirit])
+  for (const s of Object.values(rows)) if (s.artList.some(id=>id===100022215||id===310322601)) specials.set(s.memoriaId,s)
+for (const h of Object.values(battle.localHelpers))
+  for (const x of [h,...Object.values(h.questSlots||{})])
+    for (const s of x.memoriaList||[]) if (s.artList.some(id=>id===100022215||id===310322601)) specials.set(s.memoriaId,s)
+assert.equal(specials.size,10)
+for (const [key,s] of specials) {
+  const owner = {...player(15025,[key]),hp:20000}
+  const out = project([owner],{memoriaList:[s]},offered)
+  const id = s.artList.includes(100022215)?100022215:310322601
+  assert.equal(art(out,id)?.code,'OTHER',key)
+  assert.deepEqual(Array.from(out.memoriaList[0].artList),Array.from(s.artList).filter(k=>arts[k].code!=='TURN_ENEMY'))
+  count(verified,arts[id].code)
+}
+const embedded = new Set(), projections = new Set(), isolated = new Set()
+let waves = 0
+for (const [id,quest] of Object.entries(battle.quests)) {
+  for (const q of [quest,quest.repeat]) {
+    if (!q?.enemySkills?.artList?.some(a=>sources.has(a.artId))) continue
+    const input = {...q.native,...q.enemySkills,playerList:[]}
+    events=[]
+    const out = questEffects32(input,Number(id),true,offered)
+    ++waves
+    for (const a of input.artList) {
+      if (!sources.has(a.artId)) continue
+      if (!battle.arts[a.artId]) embedded.add(a.artId)
+      if (seen('isolated',a.artId)) {
+        isolated.add(a.artId)
+        if (details) console.log('isolated',id,a.artId,a.sub)
+      }
+      if (!offered[a.artId]) continue
+      const row = art(out,a.artId)
+      assert.equal(row?.sub,typeof offered[a.artId]==='string'?'MP_PLUS_BLAST':'WEAK_WATER',id+' / '+a.artId)
+      projections.add(a.artId)
+    }
+  }
+}
+assert.deepEqual([...isolated],[],'enemy effect lost during projection')
+assert.deepEqual([...embedded].sort(),candidates.filter(a=>!battle.arts[a.artId]).map(a=>a.artId).sort())
+console.log('V53.1 projections',JSON.stringify({verified,waves,embedded:embedded.size,enemyEffects:projections.size,isolated:[...isolated]}))
+
 const lineup = [40535, 35035, 22025, 12175, 15025].map(id => player(id))
 for (const [cardId, id, effect] of [[22025,310421220,525],[15025,310421410,275]]) {
   const source = player(cardId), card = battle.players[cardId].cardDefinition
@@ -203,9 +298,9 @@ if (log) {
   for (const line of lines) {
     if (buildOf(line) !== build) continue
     const trace = /\bevent=web_story\b.*?\basset=271_(\w+) count=(\d+)/.exec(line)
-    if (trace && /^(quest|isolated|noReceiver53|superior53|inert37|merged40|missing|unresolved|inactive|slots496|emotionReserve497|emotionSlot497|overflow496|conflict44)$/.test(trace[1]))
+    if (trace && /^(quest|project531|isolated|noReceiver53|superior53|inert37|merged40|missing|unresolved|inactive|slots496|emotionReserve497|emotionSlot497|overflow496|conflict44)$/.test(trace[1]))
       count(actions[trace[1]] ??= {}, trace[2])
-    const event = /\bevent=(art35|active_bind|active_resolve|superior53|superior_path53|superior_query36|dispatch34|barrier_absorb|mp_damaged) ok=(\d)\b/.exec(line)
+    const event = /\bevent=(art35|active_bind|active_resolve|superior53|superior_path53|superior_query36|dispatch34|charge_marker531|reflect531|barrier_absorb|mp_damaged) ok=(\d)\b/.exec(line)
     if (event) {
       const id = /\b(?:id|skill|armed)=(\d+)/.exec(line)?.[1] || /\b(begin|active|inactive|trigger|ordinary|enhanced|adapted|native)$/.exec(line)?.[1] || 'events'
       count(native[event[1] + (event[2] === '1' ? '' : '_failed')] ??= {}, id)

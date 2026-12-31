@@ -6,18 +6,18 @@
 // target checks and expiry. Give only the projected arts distinct triggers
 // at construction, before Qb can include them in the normal Blast bonus.
 namespace mgactive {
-constexpr int shieldIds[]={8178,610222129,610422115,610422119,
-    630222107,630222109,630222113,630222119,630222129,630322105,630322109,630322115,
+constexpr int shieldIds[]={8074,8123,8178,9518,9808,610222129,610422115,610422119,
+    630222107,630222109,630222113,630222119,630222129,630322103,630322105,630322109,630322115,
     650222105,650222109,650222115,650222119,650222129,650222139,
-    650322115,650322119,650322123,690222109};
-constexpr int mpIds[]={610220502,610220503,610220505,610220507,610220508,
+    650322109,650322115,650322119,650322123,690222109};
+constexpr int mpIds[]={9758,1108052,610220502,610220503,610220505,610220507,610220508,
     610220510,610220513,610220515,610320510,610320515,
-    690220504,690220505,690220506,690220507,690220508,690220510};
+    690220504,690220505,690220506,690220507,690220508,690220510,690220515};
 // Only used as equality keys by QbArtBase::isInvokeConditionByTrigger.
 constexpr int shieldTrigger=0x4d01,mpTrigger=0x4d02;
 constexpr int keepIds[]={610220900,610320900,610420900,620220900,620320900,630220900,630320900,690220900};
 constexpr int superiorIds[]={610220700,610320700,630220700};
-constexpr int reflectIds[]={630222501,630222502,630322501};
+constexpr int reflectIds[]={630222501,630222502,630322501,9799};
 constexpr int keepTrigger=0x4d03,superiorTrigger=0x4d04,reflectTrigger=0x4d05;
 // Only arm the IDs confirmed in this battle's response. Other Blast bonuses
 // must keep their engine trigger even when a superior art is also equipped.
@@ -34,7 +34,7 @@ static int superiorTrigger53(int id,int trigger){
 }
 static bool haveModifiers=false,haveKeep=false,haveSuperior=false,haveReflect=false;
 struct AttackContext {
-    int element=0,charge=0,camp=0;
+    int element=0;
     bool superior=false;
 };
 static AttackContext attack;
@@ -45,7 +45,9 @@ struct ShieldState {
 static std::vector<ShieldState> shields;
 static bool haveShield=false,haveMp=false;
 static bool loggedShield=false,loggedMp=false;
-static void reportHit(bool shield,int amount);
+enum class HitNotice { Shield, Mp, ChargeMarker, Reflect };
+static void reportHit(HitNotice event,int value);
+static bool loggedKeep=false,loggedReflect=false;
 using Setter=void(*)(Obj,int);
 static void setTrigger(Obj art,int value){
     if(value==10){
@@ -63,59 +65,53 @@ static void setTrigger(Obj art,int value){
     entry<Setter>(0x11ded0)(art,value);
 }
 
+static int hitAmount(Obj art,int shieldId=0){
+    float amount=entry<float(*)(Obj,float)>(0x189758)(art,1000.f);
+    // Two enemy skills have a 20M barrier. A per-hit cap is not a pool cap.
+    if((shieldId==8074||shieldId==8123)&&amount==20000000.f)return 20000000;
+    return amount>0&&amount<=1000000?int(std::lround(amount)):0;
+}
+
 // Same vector ownership as QbLogicAttack. Qb selects enabled passives,
 // Connect and live QbArtAct entries and applies its own rate checks.
-template<class Visit> static void triggered(Obj unit,int trigger,Visit visit){
+template<class Visit> static void eachDamagedMp(Obj unit,Visit visit){
     std::vector<Obj> packs;
-    entry<bool(*)(Obj,std::vector<Obj>*,int,int)>(0x23e7ac)(unit,&packs,trigger,0);
+    entry<bool(*)(Obj,std::vector<Obj>*,int,int)>(0x23e7ac)(unit,&packs,mpTrigger,0);
     for(Obj pack:packs){
         if(!pack)continue;
         Obj art=get(pack,0x18d438);
-        if(art&&number(art,0x11dec8)==trigger){
-            if(trigger==keepTrigger)visit(pack,0);
-            else{
-                float amount=entry<float(*)(Obj,float)>(0x189758)(art,1000.f);
-                if(amount>0&&amount<=1000000)visit(pack,int(std::lround(amount)));
-            }
+        if(art&&number(art,0x11dec8)==mpTrigger){
+            int amount=hitAmount(art);
+            if(amount>0)visit(amount);
         }
-        entry<void(*)(Obj)>(0x18d340)(pack);
+        entry<void(*)(Obj)>(0x18d3a8)(pack);
         ::operator delete(pack);
     }
 }
 
-// The native ticket computes the Charge multiplier before clearing the camp.
-// Restore the count once, just before the first target is evaluated.
-__attribute__((noinline)) static int discType(Obj ticket){
-    int type=number(ticket,0x23d84);
-    if(__builtin_return_address(0)==image+0x2bd4dc){
-        attack.charge=0;
-        if(haveKeep&&type>=1&&type<=4){
-            Obj unit=get(ticket,0x23d24),camp=get(unit,0xbceb8);
-            int count=camp?number(camp,0x189d4):0;
-            if(count>0){
-                Obj scene=model();
-                int side=camp==get(scene,0x1223ac)?0x1223ac:camp==get(scene,0x1223b4)?0x1223b4:0;
-                if(side)triggered(unit,keepTrigger,[&](Obj,int){
-                    attack.camp=side;attack.charge=count;
-                });
-            }
-        }
-    }
-    return type;
+// CN92 sums enabled passive, Connect and active markers. The engine
+// owns the borrowed art returned by getEffectByTriggerAll.
+using EffectQuery36=int(*)(Obj,int,Obj&,unsigned);
+static int chargeDisc531(int type,Obj unit,EffectQuery36 query){
+    if(!haveKeep||!unit||type<1||type>4)return type;
+    Obj borrowed=nullptr;
+    return query(unit,keepTrigger,borrowed,0)>0?(type|0x100):type;
 }
-__attribute__((noinline)) static Obj resultUnit(Obj result){
-    if(attack.charge&&__builtin_return_address(0)==image+0x2bd5c8){
-        Obj camp=get(model(),attack.camp);
-        int saved=attack.charge;
-        attack.charge=0;
-        if(camp&&!number(camp,0x189d4))entry<Setter>(0x189dc)(camp,saved);
+// This caller alone consumes the extra bit, before publishing the disc.
+// Keep the real counter throughout the attack, even with zero targets.
+__attribute__((noinline)) static int discType(Obj ticket){
+    const int type=number(ticket,0x23d84);
+    if(__builtin_return_address(0)!=image+0x2bd4dc||!haveKeep||type<1||type>4)return type;
+    Obj unit=get(ticket,0x23d24),camp=get(unit,0xbceb8);
+    if(!camp||number(camp,0xa8924)<=0)return type;
+    int disc=chargeDisc531(type,unit,entry<EffectQuery36>(0x23e0a4));
+    if(disc!=type&&!loggedKeep){
+        loggedKeep=true;
+        reportHit(HitNotice::ChargeMarker,type);
     }
-    return get(result,0x1bbd8c);
+    return disc;
 }
 
-// IMITATE_ATTRIBUTE only needs presence. CN92 sums enabled passive,
-// Connect and active markers. No QbArtPack allocation or ownership transfer.
-using EffectQuery36=int(*)(Obj,int,Obj&,unsigned);
 static bool checked36=false,seen36=false;
 static bool superior36(Obj unit,EffectQuery36 query){
     if(!checked36)reportSuperior36(-1);
@@ -165,43 +161,6 @@ __attribute__((noinline)) static int combatAlignment(Obj unit){
     return result;
 }
 
-struct Modifier { int key,element,amount; const char *sub; };
-// element 0 is flat damage, -1 is damage per distinct ailment.
-// Only zero-growth records from the offline master are projected.
-constexpr Modifier modifiers[]={
-    {8038,1,30,"WEAK_FIRE"},
-    {8039,1,50,"WEAK_FIRE"},
-    {430022301,1,80,"WEAK_FIRE"},
-    {430022302,1,130,"WEAK_FIRE"},
-    {8161,4,30,"WEAK_LIGHT"},
-    {430020601,4,80,"WEAK_LIGHT"},
-    {430020602,4,130,"WEAK_LIGHT"},
-    {430020603,4,180,"WEAK_LIGHT"},
-    {430320601,4,50,"WEAK_LIGHT"},
-    {8166,-1,40,"DAMAGE_UP_BAD_NUM"},
-    {8167,-1,40,"DAMAGE_UP_BAD_NUM"},
-    {9829,-1,30,"DAMAGE_UP_BAD_NUM"},
-    {9928,-1,40,"DAMAGE_UP_BAD_NUM"},
-    {9929,-1,40,"DAMAGE_UP_BAD_NUM"},
-    {9930,-1,40,"DAMAGE_UP_BAD_NUM"},
-    {8172,5,80,"WEAK_DARK"},
-    {9867,5,40,"WEAK_DARK"},
-    {9868,5,80,"WEAK_DARK"},
-    {9943,5,30,"WEAK_DARK"},
-    {410321001,5,50,"WEAK_DARK"},
-    {430021003,5,180,"WEAK_DARK"},
-    {430321001,5,50,"WEAK_DARK"},
-    {450321003,5,100,"WEAK_DARK"},
-    {9901,3,50,"WEAK_TIMBER"},
-    {9902,3,100,"WEAK_TIMBER"},
-    {430021703,3,180,"WEAK_TIMBER"},
-    {450321703,3,100,"WEAK_TIMBER"},
-    {430322805,0,3000,"ADD_DAMAGE"},
-};
-static const Modifier* modifier(int key){
-    for(const auto& m:modifiers)if(m.key==key)return &m;
-    return nullptr;
-}
 template<class Visit> static void eachAct(Obj unit,Visit visit){
     auto list=reinterpret_cast<ActiveList*>(static_cast<unsigned char*>(unit)+584);
     if(list->size>512)return;
@@ -225,7 +184,9 @@ static int adjustedDamage(Obj unit,int damage){
     // CN exposes the rounded result here. Keep its arena scaling and floor,
     // reapply its upper limit, then let the shield absorb the combined hit.
     float value=float(damage);
-    if(bad)value*=magia_effects::byBadType(bad,number(unit,0x23a82c));
+    // Android condition (16,1) contributes one bit to the bad-type
+    // count, regardless of stacks. Its neutral CN debuff has no such bit.
+    if(bad)value*=magia_effects::byBadType(bad,number(unit,0x23a82c)+1);
     value*=magia_effects::elementalWeakness(-weak);
     return int(std::lround(std::min(9999999.f,magia_effects::extraDamage(value,flat))));
 }
@@ -235,23 +196,65 @@ struct Reflection {
     int remaining;
 };
 static std::vector<Reflection> reflections;
-static bool reflect(Obj target,bool alive){
-    reflections.erase(std::remove_if(reflections.begin(),reflections.end(),
-        [](const Reflection& r){return r.owner.expired();}),reflections.end());
-    bool used=false;
-    triggered(target,reflectTrigger,[&](Obj pack,int amount){
-        if(used||amount<1)return;
-        Skill owner=entry<Skill(*)(Obj)>(0x18d410)(pack);
-        if(!owner)return;
+// Android applyArtActOpposeDirect picks the first highest-param live
+// REFLECT_DEBUFF after the target's resistance check. These four casts are
+// all active statuses. Do not re-roll them via the passive trigger list.
+struct ReflectChoice531 {
+    Obj act=nullptr;
+    Skill owner;
+    int rank=-1,charges=0;
+    void consider(Obj candidate,const Skill& unit,int key){
+        int priority=0,amount=1;
+        switch(key){
+            case 630222501:case 630322501:break;
+            case 630222502:amount=2;break;
+            case 9799:priority=1;amount=3;break;
+            default:return;
+        }
+        if(!candidate||!unit||priority<=rank)return;
+        act=candidate;
+        owner=unit;
+        rank=priority;
+        charges=amount;
+    }
+    magia_effects::Destination consume(bool alive,Obj& spent){
+        spent=nullptr;
+        if(!act)return magia_effects::Destination::Target;
+        // CN copies QbArtUnit for every recipient of a cast. A weak key
+        // keeps counters independent without retaining dispelled statuses.
         auto it=std::find_if(reflections.begin(),reflections.end(),
             [&](const Reflection& r){return r.owner.lock()==owner;});
         if(it==reflections.end()){
-            reflections.push_back({owner,amount});
+            reflections.push_back({owner,charges});
             it=reflections.end()-1;
         }
-        used=magia_effects::routeDebuff(true,alive,it->remaining)!=magia_effects::Destination::Target;
+        auto dest=magia_effects::routeDebuff(true,alive,it->remaining);
+        if(it->remaining==0)spent=act;
+        act=nullptr;
+        return dest;
+    }
+};
+static magia_effects::Destination reflect(Obj target,bool alive){
+    reflections.erase(std::remove_if(reflections.begin(),reflections.end(),
+        [](const Reflection& r){return r.owner.expired();}),reflections.end());
+    ReflectChoice531 best;
+    eachAct(target,[&](Obj act,int key){
+        for(int k:reflectIds)if(k==key){
+            if(number(get(act,0x1460d8),0x11dec8)==reflectTrigger)
+                best.consider(act,entry<Skill(*)(Obj)>(0x1460b0)(act),key);
+            break;
+        }
     });
-    return used;
+    Obj spent;
+    auto dest=best.consume(alive,spent);
+    if(dest!=magia_effects::Destination::Target&&!loggedReflect){
+        loggedReflect=true;
+        reportHit(HitNotice::Reflect,alive?1:0);
+    }
+    // Mark only after traversal. The caller sweeps both this exhausted
+    // reflection and the incoming debuff in one native status update.
+    if(spent)entry<void(*)(Obj)>(0x145914)(spent);
+    return dest;
 }
 
 static void resolveDebuff(Obj behavior,Obj ticket){
@@ -267,7 +270,7 @@ static void resolveDebuff(Obj behavior,Obj ticket){
     }
     auto native=entry<void(*)(Obj,Obj)>(0x2b634c);
     Obj source=haveReflect?get(ticket,0x23d24):nullptr;
-    if(!source||!key){native(behavior,ticket);return;}
+    if(!source||!key||!entry<bool(*)(Obj)>(0x189b90)(art)){native(behavior,ticket);return;}
     Obj scene=model(),camp=get(source,0xbceb8);
     Obj player=get(scene,0x1223ac),enemy=get(scene,0x1223b4);
     Obj opposite=camp==player?enemy:camp==enemy?player:nullptr;
@@ -279,7 +282,7 @@ static void resolveDebuff(Obj behavior,Obj ticket){
         eachAct(target,[&](Obj act,int k){
             if(k==key)prior.push_back(entry<Skill(*)(Obj)>(0x1460b0)(act));
         });
-    });
+    },true);
     native(behavior,ticket);
     Skill skill=entry<Skill(*)(Obj)>(0x23d5c)(ticket);
     if(!skill)return;
@@ -291,17 +294,21 @@ static void resolveDebuff(Obj behavior,Obj ticket){
             Skill owner=entry<Skill(*)(Obj)>(0x1460b0)(act);
             if(owner&&std::find(prior.begin(),prior.end(),owner)==prior.end())applied=act;
         });
-        if(!applied||!reflect(target,alive))return;
+        if(!applied)return;
+        const auto dest=reflect(target,alive);
+        if(dest==magia_effects::Destination::Target)return;
         entry<void(*)(Obj)>(0x145914)(applied);
         entry<void(*)(Obj)>(0x23ce6c)(target);
         entry<void(*)(Obj,bool)>(0x23a8ac)(target,false);
-        status(ticket,target);
-        if(alive){
+        // QbTicket::applyStatusInfo filters by the incoming art. Append the
+        // corrected target snapshot to that same batch, including on block.
+        status(ticket,target,art);
+        if(dest==magia_effects::Destination::Source){
             // Attach directly, without starting a second reflection chain.
-            entry<void(*)(Obj,Skill,Obj,Obj)>(0x23ca10)(source,skill,art,nullptr);
-            status(ticket,source);
+            if(entry<bool(*)(Obj,Skill,Obj,Obj)>(0x23ca10)(source,skill,art,nullptr))
+                status(ticket,source,art);
         }
-    });
+    },true);
 }
 
 static void resetHits(){
@@ -311,19 +318,23 @@ static void resetHits(){
     superiorMask53=rateSeen53=0;
     checked36=seen36=false;
     haveModifiers=haveKeep=haveSuperior=haveReflect=false;
-    haveShield=haveMp=loggedShield=loggedMp=false;
+    haveShield=haveMp=loggedShield=loggedMp=loggedKeep=loggedReflect=false;
 }
 
-static int absorb(Obj unit,int damage){
-    // Each target has its own QbArtUnit copy. Weak ownership also distinguishes
-    // a fresh cast from a recycled address, without keeping the cast alive.
-    shields.erase(std::remove_if(shields.begin(),shields.end(),
-        [](const ShieldState& s){return s.owner.expired();}),shields.end());
-    size_t selected=shields.size();
-    bool found=false;
-    triggered(unit,shieldTrigger,[&](Obj pack,int amount){
-        Skill owner=entry<Skill(*)(Obj)>(0x18d410)(pack);
-        if(!owner)return;
+// QbArtAct makes a separate QbArtUnit copy per recipient, including STARTUP.
+// The act pointers are borrowed only for this scan. An expired weak owner
+// cannot be confused with a new cast at the same address.
+struct ShieldScan {
+    size_t selected=0;
+    Obj current=nullptr;
+    ShieldScan(){
+        shields.erase(std::remove_if(shields.begin(),shields.end(),
+            [](const ShieldState& s){return s.owner.expired();}),shields.end());
+    }
+    // Oldest first. Return the act to retire, if any. A weaker re-cast
+    // must neither refresh the existing duration nor wait behind it.
+    Obj offer(Obj act,const Skill& owner,int amount){
+        if(!owner||!act||amount<=0)return nullptr;
         size_t i=0;
         while(i<shields.size()&&shields[i].owner.lock()!=owner)++i;
         if(i==shields.size()){
@@ -331,30 +342,100 @@ static int absorb(Obj unit,int damage){
             shields[i].owner=owner;
             shields[i].pool.replace(amount);
         }
-        // Qb enumerates the oldest status first. Never revive a replaced pool.
-        if(found&&selected!=i)shields[selected].pool.replace(0);
+        if(!shields[i].pool.remaining)return act;
+        if(current){
+            if(selected==i)return nullptr;
+            if(!shields[selected].pool.accepts(shields[i].pool.remaining)){
+                shields[i].pool.replace(0);
+                return act;
+            }
+            shields[selected].pool.replace(0);
+        }
+        Obj prior=current;
+        current=act;
         selected=i;
-        found=true;
+        return prior;
+    }
+    int absorb(int damage){
+        return current?shields[selected].pool.absorb(damage):damage;
+    }
+    bool depleted() const {return current&&!shields[selected].pool.remaining;}
+};
+
+// Every mapped barrier is applied as a status (including Connect and
+// permanent opening skills). Re-rolling trigger packs per hit would consume
+// CN RNG even at rate 1000. Let CN expire, dispel and unlink the actual acts.
+static int barrier(Obj unit,int damage,Obj ticket){
+    ShieldScan scan;
+    bool changed=false;
+    auto retire=[&](Obj act){
+        entry<void(*)(Obj)>(0x145914)(act);
+        changed=true;
+    };
+    eachAct(unit,[&](Obj act,int key){
+        Obj art=get(act,0x1460d8);
+        if(!art||number(art,0x11dec8)!=shieldTrigger)return;
+        int amount=hitAmount(art,key);
+        if(Obj old=scan.offer(act,entry<Skill(*)(Obj)>(0x1460b0)(act),amount))retire(old);
     });
-    if(!found)return damage;
-    int remaining=shields[selected].pool.absorb(damage);
+    int remaining=scan.absorb(damage);
+    if(scan.depleted())retire(scan.current);
+    if(changed){
+        entry<void(*)(Obj)>(0x23ce6c)(unit);
+        if(ticket)status(ticket,unit);
+    }
     if(!loggedShield&&remaining<damage){
         loggedShield=true;
-        reportHit(true,damage-remaining);
+        reportHit(HitNotice::Shield,damage-remaining);
     }
     return remaining;
 }
-static int receivedMp(Obj result,Obj unit,int gauge){
-    if(number(unit,0xbd214)<4)return gauge;
+static void resolveBlast(Obj behavior,Obj ticket){
+    Obj art=nullptr;
+    std::memcpy(&art,static_cast<unsigned char*>(behavior)+sizeof(Obj),sizeof art);
+    const bool shield=haveShield&&art&&number(art,0x11dec8)==shieldTrigger;
+    entry<void(*)(Obj,Obj)>(0x196050)(behavior,ticket);
+    if(!shield)return;
+    // Resolve replacements now, even when one shield expires before the
+    // next hit. Only units with a live CN status can receive a new pool.
+    Obj scene=model();
+    auto apply=[&](Obj unit){barrier(unit,0,ticket);};
+    members(get(scene,0x1223ac),apply,true);
+    members(get(scene,0x1223b4),apply,true);
+}
+
+// Only these CN setters receive a delta immediately after addMp. The weak
+// bonus can precede the ordinary gain in the same result. All absolute
+// writes (including our own final total below) must remain replacements.
+static int mpDisplay531(Obj result,int value,uintptr_t site){
+    if(haveMp&&(site==0x2aef24||site==0x2bdd60))
+        return number(result,0x1bbdf4)+value;
+    return value;
+}
+__attribute__((noinline)) static void setEffectValueMp(Obj result,int value){
+    auto site=reinterpret_cast<uintptr_t>(__builtin_return_address(0))-reinterpret_cast<uintptr_t>(image);
+    entry<Setter>(0x1bbdfc)(result,mpDisplay531(result,value,site));
+}
+
+// Android applyArtDamaged looks up the body's enabled arts. The MP bonus
+// itself goes through QbResult::getUnit(), which can be a linked part.
+static int receivedMp(Obj result,Obj source,Obj recipient,int gauge){
+    if(number(source,0xbd214)<4)return gauge;
     int extra=0;
-    triggered(unit,mpTrigger,[&](Obj,int effect){
+    eachDamagedMp(source,[&](int effect){
         extra+=magia_effects::onDamagedMp(effect,[&](int value,int bonus){
-            return entry<int(*)(Obj,int,int)>(0x23a18c)(unit,value,bonus);
-        },[&](int value){gauge=entry<int(*)(Obj,int)>(0x23a0e8)(unit,value);});
+            return entry<int(*)(Obj,int,int)>(0x23a18c)(recipient,value,bonus);
+        },[&](int value){
+            gauge=entry<int(*)(Obj,int)>(0x23a0e8)(recipient,value);
+            // Same upper-layer cue, sound and priority as CN MpPlusWeaked.
+            // Its applyResult would overwrite the attack's existing MP delta.
+            entry<void(*)(Obj,const char*,const char*,int,int)>(0x1bbc64)(
+                result,nullptr,"resource/image_native/effect/quest/ef_art1108.vfxb",91,9);
+        });
     });
     if(extra){
         entry<Setter>(0x1bbdfc)(result,number(result,0x1bbdf4)+extra);
-        if(!loggedMp){loggedMp=true;reportHit(false,extra);}
+        if(!loggedMp){loggedMp=true;reportHit(HitNotice::Mp,extra);}
     }
     return gauge;
 }
@@ -367,14 +448,15 @@ __attribute__((noinline)) static void setDamage(Obj result,int damage){
     if((haveModifiers||haveShield)&&damage>0&&(caller==image+0x2bd614||caller==image+0x2c1158)){
         if(Obj unit=body(result)){
             if(haveModifiers)damage=adjustedDamage(unit,damage);
-            if(haveShield)damage=absorb(unit,damage);
+            if(haveShield)damage=barrier(unit,damage,nullptr);
         }
     }
     entry<Setter>(0x1bbdcc)(result,damage);
 }
 __attribute__((noinline)) static void setGaugeMp(Obj result,int gauge){
     if(haveMp&&__builtin_return_address(0)==image+0x2bdd74){
-        if(Obj unit=body(result))gauge=receivedMp(result,unit,gauge);
+        Obj recipient=get(result,0x1bbd8c);
+        if(Obj source=get(recipient,0x23a0a0))gauge=receivedMp(result,source,recipient,gauge);
     }
     entry<Setter>(0x1bbdec)(result,gauge);
 }

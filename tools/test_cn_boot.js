@@ -197,6 +197,10 @@ assert(!JSON.stringify(traces).includes('private'))
    assert.deepEqual(result.memoriaList[0].artList,cost?[lowHp.artId,100022215]:[310322601])
    assert.equal(result.artList[cost?1:0].code,'OTHER')
    assert.equal(JSON.stringify(input),original)
+   const sameChar={...owner,memoriaList:[]}
+   const distinct=project({...input,playerList:[sameChar,owner]},1,true)
+   assert.deepEqual(distinct.playerList[1].memoriaList,[memoriaId])
+   assert.equal(distinct.artList[cost?1:0].code,'OTHER')
    for(const data of [input,{...input,playerList:[owner,owner]},{...input,waveList:[{enemyList:[owner]}]}]){
      const fallback=project(data,1,data!==input)
      assert.deepEqual(fallback.playerList[0].memoriaList,cost?[memoriaId]:[])
@@ -226,11 +230,28 @@ assert(!JSON.stringify(traces).includes('private'))
  const protectedTeam={artList:[guard,blast],memoriaList:[{memoriaId:42,artList:[630320800,123]}]}
  const immune=project(protectedTeam,1,true,hits)
  const expanded=immune.memoriaList[0].artList.map(k=>immune.artList.find(a=>a.artId===k))
- assert.equal(expanded.length,12)
- assert.equal(new Set(expanded.slice(0,-1).map(a=>a.sub)).size,11)
+ assert.equal(expanded.length,14)
+ for(const sub of ['INVALID_HEAL_HP','INVALID_HEAL_MP'])assert(expanded.some(a=>a.sub===sub))
+ assert.equal(new Set(expanded.slice(0,-1).map(a=>a.sub)).size,13)
  assert(expanded.slice(0,-1).every(a=>a.code==='IGNORE'&&a.turn===3&&a.target==='ALL'&&a.rate===1000))
  assert.deepEqual(expanded.at(-1),blast)
  assert.deepEqual(project(protectedTeam,1).memoriaList[0].artList,[123])
+ for(const art of [
+   {...shield,artId:8074,turn:undefined,effect:20000000},
+   {...shield,artId:8123,turn:undefined,effect:20000000},
+   {code:'CONDITION_GOOD',sub:'REFLECT_DEBUFF',target:'SELF',artId:9799,param:1,turn:3,rate:1000,effect:3},
+   {code:'CONDITION_GOOD',sub:'NO_COST_CHARGE',target:'SELF',artId:690220900,rate:1000}
+ ]){
+   const input={memoriaList:[{memoriaId:50,artList:[art.artId]}],artList:[art]}
+   const offered={[art.artId]:art.sub}
+   const out=project(input,1,true,offered)
+   assert.equal(out.artList[0].sub,'MP_PLUS_BLAST')
+   assert.equal(out.artList[0].effect,art.effect??1)
+   for(const change of [{target:'ALL'},{param:4},{rate:500},{effect:2},{turn:1},{growPoint:10}]){
+     const invalid=project({...input,artList:[{...art,...change}]},1,true,offered)
+     assert(!invalid.memoriaList.length && !invalid.artList.some(a=>a.sub==='MP_PLUS_BLAST'))
+   }
+ }
  const more={610220900:'NO_COST_CHARGE',610220700:'IMITATE_ATTRIBUTE',610320700:'IMITATE_ATTRIBUTE',630220700:'IMITATE_ATTRIBUTE',630222502:'REFLECT_DEBUFF',
    8038:'WEAK_FIRE',9901:'WEAK_TIMBER',8161:'WEAK_LIGHT',8172:'WEAK_DARK',430322805:'ADD_DAMAGE',9928:'DAMAGE_UP_BAD_NUM'}
  for(const [key,sub] of Object.entries(more)){
@@ -241,7 +262,8 @@ assert(!JSON.stringify(traces).includes('private'))
      art.target=art.artId===610320700?'ALL':'SELF'
      art.turn=art.artId===630220700?3:1
    }
-   if(sub==='REFLECT_DEBUFF')art.effect=2
+   if(sub==='REFLECT_DEBUFF'){art.effect=2;art.turn=3}
+   if(sub==='NO_COST_CHARGE')art.turn=1
    if(!good){
      art.effect={8038:30,9901:50,8161:30,8172:80,430322805:3000,9928:40}[key]
      more[key]={sub,effect:art.effect}
@@ -251,8 +273,8 @@ assert(!JSON.stringify(traces).includes('private'))
    assert.deepEqual(out.memoriaList,input.memoriaList)
    assert.equal(out.artList[0].sub,good?'MP_PLUS_BLAST':'WEAK_WATER')
    assert.equal(out.artList[0].rate,art.rate)
-   assert.equal(out.artList[0].effect,sub==='IMITATE_ATTRIBUTE'?1:good?art.effect:0)
-   if(sub==='IMITATE_ATTRIBUTE'){
+   assert.equal(out.artList[0].effect,['IMITATE_ATTRIBUTE','NO_COST_CHARGE'].includes(sub)?1:good?art.effect:0)
+   if(sub==='IMITATE_ATTRIBUTE'||sub==='NO_COST_CHARGE'){
      assert.equal(out.artList[0].growPoint,0)
      assert.equal(art.effect,undefined)
      assert.equal(art.sub,sub)

@@ -264,17 +264,32 @@
     const enemies=Array.isArray(data.waveList)?data.waveList.flatMap(w=>w?.enemyList||[]).filter(Boolean):[];
     const units=players.concat(enemies),mapped=new Map();
     function nativeHit(a){
-      // Only the three known, guaranteed markers have a private CN trigger.
-      // A different duration, target or effect needs a new compatibility check.
-      if(a?.sub==='IMITATE_ATTRIBUTE'){
-        if(![610220700,610320700,630220700].includes(a.artId)||
-           a.target!==(a.artId===610320700?'ALL':'SELF')||a.turn!==(a.artId===630220700?3:1)||
-           (a.growPoint??0)!==0||(a.effect??0)!==0)return false;
+      if(active!==true||a?.code!=='CONDITION_GOOD'||hits?.[a.artId]!==a.sub||
+         a.rate!==1000||!['SELF','ALL','CONNECT'].includes(a.target))return false;
+      const key=a.artId, growth=a.growPoint??0, param=a.param??0;
+      if(a.sub==='IMITATE_ATTRIBUTE'){
+        return [610220700,610320700,630220700].includes(key)&&
+          a.target===(key===610320700?'ALL':'SELF')&&a.turn===(key===630220700?3:1)&&
+          growth===0&&(a.effect??0)===0;
       }
-      return active===true && a?.code==='CONDITION_GOOD' && hits?.[a.artId]===a.sub &&
-        a.rate===1000 && (['NO_COST_CHARGE','IMITATE_ATTRIBUTE'].includes(a.sub)||
-          (Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000)) &&
-        ['SELF','ALL','CONNECT'].includes(a.target);
+      if(a.sub==='NO_COST_CHARGE'){
+        // Guaranteed markers only. Permanent 690220900 has no turn field.
+        const types={610220900:'SELF',610320900:'ALL',610420900:'CONNECT',620220900:'SELF',
+          620320900:'ALL',630220900:'SELF',630320900:'ALL',690220900:'SELF'};
+        return a.target===types[key]&&(a.turn??0)===(key===690220900?0:Math.floor(key/10000000)%10)&&
+          growth===0&&param===0&&(a.effect??0)===0;
+      }
+      if(a.sub==='REFLECT_DEBUFF'){
+        const charges={630222501:1,630222502:2,630322501:1,9799:3};
+        return Number.isInteger(a.effect)&&a.effect===charges[key]&&a.turn===3&&
+          a.target===(key===630322501?'ALL':'SELF')&&param===(key===9799?1:0)&&growth===0;
+      }
+      if(a.sub==='BARRIER'){
+        if(param!==1||growth!==0)return false;
+        // These are whole enemy pools, not individual attack amounts.
+        if(key===8074||key===8123)return a.effect===20000000&&a.target==='SELF'&&(a.turn??0)===0;
+      }else if(a.sub!=='MP_PLUS_DAMAGED'||param!==0||![0,100].includes(growth))return false;
+      return Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000;
     }
     // CN has separate immunity handlers for every supported ailment. Reuse
     // those handlers for the unlimited, guaranteed offline blanket guard.
@@ -284,7 +299,8 @@
          ![600320800,610420800,630220800,630320800,650220800,650320800,690220800].includes(a.artId)||
          a.genericValue!=='NONE'||a.effect||a.param||!['ALL','SELF','CONNECT'].includes(a.target))return;
       if(guards.has(a.artId))return guards.get(a.artId);
-      const types=['POISON','CHARM','STUN','RESTRAINT','BURN','CURSE','FOG','DARKNESS','BLINDNESS','BAN_MAGIA','BAN_SKILL'];
+      const types=['POISON','CHARM','STUN','RESTRAINT','BURN','CURSE','FOG','DARKNESS','BLINDNESS','BAN_MAGIA','BAN_SKILL',
+        'INVALID_HEAL_HP','INVALID_HEAL_MP'];
       const keys=types.map((_,i)=>1800000000+added.length+i);
       if(keys.some(k=>arts.has(String(k))))return;
       types.forEach((sub,i)=>{
@@ -352,7 +368,8 @@
           Array.isArray(skill.artList) && players.some(u=>u.memoriaList?.includes(skill.memoriaId)) &&
           players.filter(u=>u.memoriaList?.includes(skill.memoriaId)).every(u=>
             Number.isInteger(u.hp)&&u.hp>0&&u.hp<=1000000&&Number.isInteger(u.charId)&&u.charId>0&&
-            players.filter(p=>p.charId===u.charId).length===1) &&
+            // Native installation matches both charId and memoriaId.
+            players.filter(p=>p.charId===u.charId&&p.memoriaList?.includes(skill.memoriaId)).length===1) &&
           !enemies.some(u=>u.memoriaList?.includes(skill.memoriaId));
         const hpCost=special && [201600,201601,1113113,3902113,1021113,1121113,1216113].includes(skill.memoriaId) &&
           skill.artList.includes(100022215) && skill.artList.every(id=>{
@@ -364,7 +381,7 @@
         const enemyArt=arts.get(String(enemyTurn));
         const extend=special && [197700,197701,2203113].includes(skill.memoriaId) &&
           skill.artList.join(',')==='310322601,'+enemyTurn && enemyArt?.code==='TURN_ENEMY' &&
-          enemyArt.sub==='DEBUFF' && enemyArt.effect===1 && enemyArt.target===(skill.memoriaId===2203113?'ALL':'TARGET');
+          enemyArt.sub==='DEBUFF' && !enemyArt.growPoint && enemyArt.effect===1 && enemyArt.target===(skill.memoriaId===2203113?'ALL':'TARGET');
         if(Array.isArray(skill.artList)&&skill.artList.length){
           let keep=skill.artList.flatMap(key=>{
             const guard=list!=='fieldArtList'&&nativeGuard(arts.get(String(key)));
@@ -393,18 +410,17 @@
                 // CN supplies targeting, growth and lifetime. Its Blast trigger
                 // is replaced at construction only for these exact art IDs.
                 const projected={...art,sub:'MP_PLUS_BLAST'};
-                // getEffectByTriggerAll sums positive values. This boolean
-                // marker is private to the superior trigger, never Blast MP.
-                if(art.sub==='IMITATE_ATTRIBUTE'){
+                // Both guaranteed markers use CN's per-unit scalar lookup.
+                if(art.sub==='IMITATE_ATTRIBUTE'||art.sub==='NO_COST_CHARGE'){
                   projected.effect=1;
                   projected.growPoint=0;
-                  trace('superior53',key);
                 }
+                trace(art.sub==='IMITATE_ATTRIBUTE'?'superior53':'project531',key);
                 mapped.set(String(key),projected);
                 return true;
               }
-              if((hpCost&&art.artId===100022215&&art.code==='DAMAGE'&&art.effect===801&&art.target==='SELF')||
-                 (extend&&art.artId===310322601&&art.code==='TURN_ALLY'&&art.target==='ALL'&&art.effect===1)){
+              if((hpCost&&art.artId===100022215&&art.code==='DAMAGE'&&art.sub==='ALLY'&&!art.growPoint&&art.effect===801&&art.target==='SELF')||
+                 (extend&&art.artId===310322601&&art.code==='TURN_ALLY'&&art.sub==='BUFF'&&!art.growPoint&&art.target==='ALL'&&art.effect===1)){
                 mapped.set(String(key),{artId:art.artId,code:'OTHER',target:'SELF',effect:0});
                 return true;
               }
