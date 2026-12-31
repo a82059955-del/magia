@@ -35,6 +35,8 @@ struct Unit {
 };
 static Unit bodyUnit,part;
 static int displayed=7,freed,cues,rolls,cleaned;
+static int badCues,weakCues,lookups,cnCues;
+static bool allowBadCue;
 static int readInt(Obj o,unsigned offset){
     switch(offset){
         case 0x11dcb4:return static_cast<Art*>(o)->key;
@@ -46,6 +48,7 @@ static int readInt(Obj o,unsigned offset){
     }
 }
 static Obj readObj(Obj o,unsigned offset){
+    if(offset==0x23a0a0){assert(o==&bodyUnit||o==&part);return &bodyUnit;}
     if(offset==0x18d438)return *static_cast<Art**>(o);
     assert(offset==0x1460d8);
     return o;
@@ -80,7 +83,19 @@ template<class F> static F stub(unsigned offset){
             assert(o==&part);return part.mp=std::min(1500,part.mp+amount);
         });
         case 0x1bbdfc:return verified<F>(+[](Obj o,int total){assert(o==&displayed);displayed=total;});
+        case 0xc4068:return verified<F>(+[](const char* file){
+            ++lookups;
+            assert(std::strstr(file,"ef_art1343.vfxb"));
+            return allowBadCue&&std::strstr(file,"quest_v2")!=nullptr;
+        });
         case 0x1bbc64:return verified<F>(+[](Obj o,const char* lower,const char* upper,int se,int priority){
+            if(se==80){
+                assert(o==&displayed);
+                if(lower){assert(!upper&&priority==13&&std::strstr(lower,"ef_art1343.vfxb"));++badCues;}
+                else if(priority==13){assert(upper&&std::strstr(upper,"ef_art1324.vfxb"));++cnCues;}
+                else{assert(upper&&priority==0&&std::strstr(upper,"ef_art1118.vfxb"));++weakCues;}
+                return;
+            }
             assert(o==&displayed&&!lower&&std::strstr(upper,"ef_art1108.vfxb")&&se==91&&priority==9);
             ++cues;
         });
@@ -127,14 +142,31 @@ int main(){
     assert(barrier(&part,1,nullptr)==0&&b.removed);
     Art bad{9820,0,0},strong{9821,0,0},dark{410321005,0,0};
     older.act=&bad;newer.act=&strong;bodyUnit.list.size=2;
-    assert(adjustedDamage(&bodyUnit,1000)==1150); // best, one distinct type
-    bodyUnit.badTypes=2;
-    assert(adjustedDamage(&bodyUnit,1000)==1450);
+    auto hit=[](int alignment,float power=1000.f){
+        DamageStep532 step{&part,&displayed,power,1.f,0.f};
+        prepareDamage532(step,alignment);
+        return step;
+    };
+    assert(hit(1).power==1000.f&&!lookups); // disabled condition mask
+    bodyUnit.badTypes=1;
+    assert(hit(1).power==1150.f); // best, one distinct type
+    bodyUnit.badTypes=3;
+    assert(hit(1).power==1450.f);
+    assert(lookups==2&&!badCues&&cnCues==2); // CN fallback, no Android asset
+    resetHits();allowBadCue=true;
+    assert(hit(1).power==1450.f&&lookups==4&&badCues==1);
     older.act=&dark;strong.enabled=false;
-    attack.element=4;
-    assert(adjustedDamage(&bodyUnit,1000)==1000);
-    attack.element=5;
-    assert(adjustedDamage(&bodyUnit,1000)==1150);
+    assert(hit(4).elementRate==1.f&&!weakCues);
+    assert(hit(5).elementRate==1.15f&&weakCues==1);
+    assert(!weaknessCue532(2)); // preserve stock CN water
+    strong.enabled=true;
+    auto mixed=hit(5,100.49f);
+    assert(mixed.power==100.49f*1.45f&&mixed.elementRate==1.15f&&mixed.flat==0.f);
+    assert(badCues==2&&weakCues==2);
+    Art fixed{430322805,0,0};older.act=&fixed;
+    auto flat=hit(4,100.49f);
+    assert(flat.power==100.49f*1.45f&&flat.elementRate==1.f&&flat.flat==3000.f);
+    assert(std::lround(flat.power*.5f+flat.flat)==3073);
     Art passive{690220515,10,150},enemy{1108052,10,330},invalid{9758,10,0};
     assert(mpDisplay531(&displayed,3,0x2aef24)==3); // Disabled
     for(auto row:{&passive,&enemy,&invalid}){setTrigger(row,10);assert(row->trigger==mpTrigger);}

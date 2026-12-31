@@ -201,7 +201,10 @@ assert(!JSON.stringify(traces).includes('private'))
    const distinct=project({...input,playerList:[sameChar,owner]},1,true)
    assert.deepEqual(distinct.playerList[1].memoriaList,[memoriaId])
    assert.equal(distinct.artList[cost?1:0].code,'OTHER')
-   for(const data of [input,{...input,playerList:[owner,owner]},{...input,waveList:[{enemyList:[owner]}]}]){
+   const mirrors=project({...input,waveList:[{enemyList:[owner]}]},1,true)
+   assert.equal(mirrors.artList[cost?1:0].code,'OTHER')
+   assert.deepEqual(mirrors.waveList[0].enemyList[0].memoriaList,[memoriaId])
+   for(const data of [input,{...input,playerList:[owner,owner]},{...input,waveList:[{enemyList:[owner,owner]}]}]){
      const fallback=project(data,1,data!==input)
      assert.deepEqual(fallback.playerList[0].memoriaList,cost?[memoriaId]:[])
      assert.deepEqual(fallback.artList,arts)
@@ -235,6 +238,18 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.equal(new Set(expanded.slice(0,-1).map(a=>a.sub)).size,13)
  assert(expanded.slice(0,-1).every(a=>a.code==='IGNORE'&&a.turn===3&&a.target==='ALL'&&a.rate===1000))
  assert.deepEqual(expanded.at(-1),blast)
+ const plainGuard={...guard,artId:102,sub:'DEBUFF'}
+ const bad={artId:9928,code:'CONDITION_BAD',sub:'DAMAGE_UP_BAD_NUM',rate:450,effect:40,target:'ALL',turn:2}
+ const immune532=project({artList:[guard,plainGuard,bad],memoriaList:[
+   {memoriaId:42,artList:[630320800,102]},{memoriaId:43,artList:[9928]}]},1,true,
+   {1800000103:'GUARD_BAD532',9928:{sub:bad.sub,effect:40}})
+ assert.equal(immune532.memoriaList[0].artList.length,15)
+ assert.equal(immune532.memoriaList[0].artList.at(-2),1800000103)
+ assert.deepEqual(immune532.artList.find(a=>a.artId===102),plainGuard)
+ assert.deepEqual(immune532.artList.find(a=>a.artId===9928),{...bad,sub:'DEBUFF'})
+ assert(!immune532.artList.some(a=>a.artId===guard.artId))
+ const unused=project({artList:[bad,blast],memoriaList:[{memoriaId:21,artList:[123]}]},1,true,hits)
+ assert.deepEqual(unused.artList,[blast])
  assert.deepEqual(project(protectedTeam,1).memoriaList[0].artList,[123])
  for(const art of [
    {...shield,artId:8074,turn:undefined,effect:20000000},
@@ -271,9 +286,9 @@ assert(!JSON.stringify(traces).includes('private'))
    const input={artList:[art],memoriaList:[{memoriaId:10,artList:[art.artId]}]}
    const out=project(input,1,true,more)
    assert.deepEqual(out.memoriaList,input.memoriaList)
-   assert.equal(out.artList[0].sub,good?'MP_PLUS_BLAST':'WEAK_WATER')
+   assert.equal(out.artList[0].sub,good?'MP_PLUS_BLAST':sub==='DAMAGE_UP_BAD_NUM'?'DEBUFF':'WEAK_WATER')
    assert.equal(out.artList[0].rate,art.rate)
-   assert.equal(out.artList[0].effect,['IMITATE_ATTRIBUTE','NO_COST_CHARGE'].includes(sub)?1:good?art.effect:0)
+   assert.equal(out.artList[0].effect,['IMITATE_ATTRIBUTE','NO_COST_CHARGE'].includes(sub)?1:good||sub==='DAMAGE_UP_BAD_NUM'?art.effect:0)
    if(sub==='IMITATE_ATTRIBUTE'||sub==='NO_COST_CHARGE'){
      assert.equal(out.artList[0].growPoint,0)
      assert.equal(art.effect,undefined)
@@ -355,6 +370,10 @@ assert(!JSON.stringify(traces).includes('private'))
    for(const team of [[playerList[2]],[ally,{...ally,align:other}],[]]){
      assert.deepEqual(project({...input,playerList:team},1).connectList[0].artList,[4])
    }
+   // Same Connect ID on opposing teams. A receiver on the other side
+   // cannot satisfy this side's targeting predicate.
+   const mirrors=project({...input,playerList:mixed,waveList:[{enemyList:[caster,{align,charId:1005}]}]},1)
+   assert.equal(mirrors.artList[0].limitedValue,'1003,1005')
    const enemy={align,memoriaList:[10]}
    const waveList=[{enemyList:[enemy]},{enemyList:[{...enemy,align:other}]}]
    assert.deepEqual(project({...input,waveList},1).memoriaList.map(m=>m.memoriaId),[11])

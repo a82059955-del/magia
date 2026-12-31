@@ -7,7 +7,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const details = process.argv.includes('--details')
-const args = process.argv.slice(2).filter(a => a !== '--details')
+const tables = process.argv.includes('--engine')
+const args = process.argv.slice(2).filter(a => a !== '--details' && a !== '--engine')
 assert(args.length === 1 || args.length === 2, 'Expected staged www/magica, optional log and --details')
 const [root, log] = args
 
@@ -25,19 +26,34 @@ const battle = catalog.battle, spirit = catalog.mentalEnhancement.nativeSkills
 // The global art map omits local enemy, NPC and reinforcement definitions.
 // Preserve shared references while checking each distinct definition once.
 const arts = {...battle.arts}, visited = new Set()
-function collect(node) {
+const variants = new Map(), references = []
+const vintage = {100000104:[10560,6600],100000105:[10880,6800],100000107:[11520,7200],
+  101200107:[2376,1515],610214701:[100,200]}
+function collect(node, area) {
   if (!node || typeof node!=='object' || visited.has(node)) return
   visited.add(node)
   if (node.artId && node.code) {
     const prior = arts[node.artId]
-    if (prior && prior!==node) assert.deepEqual(prior,node,'conflicting art '+node.artId)
-    arts[node.artId]=node
+    if (prior && prior.effect!==node.effect && ['firstNanohaNative','rumorsNext','rebel1065Encounters'].includes(area)) {
+      assert.deepEqual([prior.effect,node.effect],vintage[node.artId])
+      assert.deepEqual({...prior,effect:node.effect},{...node})
+      variants.set(node.artId,node)
+    } else {
+      if (prior && prior!==node) assert.deepEqual(prior,node,'conflicting art '+area+' '+node.artId)
+      arts[node.artId]=node
+    }
   }
-  for (const value of Object.values(node)) collect(value)
+  if (Array.isArray(node.artList)&&node.artList.some(Number.isInteger)) references.push([area,node])
+  for (const value of Object.values(node)) collect(value,area)
 }
-collect(battle)
-collect(catalog.mentalEnhancement)
+collect(battle,'battle')
+collect(catalog.mentalEnhancement,'mentalEnhancement')
+const core = new Set(Object.keys(arts).map(Number))
+for (const [area,value] of Object.entries(catalog)) collect(value,area)
+for (const [area,skill] of references)
+  for (const id of skill.artList) assert(arts[id],area+' missing art '+id)
 visited.clear()
+const original = [...Object.values(arts),...variants.values()]
 const artifacts = vm.runInNewContext(cut(engine, 'function artifacts(skill, arts)', 'function applyExterminationMaster') + ';artifacts')
 let events
 const {suspect32, questEffects32} = vm.runInNewContext(
@@ -78,6 +94,8 @@ for (const quest of Object.values(battle.quests)) {
     indexLists('quest', data?.native)
   }
 }
+for (const [area,skill] of references) if (!['battle','mentalEnhancement'].includes(area))
+  index(area,skill.artList,skill.memoriaId ?? skill.magiaId ?? skill.connectId)
 const count = (map, key) => { map[key] = (map[key] || 0) + 1 }
 const bySource = {}, byType = {}
 for (const a of candidates) {
@@ -87,8 +105,8 @@ for (const a of candidates) {
   if (details) console.log(JSON.stringify({definition:a,
     skillIdsBySource:Object.fromEntries([...refs].map(([name, ids]) => [name, [...ids]]))}))
 }
-console.log('Master definitions (source counts overlap)', JSON.stringify({
-  global:Object.keys(battle.arts).length, total:Object.keys(arts).length, candidates:candidates.length, bySource, byType
+if (!tables) console.log('Master definitions (source counts overlap)', JSON.stringify({
+  global:Object.keys(battle.arts).length, total:original.length, ids:Object.keys(arts).length, variants:variants.size, lists:references.length, candidates:candidates.length, bySource, byType
 }))
 
 // Replay staged skill definitions against controlled rosters. Capabilities
@@ -127,6 +145,8 @@ for (const [,key,amount,sub] of header.matchAll(/\{(\d+),-?\d+,(\d+),"([A-Z_]+)"
   assert.equal(arts[key].effect, Number(amount), key)
   offered[key] = {sub,effect:Number(amount)}
 }
+for (let id=1800000100;id<=1800000110;++id) offered[id]='GUARD_BAD532'
+const projected=original.filter(a=>!sources.has(a.artId))
 const verified = {}
 for (const a of candidates) {
   const id = a.artId
@@ -139,11 +159,19 @@ for (const a of candidates) {
   assert(keys?.length,'unhandled '+JSON.stringify(a))
   const row = art(out,id)
   if (a.code === 'IGNORE') {
-    assert.equal(keys.length,13)
+    assert.equal(keys.length,14)
+    const guards=Array.from(keys,k=>art(out,k))
+    assert.equal(new Set(guards.map(x=>x.sub)).size,14)
+    assert.equal(guards.filter(x=>offered[x.artId]==='GUARD_BAD532'&&x.sub==='DEBUFF').length,1)
+    projected.push(...guards)
     assert(keys.every(k=>art(out,k).code==='IGNORE'))
   } else {
     assert(keys.includes(id),id)
-    assert.equal(row.sub, a.code==='BUFF'?'ATTACK':a.code==='CONDITION_GOOD'?'MP_PLUS_BLAST':'WEAK_WATER',id)
+    projected.push(row)
+    const bad=a.code==='CONDITION_BAD'
+    assert.equal(row.code,a.code)
+    assert.equal(row.sub, a.code==='BUFF'?'ATTACK':a.code==='CONDITION_GOOD'?'MP_PLUS_BLAST':bad?'DEBUFF':'WEAK_WATER',id)
+    if(bad||a.code==='DEBUFF')assert.deepEqual({...row},{...a,sub:row.sub,effect:bad?a.effect:0})
   }
   count(verified,a.code==='CONDITION_GOOD'?a.sub:a.code)
 }
@@ -159,9 +187,69 @@ for (const [key,s] of specials) {
   const out = project([owner],{memoriaList:[s]},offered)
   const id = s.artList.includes(100022215)?100022215:310322601
   assert.equal(art(out,id)?.code,'OTHER',key)
+  if (!projected.some(a=>a.artId===id)) projected.push(art(out,id))
   assert.deepEqual(Array.from(out.memoriaList[0].artList),Array.from(s.artList).filter(k=>arts[k].code!=='TURN_ENEMY'))
   count(verified,arts[id].code)
 }
+// Check pass-through behavior separately from the compatibility cases.
+// Exercise both the definition and its reference through the actual projector.
+for (const a of original) {
+  if(sources.has(a.artId))continue
+  const input={artList:[a],memoriaList:[{memoriaId:123,type:'SKILL',artList:[a.artId]}]}
+  events=[]
+  const before=JSON.stringify(a)
+  const out=questEffects32(input,3102411,true,offered)
+  assert.equal(JSON.stringify(out.artList[0]),before)
+  assert.equal(out.memoriaList[0]?.artList[0],a.artId)
+}
+if (tables) {
+  process.stdout.write(JSON.stringify({original,projected}))
+  return
+}
+const actualModes={
+  museum:catalog.museum.encounters,extermination:catalog.extermination.encounters,
+  group:{group:catalog.groupBattle},firstNanohaNative:catalog.firstNanohaNative.quests,
+  rebel1065Encounters:catalog.rebel1065Encounters.quests,
+  arena:catalog.arena.opponents,ranking:catalog.originalArenaRanking.sourceOpponents.opponents
+}
+// Each encounter has its own definitions and consumers. Include the
+// enemy-only rosters, which a synthetic player-owned skill cannot cover.
+const modeStats={}
+for (const [mode,quests] of Object.entries(actualModes)) {
+  const stats=modeStats[mode]={encounters:0,skills:0,negative:0}
+  for (const [quest,q] of Object.entries(quests)) {
+    const input={...q.native,...(q.dependencies||q.enemySkills)}
+    if (!input.artList?.length) continue
+    const label=mode+' '+quest
+    const before=JSON.stringify(input)
+    events=[]
+    const out=questEffects32(input,Number(quest),true,offered)
+    assert.equal(JSON.stringify(input),before,label+' mutated input')
+    const defs=new Map(out.artList.map(a=>[a.artId,a]))
+    for (const name of ['memoriaList','magiaList','doppelList','connectList','formationJsonObjectList','fieldArtList']) {
+      for (const skill of out[name]||[]) {
+        stats.skills++
+        for (const id of skill.artList||[]) assert(defs.has(id),label+' missing '+id)
+      }
+      for (const skill of input[name]||[]) {
+        for (const id of skill.artList||[]) {
+          const a=input.artList.find(x=>x.artId===id)
+          if (a?.code!=='DEBUFF'&&a?.code!=='CONDITION_BAD') continue
+          const row=defs.get(id)
+          assert(row&&out[name].some(s=>s.artList.includes(id)),label+' dropped '+id)
+          const expected=!sources.has(id)?a:a.code==='DEBUFF'?
+            {...a,sub:'WEAK_WATER',effect:0}:{...a,sub:'DEBUFF'}
+          assert.deepEqual({...row},{...expected},label+' altered '+id)
+          stats.negative++
+        }
+      }
+    }
+    const lost=events.filter(([tag])=>['271_isolated','271_missing','271_inactive','271_conflict44','271_unresolved'].includes(tag))
+    assert.deepEqual(lost,[],label+' '+JSON.stringify(lost))
+    stats.encounters++
+  }
+}
+console.log('Event and Mirrors projections',JSON.stringify(modeStats))
 const embedded = new Set(), projections = new Set(), isolated = new Set()
 let waves = 0
 for (const [id,quest] of Object.entries(battle.quests)) {
@@ -180,14 +268,14 @@ for (const [id,quest] of Object.entries(battle.quests)) {
       }
       if (!offered[a.artId]) continue
       const row = art(out,a.artId)
-      assert.equal(row?.sub,typeof offered[a.artId]==='string'?'MP_PLUS_BLAST':'WEAK_WATER',id+' / '+a.artId)
+      assert.equal(row?.sub,typeof offered[a.artId]==='string'?'MP_PLUS_BLAST':a.code==='CONDITION_BAD'?'DEBUFF':'WEAK_WATER',id+' / '+a.artId)
       projections.add(a.artId)
     }
   }
 }
 assert.deepEqual([...isolated],[],'enemy effect lost during projection')
-assert.deepEqual([...embedded].sort(),candidates.filter(a=>!battle.arts[a.artId]).map(a=>a.artId).sort())
-console.log('V53.1 projections',JSON.stringify({verified,waves,embedded:embedded.size,enemyEffects:projections.size,isolated:[...isolated]}))
+assert.deepEqual([...embedded].sort(),candidates.filter(a=>core.has(a.artId)&&!battle.arts[a.artId]).map(a=>a.artId).sort())
+console.log('V53.2 projections',JSON.stringify({verified,waves,embedded:embedded.size,enemyEffects:projections.size,isolated:[...isolated]}))
 
 const lineup = [40535, 35035, 22025, 12175, 15025].map(id => player(id))
 for (const [cardId, id, effect] of [[22025,310421220,525],[15025,310421410,275]]) {
@@ -300,7 +388,7 @@ if (log) {
     const trace = /\bevent=web_story\b.*?\basset=271_(\w+) count=(\d+)/.exec(line)
     if (trace && /^(quest|project531|isolated|noReceiver53|superior53|inert37|merged40|missing|unresolved|inactive|slots496|emotionReserve497|emotionSlot497|overflow496|conflict44)$/.test(trace[1]))
       count(actions[trace[1]] ??= {}, trace[2])
-    const event = /\bevent=(art35|active_bind|active_resolve|superior53|superior_path53|superior_query36|dispatch34|charge_marker531|reflect531|barrier_absorb|mp_damaged) ok=(\d)\b/.exec(line)
+    const event = /\bevent=(art35|checkpoint532|active_bind|active_resolve|superior53|superior_path53|superior_query36|dispatch34|charge_marker531|reflect531|barrier_absorb|mp_damaged) ok=(\d)\b/.exec(line)
     if (event) {
       const id = /\b(?:id|skill|armed)=(\d+)/.exec(line)?.[1] || /\b(begin|active|inactive|trigger|ordinary|enhanced|adapted|native)$/.exec(line)?.[1] || 'events'
       count(native[event[1] + (event[2] === '1' ? '' : '_failed')] ??= {}, id)

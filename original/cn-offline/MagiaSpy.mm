@@ -322,6 +322,21 @@ static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
 extern "C" NSDictionary *magiaHitSkills(void);
 extern "C" BOOL magiaActiveSkills(NSString *,NSDictionary *);
+extern "C" id magiaRestore532(NSDictionary *);
+extern "C" void magiaNewBattle532(void);
+static NSString *armed532;
+extern "C" id magiaCheckpoint532(WKWebView *view,NSDictionary *body){
+    if(![NSThread isMainThread]||!view||view!=questView||questID32||
+       ![body[@"id"] isKindOfClass:NSString.class]||![body[@"quest"] isKindOfClass:NSNumber.class])return nil;
+    if([body[@"op"] isEqual:@"cancel"]){
+        if([armed532 isEqual:body[@"id"]]){magiaActiveSkills(nil,nil);armed532=nil;}
+        return nil;
+    }
+    if(armed532){magiaActiveSkills(nil,nil);armed532=nil;}
+    id result=magiaRestore532(body);
+    if([result isEqual:@1]&&[body[@"op"] isEqual:@"arm"])armed532=[body[@"id"] copy];
+    return result;
+}
 extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *body, BOOL (^allowed)(void), void (^reply)(NSString *)) {
     BOOL battle=[path isEqual:@"/magica/api/quest/native/get"]||[path isEqual:@"/magica/api/quest/native/result/send"];
     NSString *expected;
@@ -456,7 +471,12 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
         session46(qid.length?1:0);
         magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
-        magiaActiveSkills(nil,nil);
+        BOOL loading=[d[@"checkpoint532"] isEqual:@1]&&[armed532 isEqual:qid];
+        armed532=nil;
+        if(!loading){
+            magiaActiveSkills(nil,nil);
+            if(qid.length)magiaNewBattle532();
+        }
         @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=qid.length ? [qid copy] : nil; }
         return;
     }
@@ -639,6 +659,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     view.opaque=NO;
     view.backgroundColor=UIColor.clearColor;
     view.scrollView.backgroundColor=UIColor.clearColor;
+    armed532=nil;
     magiaActiveSkills(nil,nil);
     @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=NO; }
     session46(0);

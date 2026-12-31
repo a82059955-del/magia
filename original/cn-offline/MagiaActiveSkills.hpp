@@ -62,12 +62,6 @@ static int extend(Obj unit,Extend kind,bool preview=false){
         Obj base=get(act,0x1460d8);
         if(!base)continue;
         const int code=number(base,0x11dcbc);
-        if(code==5&&kind==Extend::EnemyDebuff){
-            // DAMAGE_UP_BAD_NUM uses an inert debuff for CN storage but
-            // is a bad condition, outside the Android TURN_ENEMY mask.
-            const auto m=modifier(number(base,0x11dcb4));
-            if(m&&m->element<0)continue;
-        }
         const int elapsed=number(act,0x1460e0);
         const int next=magia_effects::elapsedAfterExtension(
             elapsed,code,false,kind,1,finiteExtension531);
@@ -100,7 +94,9 @@ struct Active final {
                 int count=extend(target,kind);
                 if(count){status(ticket,target,base);applied+=count;}
             };
-            Obj scene=model(),allies=get(scene,0x1223ac),enemies=get(scene,0x1223b4);
+            Obj scene=model(),allies=get(caster,0xbceb8),player=get(scene,0x1223ac),enemy=get(scene,0x1223b4);
+            Obj enemies=allies==player?enemy:allies==enemy?player:nullptr;
+            if(!allies||!enemies)return;
             members(allies,[&](Obj u){apply(u,Extend::AllyBuff);},true);
             if(skill==2203113)members(enemies,[&](Obj u){apply(u,Extend::EnemyDebuff);},true);
             else {
@@ -128,7 +124,8 @@ struct Active final {
         // TURN_ENEMY share this marker, so test both before returning CN's
         // no-target code. Before a target is locked any enemy can qualify.
         if(!extension())return 0;
-        Obj scene=model(),allies=get(scene,0x1223ac),enemies=get(scene,0x1223b4);
+        Obj scene=model(),allies=get(caster,0xbceb8),player=get(scene,0x1223ac),enemy=get(scene,0x1223b4);
+        Obj enemies=allies==player?enemy:allies==enemy?player:nullptr;
         if(!caster||!allies||!enemies)return 0;
         bool found=false;
         members(allies,[&](Obj u){

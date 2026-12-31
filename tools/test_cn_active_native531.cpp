@@ -138,9 +138,9 @@ int main(){
     assert(one.scanTarget(0,&caster)==0 && !boss.act.age);
     boss.act.enabled=another.act.enabled=false;
     assert(one.scanTarget(0,&caster)==10 && all.scanTarget(0,&caster)==10);
-    boss.act.enabled=true;boss.act.key=9820;
+    boss.act.enabled=true;boss.act.key=9820;boss.act.code=6;
     assert(all.scanTarget(0,&caster)==10); // ailment, not extendable
-    boss.act.key=9453;
+    boss.act.key=9453;boss.act.code=5;
     assert(all.scanTarget(0,&caster)==0);
     boss.act.enabled=false;
     caster.act.enabled=ally.act.enabled=true;
@@ -163,6 +163,15 @@ int main(){
     allies.lock=&ally;
     two.resolve(&ticket);
     assert(reported==2 && boss.act.age==-3 && another.act.age==-2);
+    // A Mirror caster extends its own team's buffs and the other team's
+    // debuffs. A bad condition on either side remains outside both masks.
+    Ticket mirror{&boss,&caster};
+    boss.act.code=4;caster.act.code=5;another.act.code=6;ally.act.code=4;
+    const int ba=boss.act.age,ca=caster.act.age,sa=another.act.age,aa=ally.act.age;
+    assert(all.scanTarget(0,&boss)==0);
+    all.resolve(&mirror);
+    assert(reported==2 && boss.act.age==ba-1 && caster.act.age==ca-1);
+    assert(another.act.age==sa && ally.act.age==aa);
     // A zero-cost cast must still clear the old damage and publish status.
     for(int id:{201600,201601,1113113,3902113,1021113,1121113,1216113}){
         Active self(&art,id,1000);

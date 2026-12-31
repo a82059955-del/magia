@@ -5,6 +5,7 @@ import struct
 import sys
 from zipfile import ZipFile
 
+import cn_group532
 from cn_battle_v53 import previous, stage, REGIONS
 
 
@@ -35,6 +36,11 @@ def rate_call(game, source, target, group, member):
         elif op >> 24 == 0x34:
             if not reg[d]:
                 nxt = pc + 4*signed(op >> 5, 19)
+        elif op >> 24 == 0x35:
+            if reg[d]:
+                nxt = pc + 4*signed(op >> 5, 19)
+        elif op == 0x4b093049:
+            reg[d] = (reg[n] - (reg[m] << ((op >> 10) & 63))) & 0xffffffff
         elif op == 0xf9400288:
             assert reg[20] == 'unit'
             reg[8] = 'vtable'
@@ -84,6 +90,7 @@ def main():
         except ValueError:
             continue
         raise AssertionError(hex(start))
+    cn_group532.apply(after)
     # Runtime capability gates must describe the final staged binary.
     src = Path(__file__).resolve().parents[1]/'original/cn-offline'
     sites = (src/'MagiaStartupTrace.mm').read_text().split('superiorSites[][2]=')[1].split(';')[0]
@@ -98,8 +105,8 @@ def main():
                 args = source, target, group, member
                 assert rate_call(before, *args) == rate_call(after, *args)
                 cases += 1
-            if not group:
-                assert rate_call(after, source, 0x53000, group, member) == (0x121a98,1,3)
+            fn = 0x121b8c if group and member else 0x121a98
+            assert rate_call(after, source, 0x53000, group, member) == (fn,1,3)
     rates = struct.unpack_from('<8f', after, 0xcef820)
     assert rates == (1.5,0.5,3.,0.5)*2
     if len(sys.argv) > 2:
@@ -107,7 +114,7 @@ def main():
             android = apk.read('lib/arm64-v8a/libmadomagi_native.so')
         assert struct.unpack_from('<8f', android, 0x16a5ca4) == rates
         print('Android and CN ordinary alignment rate tables match')
-    print('CN53 verified', cases, 'unchanged lookups, 7 favorable cases and', len(checks), 'capability checks')
+    print('CN53 verified', cases, 'unchanged lookups, 21 favorable cases and', len(checks), 'capability checks')
 
 
 if __name__ == '__main__':

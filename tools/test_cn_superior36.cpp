@@ -24,7 +24,7 @@ static int keepQuery(void *unit,int trigger,void *&borrowed,unsigned flags){
 }
 int main() {
     using namespace mgactive;
-    for(int battle=0;battle<3;++battle){
+    for(unsigned battle=0;battle<sizeof superiorIds/sizeof *superiorIds;++battle){
         resetHits();
         assert(!superiorMask53 && !attack.superior && !haveSuperior);
         assert(!haveKeep);

@@ -315,6 +315,11 @@ API_AVAILABLE(ios(14.0))
         return;
     }
     NSDictionary *body=message.body;
+    if ([body[@"key"] isEqual:@"532"] && [url.path isEqual:@"/magica/index.html"]) {
+        extern id magiaCheckpoint532(WKWebView *,NSDictionary *);
+        reply(magiaCheckpoint532(message.webView,body) ?: @0,nil);
+        return;
+    }
     if ([body[@"key"] isEqual:@"33"] && [url.path isEqual:@"/magica/index.html"]) {
         extern void magiaSlots33(WKWebView *,NSDictionary *,void (^)(id,NSString *));
         magiaSlots33(message.webView,body,reply);

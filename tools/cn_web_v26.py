@@ -516,9 +516,86 @@ if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     optimize39(d)
     exchange40(d)
 
+def archived_enemy_skills532(s):
+    """Keep the 2019 enemy revision only in the generated encounter."""
+    anchor='  function build(s, catalog, params, id, stamp, now, helperContentTime, missionProfile) {'
+    s=once(s,anchor,r"""  function archivedEnemySkills532(q,definition,catalog,party,native){
+    if(q.eventId!==1063&&q.eventId!==1065)return firstRumorEnemySkills(q,definition,catalog,party);
+    var bank=q.eventId===1063?catalog.firstNanohaNative:catalog.rebel1065Encounters;
+    var row=bank&&bank.quests[q.questBattleId],source=definition.enemySkills;
+    if(!row||row.master.eventId!==q.eventId||row.master.questBattleId!==q.questBattleId||
+       row.native!==definition.native||row.enemySkills!==source||native===row.native||
+       !source.magiaList||definition.fieldSkills||native.fieldArtList)return source;
+
+    // Only known old -> current pairs, and only when the generated party
+    // actually supplies the current row. Other conflicts still fail admission.
+    var pairs={
+      100000104:[6600,10560],100000105:[6800,10880],100000107:[7200,11520],
+      101200107:[1515,2376],610214701:[200,100]
+    };
+    var changes=[],arts=catalog.battle.arts;
+    source.artList.forEach(function(art){
+      var id=art.artId,pair=pairs[id];
+      if(!pair||art.effect!==pair[0]||!arts[id]||arts[id].effect!==pair[1])return;
+      var current=canonical(arts[id]);
+      if(canonical(Object.assign({},art,{effect:pair[1]}))!==current||
+         !party.artList.some(function(a){return a.artId===id&&canonical(a)===current;}))return;
+      if(!source.magiaList.some(function(m){
+        return m.artList.indexOf(id)>=0&&native.waveList.some(function(w){
+          return w.enemyList.some(function(u){return u.magiaId===m.magiaId;});
+        });
+      }))return;
+      changes.push(id);
+    });
+    if(!changes.length)return source;
+    // Same private range as firstRumorEnemySkills. Reserve all IDs and
+    // references, including secondary lists and the other side's aliases.
+    var copy=clone(source),used=Object.create(null),magias=Object.create(null);
+    function references(side,visit){
+      ['magiaList','connectList','memoriaList','doppelList'].forEach(function(k){
+        (side[k]||[]).forEach(function(m){
+          ['artList','artList2','artList3'].forEach(function(key){(m[key]||[]).forEach(visit);});
+        });
+      });
+    }
+    [party,copy].forEach(function(side){
+      side.artList.forEach(function(a){used[a.artId]=true;});
+      references(side,function(id){used[id]=true;});
+      side.magiaList.forEach(function(m){magias[m.magiaId]=true;});
+    });
+    changes.forEach(function(id){
+      var n=100000109;
+      while(n<=100000199&&(used[n]||n in arts))n++;
+      if(n>100000199)throw Error('archive_no_free_art');
+      used[n]=true;
+      copy.artList.forEach(function(a){if(a.artId===id)a.artId=n;});
+      references(copy,function(value,i,list){if(value===id)list[i]=n;});
+    });
+    // Card 10165 at magia level 1 can also share the enemy spell ID.
+    // Keep the party, the master and the recorded waves intact.
+    if(q.questBattleId===5063101&&changes.indexOf(101200107)>=0&&
+       party.magiaList.some(function(m){return m.magiaId===101651;})){
+      var next=909991;
+      while(next<=909999&&magias[next])next++;
+      if(next>909999)throw Error('archive_no_free_magia');
+      copy.magiaList.forEach(function(m){if(m.magiaId===101651)m.magiaId=next;});
+      native.waveList.forEach(function(w){
+        w.enemyList.forEach(function(u){if(u.magiaId===101651)u.magiaId=next;});
+      });
+    }
+    return copy;
+  }
+"""+anchor)
+    s=once(s,'var skillsForNative=firstRumorEnemySkills(q,definition,catalog,generated);',
+             'var skillsForNative=archivedEnemySkills532(q,definition,catalog,generated,native);')
+    return once(s,'definition.enemySkills.memoriaList.forEach(function(m){',
+                  'skillsForNative.memoriaList.forEach(function(m){')
+
+
 def optimize39(d):
     p=d/'engine.js'
     s=p.read_text(encoding='utf8')
+    s=archived_enemy_skills532(s)
     # Count UTF-8 bytes directly. Keep encodeURIComponent's rejection of lone
     # surrogates and the original chunk boundaries, including astral characters.
     s=between(s,'  function bytes(s) {','  // Lossless storage representation',r"""  function bytes(s) {

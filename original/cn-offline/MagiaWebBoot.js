@@ -265,9 +265,12 @@
     const units=players.concat(enemies),mapped=new Map();
     function nativeHit(a){
       if(active!==true||a?.code!=='CONDITION_GOOD'||hits?.[a.artId]!==a.sub||
-         a.rate!==1000||!['SELF','ALL','CONNECT'].includes(a.target))return false;
+         !['SELF','ALL','CONNECT'].includes(a.target))return false;
+      if(a.rate!==1000&&!(a.rate===32767&&a.sub==='BARRIER'&&[8215,8216,8220,8223].includes(a.artId)&&
+         a.effect===1000&&a.target==='SELF'&&a.turn===(a.artId===8223?2:3)))return false;
       const key=a.artId, growth=a.growPoint??0, param=a.param??0;
       if(a.sub==='IMITATE_ATTRIBUTE'){
+        if(key===8227)return param===1&&!growth&&a.target==='SELF'&&!(a.turn??0)&&!(a.effect??0);
         return [610220700,610320700,630220700].includes(key)&&
           a.target===(key===610320700?'ALL':'SELF')&&a.turn===(key===630220700?3:1)&&
           growth===0&&(a.effect??0)===0;
@@ -280,37 +283,48 @@
           growth===0&&param===0&&(a.effect??0)===0;
       }
       if(a.sub==='REFLECT_DEBUFF'){
-        const charges={630222501:1,630222502:2,630322501:1,9799:3};
+        const charges={630222501:1,630222502:2,630322501:1,9799:3,920130630:3,920130634:3};
         return Number.isInteger(a.effect)&&a.effect===charges[key]&&a.turn===3&&
-          a.target===(key===630322501?'ALL':'SELF')&&param===(key===9799?1:0)&&growth===0;
+          a.target===(key===630322501?'ALL':'SELF')&&param===(charges[key]===3?1:0)&&growth===0;
       }
       if(a.sub==='BARRIER'){
         if(param!==1||growth!==0)return false;
         // These are whole enemy pools, not individual attack amounts.
-        if(key===8074||key===8123)return a.effect===20000000&&a.target==='SELF'&&(a.turn??0)===0;
+        const pool={8074:[20000000,0],8123:[20000000,0],920130631:[10000000,3],8188:[10000000,3],
+          920130485:[5000000,1],9898:[5000000,5],8190:[5000000,3]}[key];
+        if(pool)return a.effect===pool[0]&&a.target==='SELF'&&(a.turn??0)===pool[1];
       }else if(a.sub!=='MP_PLUS_DAMAGED'||param!==0||![0,100].includes(growth))return false;
       return Number.isInteger(a.effect)&&a.effect>0&&a.effect<=1000000;
     }
     // CN has separate immunity handlers for every supported ailment. Reuse
     // those handlers for the unlimited, guaranteed offline blanket guard.
     const guards=new Map(),added=[];
+    const blanket=[600320800,610420800,630220800,630320800,650220800,650320800,690220800,
+      920130215,920130216,920200117,920200118];
     function nativeGuard(a){
       if(active!==true||a?.code!=='IGNORE'||a.sub!=='CONDITION_BAD'||a.rate!==1000||
-         ![600320800,610420800,630220800,630320800,650220800,650320800,690220800].includes(a.artId)||
+         !blanket.includes(a.artId)||
          a.genericValue!=='NONE'||a.effect||a.param||!['ALL','SELF','CONNECT'].includes(a.target))return;
       if(guards.has(a.artId))return guards.get(a.artId);
       const types=['POISON','CHARM','STUN','RESTRAINT','BURN','CURSE','FOG','DARKNESS','BLINDNESS','BAN_MAGIA','BAN_SKILL',
         'INVALID_HEAL_HP','INVALID_HEAL_MP'];
-      const keys=types.map((_,i)=>1800000000+added.length+i);
+      // Reserve a separate block for the Android-only condition. Never
+      // broaden a normal IGNORE/DEBUFF into immunity to bad conditions.
+      const index=blanket.indexOf(a.artId),bad=1800000100+index;
+      const keys=types.map((_,i)=>1800000200+13*index+i);
+      if(hits?.[bad]==='GUARD_BAD532'){types.push('DEBUFF');keys.push(bad)}
       if(keys.some(k=>arts.has(String(k))))return;
       types.forEach((sub,i)=>{
         const row={...a,artId:keys[i],sub};
         delete row.genericValue;
         added.push(row);
       });
+      isolated37.add(String(a.artId));
       guards.set(a.artId,keys);
       return keys;
     }
+    const knownAlign=u=>['FIRE','WATER','TIMBER','LIGHT','DARK','VOID'].includes(u.align);
+    const camps=[players,...(Array.isArray(data.waveList)?data.waveList.map(w=>(w?.enemyList||[]).filter(Boolean)):[])];
     function nativeAttack(art,list,skill){
       if(art.code!=='BUFF'||!suspect32.BUFF.test(art.sub)||!Number.isInteger(art.effect))return false;
       const element=art.sub.slice(7);
@@ -322,7 +336,9 @@
         const id=String(skill[field]);
         const owners=units.filter(u=>list==='memoriaList'?
           Array.isArray(u.memoriaList)&&u.memoriaList.some(m=>String(m)===id):String(u[field])===id);
-        // A shared definition must be safe for every caster using it.
+        // A mismatched self bonus (e.g. fire memoria on a Void mirror)
+        // has no eligible target. Other effects in the skill still apply.
+        if(owners.length&&owners.every(u=>knownAlign(u)&&u.align!==element))return 'noReceiver53';
         if(!owners.length||owners.some(u=>u.align!==element))return false;
       }else if(target==='ALL'){
         // QbArtUtility::getAlignmentFromTarget -> QbLogicTarget::getTargetAll.
@@ -330,16 +346,21 @@
       }else if(target==='CONNECT'&&list==='connectList'){
         // LIMITED is the native Connect receiver check (e.g. art 9056).
         // Keep CONNECT for a mono team. Never retarget the disc to all allies.
-        if(!players.length||enemies.some(u=>u.connectId!=null&&u.connectId===skill.connectId))return false;
-        const casters=players.filter(u=>u.connectId===skill.connectId);
-        const matches=players.filter(u=>u.align===element&&(casters.length!==1||u!==casters[0]));
-        if(!matches.length&&casters.length&&Number.isSafeInteger(skill.connectId)&&
-           players.every(u=>['FIRE','WATER','TIMBER','LIGHT','DARK','VOID'].includes(u.align)))
-          return 'noReceiver53';
-        if(!players.every(u=>u.align===element)){
+        // Either camp can use the same Connect. A receiver must share
+        // the caster's side and wave. Combine eligible IDs across both sides.
+        const teams=camps.filter(team=>team.some(u=>u.connectId===skill.connectId));
+        if(!teams.length&&players.length)teams.push(players);
+        if(!teams.length)return false;
+        const matches=teams.flatMap(team=>{
+          const casters=team.filter(u=>u.connectId===skill.connectId);
+          return team.filter(u=>u.align===element&&(casters.length!==1||u!==casters[0]));
+        });
+        const roster=teams.flat();
+        if(!matches.length&&Number.isSafeInteger(skill.connectId)&&roster.every(knownAlign))return 'noReceiver53';
+        if(!roster.every(u=>u.align===element)){
           if(!matches.length||matches.some(u=>!Number.isSafeInteger(u.charId)||u.charId<=0))return false;
           const ids=new Set(matches.map(u=>String(u.charId)));
-          if(players.some(u=>ids.has(String(u.charId))&&u.align!==element))return false;
+          if(roster.some(u=>ids.has(String(u.charId))&&u.align!==element))return false;
           target='LIMITED';
           limitedValue=Array.from(ids).join(',');
         }
@@ -364,13 +385,13 @@
         let row=skill;
         // Only skills serviced by the CN active-skill adapter. OTHER is the
         // native inert behavior until the per-cast handler is attached.
-        const special=active===true && memoria && skill.type==='SKILL' &&
-          Array.isArray(skill.artList) && players.some(u=>u.memoriaList?.includes(skill.memoriaId)) &&
-          players.filter(u=>u.memoriaList?.includes(skill.memoriaId)).every(u=>
-            Number.isInteger(u.hp)&&u.hp>0&&u.hp<=1000000&&Number.isInteger(u.charId)&&u.charId>0&&
-            // Native installation matches both charId and memoriaId.
-            players.filter(p=>p.charId===u.charId&&p.memoriaList?.includes(skill.memoriaId)).length===1) &&
-          !enemies.some(u=>u.memoriaList?.includes(skill.memoriaId));
+        const owns=u=>Array.isArray(u.memoriaList)&&u.memoriaList.includes(skill.memoriaId);
+        // Arena opponents use player skills, including the same memoria on
+        // both sides. Native binding identifies the camp as well as charId.
+        const special=active===true&&memoria&&skill.type==='SKILL'&&Array.isArray(skill.artList)&&
+          units.some(owns)&&(!enemies.some(owns)||camps.length===2)&&camps.every(team=>
+            team.filter(owns).every(u=>Number.isInteger(u.hp)&&u.hp>0&&u.hp<=1000000&&
+              Number.isInteger(u.charId)&&u.charId>0&&team.filter(p=>p.charId===u.charId&&owns(p)).length===1));
         const hpCost=special && [201600,201601,1113113,3902113,1021113,1121113,1216113].includes(skill.memoriaId) &&
           skill.artList.includes(100022215) && skill.artList.every(id=>{
             const a=arts.get(String(id));
@@ -401,9 +422,11 @@
               const modifier=hits?.[art.artId];
               if(active===true&&modifier?.sub===art.sub&&modifier?.effect===art.effect&&
                  (art.code==='DEBUFF'||art.code==='CONDITION_BAD')&&!art.growPoint){
-                // An inert native debuff owns targeting, duration and expiry.
-                // Its original ID selects the modifier. Never add water weakness.
-                mapped.set(String(key),{...art,code:'DEBUFF',sub:'WEAK_WATER',effect:0});
+                // Preserve the bad-condition class through targeting, resistance,
+                // dispel and save. Only ordinary weakness uses CN's inert debuff.
+                const bad=art.sub==='DAMAGE_UP_BAD_NUM';
+                if(bad!==(art.code==='CONDITION_BAD'))return false;
+                mapped.set(String(key),bad?{...art,sub:'DEBUFF'}:{...art,sub:'WEAK_WATER',effect:0});
                 return true;
               }
               if(nativeHit(art)){
@@ -424,7 +447,7 @@
                 mapped.set(String(key),{artId:art.artId,code:'OTHER',target:'SELF',effect:0});
                 return true;
               }
-              if(extend&&art.code==='TURN_ENEMY')return false; // handled with TURN_ALLY
+              if(extend&&art.code==='TURN_ENEMY'){isolated37.add(String(key));return false} // paired marker
               if(art.code==='BUFF'||art.sub==='IMITATE_ATTRIBUTE')isolated37.add(String(key));
               trace('isolated',key);
               return false;
@@ -489,6 +512,12 @@
         }
         out[list].push(row);
       }
+    }
+    // Some encounter banks include unused alternate levels. A raw Android
+    // condition without a consumer must not enter the CN behavior factory.
+    if(active===true)for(const a of arts.values()){
+      if(a.code==='CONDITION_BAD'&&a.sub==='DAMAGE_UP_BAD_NUM'&&!mapped.has(String(a.artId)))
+        isolated37.add(String(a.artId));
     }
     if(mapped.size||added.length)out.artList=data.artList.map(a=>mapped.get(String(a?.artId))||a).concat(added);
     if(isolated37.size){
@@ -973,7 +1002,34 @@
       if(getting&&epoch===epoch37&&!ready&&resumed35&&current===battle)nativeQuest32('game:272');
     }
   };
-  function nativeQuest32(c){
+  // jsonMode 0 skips native/get. Rebuild its bindings and result roster
+  // from the paid reservation before sending Qb its load command.
+  async function checkpoint532(game,req,row,restored){
+    const packs=handlers().magiaPacks;
+    if(!packs?.postMessage||battle||row.preparationOnly)return null;
+    const message={key:'532',id:req.id,quest:req.quest};
+    try{
+      const hits=await packs.postMessage({...message,op:'probe'});
+      if(!hits||typeof hits!=='object')return null;
+      let reply=restored?.reply;
+      if(!reply&&row.canResumeNative===true&&game.special50?.(row))
+        reply=await game.questAPI('/magica/api/quest/native/get',JSON.stringify({userQuestBattleResultId:req.id}),row);
+      const body=reply?.body,web=body?.webData,rows=web?.userQuestBattleResultList,r=rows?.[0];
+      if(reply?.status!==200||!body||body.resultCode==='error'||web?.gameUser?.userQuestBattleResultId!==req.id||
+         rows?.length!==1||r?.id!==req.id||r.questBattleStatus!=='LOTTERY'||
+         (r.questBattleId??r.questBattle?.questBattleId)!==req.quest||!body.playerList?.length)return null;
+      if(!restored)req.paidReply532=reply;
+      const payload=questEffects32(body,req.quest,true,hits);
+      await prepareBattle32(payload);
+      if(resume46!==req||battle||route48()!=='#/QuestBackground')return null;
+      const players=body.playerList.map(({pos,cardId,hp,rateGainMpAtk,rateGainMpDef})=>({pos,cardId,hp,rateGainMpAtk,rateGainMpDef}));
+      const response=JSON.stringify({status:200,body:payload});
+      if(await packs.postMessage({...message,op:'arm',response})!==1)return null;
+      req.armed532=true;
+      return players;
+    }catch(_){return null}
+  }
+  function nativeQuest32(c,checkpoint=null){
     // The read-only result view did not push a native quest scene.
     if(c==='game:272'&&replay48&&!battle)return true;
     if(c==='game:272'&&battle&&cnPost){
@@ -997,10 +1053,13 @@
         if(!req.questLoop||!ending?.shown482||route48()!=='#/QuestResult')return false;
         closeSession481();
       }
-      handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId});
+      // A page-supplied command must never select a different native save.
+      delete req.jsonMode;
+      if(checkpoint)req.jsonMode=0;
+      handlers().mgTrace17.postMessage({kind:'questSession',id:req.questId,checkpoint532:!!checkpoint});
       ending=null;
-      roster38=null;
       ++epoch37;
+      roster38=checkpoint?{id:req.questId,epoch:epoch37,players:checkpoint}:null;
       transition47=null;
       if(route48()!=='#/QuestBackground')page47=null;
       receipt46=null;
@@ -1093,11 +1152,22 @@
             page47.apiQuestPrm=restored.params;
           }
         }
+        let checkpoint=null;
+        if(restored||(!row.preparationOnly&&row.canResumeNative===true&&game.special50?.(row))){
+          const now=game.checkPreparation();
+          checkpoint=await checkpoint532(game,req,now,restored);
+          const current=game.checkPreparation();
+          if(resume46!==req||route48()!=='#/QuestBackground'||battle)return;
+          if(current?.userQuestBattleResultId!==req.id||current.questBattleId!==req.quest||
+             current.recoveryEpoch!==req.epoch+(restored?1:0))throw Error('stale checkpoint');
+        }
         if(!nativeQuest32('game:271,'+JSON.stringify({
           questId:req.id,resultUrl:'/magica/index.html'+resultRoute50(row.recoveryKind||row.eventKind50||row.page50,req.quest),
           retireUrl:'/magica/index.html#/MyPage',questLoop:false
-        })))throw Error('restart rejected');
-        if(restored)restart483={battle,reply:restored.reply};
+        }),checkpoint))throw Error('restart rejected');
+        req.armed532=false;
+        const paid=restored?.reply||req.paidReply532;
+        if(paid&&!checkpoint)restart483={battle,reply:paid};
         resumed35=true;
         command('game:400,false');
         trace46('resume46');
@@ -1108,6 +1178,9 @@
           home46();
         }
       }finally{
+        if(req.armed532){
+          try{await handlers().magiaPacks.postMessage({key:'532',op:'cancel',id:req.id,quest:req.quest})}catch(_){}
+        }
         clearTimeout(req.timer);
         if(resume46===req)resume46=null;
       }

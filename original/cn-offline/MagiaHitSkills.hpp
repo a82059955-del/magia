@@ -1,23 +1,34 @@
 #pragma once
 #include "MagiaActiveSkills.hpp"
+#include <cstddef>
 #include <vector>
 
 // CN 2.2.1 (92) uses QbArtBehaviorMpPlusBlast for generic applyArtAct,
 // target checks and expiry. Give only the projected arts distinct triggers
 // at construction, before Qb can include them in the normal Blast bonus.
 namespace mgactive {
-constexpr int shieldIds[]={8074,8123,8178,9518,9808,610222129,610422115,610422119,
+constexpr int shieldIds[]={
+    920130271,920130289,920130292,920130485,920130631,9898,920110016,
+    920110029,920110040,920160087,920240099,8215,8190,8216,
+    8188,8220,8223,
+    8074,8123,8178,9518,9808,610222129,610422115,610422119,
     630222107,630222109,630222113,630222119,630222129,630322103,630322105,630322109,630322115,
     650222105,650222109,650222115,650222119,650222129,650222139,
     650322109,650322115,650322119,650322123,690222109};
-constexpr int mpIds[]={9758,1108052,610220502,610220503,610220505,610220507,610220508,
+constexpr int mpIds[]={
+    920130291,920130600,920130608,
+    9758,1108052,610220502,610220503,610220505,610220507,610220508,
     610220510,610220513,610220515,610320510,610320515,
     690220504,690220505,690220506,690220507,690220508,690220510,690220515};
 // Only used as equality keys by QbArtBase::isInvokeConditionByTrigger.
 constexpr int shieldTrigger=0x4d01,mpTrigger=0x4d02;
 constexpr int keepIds[]={610220900,610320900,610420900,620220900,620320900,630220900,630320900,690220900};
-constexpr int superiorIds[]={610220700,610320700,630220700};
-constexpr int reflectIds[]={630222501,630222502,630322501,9799};
+constexpr int superiorIds[]={
+    8227,
+    610220700,610320700,630220700};
+constexpr int reflectIds[]={
+    920130630,920130634,
+    630222501,630222502,630322501,9799};
 constexpr int keepTrigger=0x4d03,superiorTrigger=0x4d04,reflectTrigger=0x4d05;
 // Only arm the IDs confirmed in this battle's response. Other Blast bonuses
 // must keep their engine trigger even when a superior art is also equipped.
@@ -67,9 +78,11 @@ static void setTrigger(Obj art,int value){
 
 static int hitAmount(Obj art,int shieldId=0){
     float amount=entry<float(*)(Obj,float)>(0x189758)(art,1000.f);
-    // Two enemy skills have a 20M barrier. A per-hit cap is not a pool cap.
-    if((shieldId==8074||shieldId==8123)&&amount==20000000.f)return 20000000;
-    return amount>0&&amount<=1000000?int(std::lround(amount)):0;
+    // A restored act can carry any remaining amount up to its original pool.
+    const int limit=(shieldId==8074||shieldId==8123)?20000000:
+        (shieldId==920130631||shieldId==8188)?10000000:
+        (shieldId==920130485||shieldId==9898||shieldId==8190)?5000000:1000000;
+    return amount>0&&amount<=float(limit)?int(std::lround(amount)):0;
 }
 
 // Same vector ownership as QbLogicAttack. Qb selects enabled passives,
@@ -124,15 +137,26 @@ static bool superior36(Obj unit,EffectQuery36 query){
     }
     return present;
 }
-__attribute__((noinline)) static Obj ticketUnit(Obj ticket){
+// Space in the caller's stack frame, valid only at the one marked return
+// address. The stock QbTicket::getUnit reads x0 and ignores x1. Other
+// callers of that getter have no step and must never dereference x1.
+struct DamageStep532 {
+    Obj target,result;
+    float power,elementRate,flat;
+};
+static_assert(offsetof(DamageStep532,power)==16&&offsetof(DamageStep532,elementRate)==20&&
+              offsetof(DamageStep532,flat)==24&&sizeof(DamageStep532)==32);
+static void prepareDamage532(DamageStep532& step,int alignment);
+__attribute__((noinline)) static Obj ticketUnit(Obj ticket,DamageStep532 *step){
     Obj unit=get(ticket,0x23d24);
-    if(__builtin_return_address(0)==image+0x2be454){
+    const auto caller=__builtin_return_address(0);
+    if(caller==image+0x2bf658){
+        if(unit&&haveModifiers)prepareDamage532(*step,number(unit,0xbc9c0));
+    }else if(caller==image+0x2be454){
         attack.element=unit?number(unit,0xbc9c0):0;
         attack.superior=false;
         if(haveSuperior&&unit){
-            Obj scene=model();
-            if(scene&&!entry<bool(*)(Obj)>(0x12128c)(scene))
-                attack.superior=superior36(unit,entry<EffectQuery36>(0x23e0a4));
+            attack.superior=superior36(unit,entry<EffectQuery36>(0x23e0a4));
         }
     }
     return unit;
@@ -171,24 +195,64 @@ template<class Visit> static void eachAct(Obj unit,Visit visit){
         if(Obj art=get(act,0x1460d8))visit(act,number(art,0x11dcb4));
     }
 }
-static int adjustedDamage(Obj unit,int damage){
+static const char* weaknessCue532(int alignment){
+    // Android's alignment table, using the equivalent CN quest aliases.
+    // Water is still handled by the original getBuffValue(15) branch.
+    switch(alignment){
+        case 1:return "resource/image_native/effect/quest/ef_art1127.vfxb";
+        case 3:return "resource/image_native/effect/quest/ef_art1124.vfxb";
+        case 4:return "resource/image_native/effect/quest/ef_art1117.vfxb";
+        case 5:return "resource/image_native/effect/quest/ef_art1118.vfxb";
+        default:return nullptr;
+    }
+}
+// CN DamageUpBad::getSparkGearFileNameUpper (build 92, 0x2b60e4).
+// Keep the same layer as CN if the Android-only lower cue is unavailable.
+constexpr const char *nativeBadCue532="resource/image_native/effect/quest/ef_art1324.vfxb";
+static bool checkedBadCue532=false;
+static const char* badCue532=nullptr;
+static const char* badHitCue532(){
+    if(!checkedBadCue532){
+        const auto exists=entry<bool(*)(const char*)>(0xc4068);
+        for(const char* path:{"resource/image_native/effect/quest/ef_art1343.vfxb",
+                              "resource/image_native/effect/quest_v2/ef_art1343.vfxb"}){
+            if(exists(path)){badCue532=path;break;}
+        }
+        checkedBadCue532=true;
+    }
+    return badCue532;
+}
+static void prepareDamage532(DamageStep532& step,int alignment){
+    Obj unit=get(step.target,0x23a0a0);
+    if(!unit)return;
     int weak=0,bad=0,flat=0;
     eachAct(unit,[&](Obj,int key){
         auto m=modifier(key);
         if(!m)return;
         if(m->element<0)bad=std::max(bad,m->amount);
         else if(!m->element)flat+=m->amount;
-        else if(m->element==attack.element)weak+=m->amount;
+        else if(m->element==alignment)weak+=m->amount;
     });
-    if(!weak&&!bad&&!flat)return damage;
-    // CN exposes the rounded result here. Keep its arena scaling and floor,
-    // reapply its upper limit, then let the shield absorb the combined hit.
-    float value=float(damage);
-    // Android condition (16,1) contributes one bit to the bad-type
-    // count, regardless of stacks. Its neutral CN debuff has no such bit.
-    if(bad)value*=magia_effects::byBadType(bad,number(unit,0x23a82c)+1);
-    value*=magia_effects::elementalWeakness(-weak);
-    return int(std::lround(std::min(9999999.f,magia_effects::extraDamage(value,flat))));
+    // The native condition mask already includes DAMAGE_UP_BAD_NUM. Use
+    // its strongest live instance once, before either weakness multiplier.
+    if(bad){
+        int types=number(unit,0x23a82c);
+        if(types>0){
+            step.power*=magia_effects::byBadType(bad,types);
+            const char* cue=step.result?badHitCue532():nullptr;
+            if(step.result)entry<void(*)(Obj,const char*,const char*,int,int)>(0x1bbc64)(
+                step.result,cue,cue?nullptr:nativeBadCue532,80,13);
+        }
+    }
+    if(weak){
+        step.elementRate=magia_effects::elementalWeakness(-weak);
+        const char* cue=weaknessCue532(alignment);
+        if(cue&&step.result)entry<void(*)(Obj,const char*,const char*,int,int)>(0x1bbc64)(
+            step.result,nullptr,cue,80,0);
+    }
+    // calcDamageByPower applies this after arena scaling and before its
+    // own cap, random floor and sole nearest-with-ties-away rounding.
+    if(flat)step.flat=magia_effects::extraDamage(0.f,flat);
 }
 
 struct Reflection {
@@ -197,7 +261,7 @@ struct Reflection {
 };
 static std::vector<Reflection> reflections;
 // Android applyArtActOpposeDirect picks the first highest-param live
-// REFLECT_DEBUFF after the target's resistance check. These four casts are
+// REFLECT_DEBUFF after the target's resistance check. These casts are
 // all active statuses. Do not re-roll them via the passive trigger list.
 struct ReflectChoice531 {
     Obj act=nullptr;
@@ -208,7 +272,7 @@ struct ReflectChoice531 {
         switch(key){
             case 630222501:case 630322501:break;
             case 630222502:amount=2;break;
-            case 9799:priority=1;amount=3;break;
+            case 920130630:case 920130634:case 9799:priority=1;amount=3;break;
             default:return;
         }
         if(!candidate||!unit||priority<=rank)return;
@@ -240,8 +304,16 @@ static magia_effects::Destination reflect(Obj target,bool alive){
     ReflectChoice531 best;
     eachAct(target,[&](Obj act,int key){
         for(int k:reflectIds)if(k==key){
-            if(number(get(act,0x1460d8),0x11dec8)==reflectTrigger)
-                best.consider(act,entry<Skill(*)(Obj)>(0x1460b0)(act),key);
+            Obj art=get(act,0x1460d8);
+            if(art&&number(art,0x11dec8)==reflectTrigger){
+                // The saved active copy can already have fewer charges
+                // than the cast template. Never replenish it on a rescan.
+                const int amount=hitAmount(art);
+                if(amount>0){
+                    best.consider(act,entry<Skill(*)(Obj)>(0x1460b0)(act),key);
+                    if(best.act==act)best.charges=std::min(best.charges,amount);
+                }
+            }
             break;
         }
     });
@@ -257,17 +329,102 @@ static magia_effects::Destination reflect(Obj target,bool alive){
     return dest;
 }
 
+// CN92 condition identity consists of two int32_t fields. Keep Android's
+// actual (16,1) pair for resistance, exact immunity, expiry, dispel and
+// QbSaveArtBase112. (14,1) is reserved by CN for IGNORE/DEBUFF.
+struct Condition532 { int id,group; };
+constexpr Condition532 byAilment532{16,1},countBit532{0,1};
+static bool byAilmentId532(int id){
+    const auto m=modifier(id);
+    return m&&m->element<0;
+}
+static const Condition532* countCondition532(const Condition532* value){
+    // CN's condition-bit index 16 already means DamageDown (2,2).
+    // Bit 0 is enabled but never assigned to any native status. Only the
+    // mask builder sees the zero; detachArtActConditionBad skips zero IDs.
+    return value->id==byAilment532.id&&value->group==1?&countBit532:value;
+}
+__attribute__((noinline)) static const Condition532* getCondition532(Obj art){
+    auto value=entry<const Condition532*(*)(Obj)>(0x11deb8)(art);
+    return __builtin_return_address(0)==image+0x23af4c?countCondition532(value):value;
+}
+
+// This CN92 QbArtBehaviorBad subtype supplies the status icon and cue.
+// QbArtBase owns its behavior. No status or per-target state lives here.
+// The base and condition fields must stay at offsets 8 and 16 respectively.
+struct BadNumber532 final {
+    Obj base;
+    Condition532 condition=byAilment532;
+    explicit BadNumber532(Obj art):base(art){}
+    virtual ~BadNumber532()=default;
+    virtual void resolve(Obj ticket){entry<void(*)(Obj,Obj)>(0x2690a4)(this,ticket);}
+    virtual bool invoke(Obj,Obj,Skill,int){return false;}
+    // prepareDamage532 owns the hit cue once, even for overlapping casts.
+    virtual void applyResult(Obj){}
+    virtual int scanTarget(int type,Obj caster){
+        return entry<int(*)(Obj,int,Obj)>(0x269188)(this,type,caster);
+    }
+    virtual bool scanAuto(Obj,Obj){return false;}
+    virtual const char* gear(){
+        auto exists=entry<bool(*)(const char*)>(0xc4068);
+        for(auto path:{"resource/image_native/effect/quest/ef_art1344.vfxb",
+                       "resource/image_native/effect/quest_v2/ef_art1344.vfxb"})
+            if(exists(path))return path;
+        return nullptr;
+    }
+    virtual const char* invoked(){return nullptr;}
+    virtual const char* upper(){return gear()?nullptr:nativeBadCue532;}
+    virtual int priority(){return 11;}
+    virtual Obj autoplay(){return entry<Obj(*)(Obj)>(0x269194)(this);}
+    // Even if Android's frame 89 is installed, CN's player/enemy detail
+    // panels index StatusInfoNameTable[icon*2] without bounds checks.
+    // Use the native DamageUpBad entry (47) within the 0..76 table.
+    virtual int icon(){return 47;}
+    virtual int seResolved(){return 80;}
+    virtual int seInvoked(){return -1;}
+    virtual bool immobile(){return false;}
+    virtual bool lostHp(){return false;}
+    virtual int recordStatus(){return 13;}
+};
+static_assert(sizeof(Condition532)==8&&sizeof(BadNumber532)==24,"CN92 condition layout");
+
+static void setBehavior532(Obj art,Obj behavior){
+    // QbArtBehaviorUtility::regist calls this same setter for fresh skills,
+    // per-target QbArtAct copies and unpacked saves. The native code-6
+    // factory has no class for condition 14 or 16 and supplies nullptr.
+    const int code=number(art,0x11dcbc);
+    if(code==6||code==16){
+        const int key=number(art,0x11dcb4);
+        auto field=entry<Condition532*(*)(Obj)>(0x11deb8)(art);
+        if(field->group==1&&(field->id==14||field->id==byAilment532.id)){
+            if(code==6&&!behavior&&byAilmentId532(key)){
+                behavior=new(std::nothrow) BadNumber532(art);
+                if(behavior){
+                    std::memcpy(field,&byAilment532,sizeof byAilment532);
+                    haveModifiers=true;
+                }
+            }else if(code==16&&behavior&&key>=1800000100&&key<=1800000110){
+                // QbArtBehaviorIgnore stores a private copy in its constructor.
+                // Update only the additional member of the blanket guard.
+                Obj type,owner;
+                std::memcpy(&type,behavior,sizeof type);
+                std::memcpy(&owner,static_cast<unsigned char*>(behavior)+8,sizeof owner);
+                if(type==image+0xf75188&&owner==art){
+                    std::memcpy(field,&byAilment532,sizeof byAilment532);
+                    std::memcpy(static_cast<unsigned char*>(behavior)+16,&byAilment532,sizeof byAilment532);
+                }
+            }
+        }
+    }
+    entry<void(*)(Obj,Obj)>(0x11dee0)(art,behavior);
+}
+
 static void resolveDebuff(Obj behavior,Obj ticket){
     Obj art=nullptr;
     std::memcpy(&art,static_cast<unsigned char*>(behavior)+sizeof(Obj),sizeof art);
     int key=art?number(art,0x11dcb4):0;
     const auto m=modifier(key);
     if(m)haveModifiers=true;
-    if(m&&m->element<0){
-        // Ask Qb to roll the bad-condition rate (including resistance).
-        entry<void(*)(Obj,Obj,bool)>(0xf1b6c)(ticket,art,true);
-        return;
-    }
     auto native=entry<void(*)(Obj,Obj)>(0x2b634c);
     Obj source=haveReflect?get(ticket,0x23d24):nullptr;
     if(!source||!key||!entry<bool(*)(Obj)>(0x189b90)(art)){native(behavior,ticket);return;}
@@ -312,6 +469,8 @@ static void resolveDebuff(Obj behavior,Obj ticket){
 }
 
 static void resetHits(){
+    checkedBadCue532=false;
+    badCue532=nullptr;
     shields.clear();
     reflections.clear();
     attack={};
@@ -445,11 +604,8 @@ static Obj body(Obj result){return get(get(result,0x1bbd8c),0x23a0a0);}
 // survival clamp, HP costs and later UI refreshes cannot consume a hit.
 __attribute__((noinline)) static void setDamage(Obj result,int damage){
     auto caller=__builtin_return_address(0);
-    if((haveModifiers||haveShield)&&damage>0&&(caller==image+0x2bd614||caller==image+0x2c1158)){
-        if(Obj unit=body(result)){
-            if(haveModifiers)damage=adjustedDamage(unit,damage);
-            if(haveShield)damage=barrier(unit,damage,nullptr);
-        }
+    if(haveShield&&damage>0&&(caller==image+0x2bd614||caller==image+0x2c1158)){
+        if(Obj unit=body(result))damage=barrier(unit,damage,nullptr);
     }
     entry<Setter>(0x1bbdcc)(result,damage);
 }

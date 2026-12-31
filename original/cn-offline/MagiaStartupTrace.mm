@@ -335,6 +335,7 @@ extern "C" BOOL magiaProbe251(NSArray<NSString *> *paths) {
 }
 
 #include "MagiaHitSkills.hpp"
+#include "MagiaResume532.hpp"
 void mgactive::reportSuperior36(int state) {
     if(state>=2){
         magiaStage(@"battle",@"superior_path53",YES,state==2?@"trigger":state==3?@"ordinary":@"enhanced");
@@ -363,9 +364,11 @@ void mgactive::reportHit(HitNotice event,int value) {
 // Never change page permissions or executable instructions.
 // Discovery must not modify the dispatch table. Revalidate ownership before
 // each transition, including restoration when the native battle closes.
-enum Hit35 { Barrier35=1, Mp35=2, Keep35=4, Superior35=8, Reflect35=16, Modifier35=32 };
+enum Hit35 { Barrier35=1, Mp35=2, Keep35=4, Superior35=8, Reflect35=16, Modifier35=32, Bad532=64, Save532=128 };
 static int hitMask35(id mapping){
-    if([mapping isKindOfClass:NSDictionary.class])return Modifier35;
+    if([mapping isKindOfClass:NSDictionary.class])
+        return [mapping[@"sub"] isEqual:@"DAMAGE_UP_BAD_NUM"]?Bad532:Modifier35;
+    if([mapping isEqual:@"GUARD_BAD532"])return Bad532;
     if([mapping isEqual:@"BARRIER"])return Barrier35;
     if([mapping isEqual:@"MP_PLUS_DAMAGED"])return Mp35;
     if([mapping isEqual:@"NO_COST_CHARGE"])return Keep35;
@@ -384,8 +387,34 @@ static NSDictionary *hitDispatch34(int enable) {
         unsigned op=0;
         if(!field((uintptr_t)image,call,op)||op!=0xd63f0100)return available;
     }
+    const unsigned roundSites[][2]={{0x23d24,0xf9400c00},{0x2bf5c8,0x1400001e},
+        {0x2bf5d8,0x2d4a33eb},{0x2bf640,0x910103e1},{0x2bf644,0xa9005436},
+        {0x2bf64c,0x2d02302b},{0x2bf650,0xb900183f},{0x2bf654,0xd63f0100},
+        {0x2bf658,0x17ffffdd},{0x2bf69c,0xbd405be1},{0x2bf6a0,0x1e212800},{0x2bf710,0x1e264128}};
+    const unsigned saveSites[][2]={{0x1880c0,0x79000928},{0x1882a0,0x97fef55d},
+        {0x11ca64,0xb9001128},{0x11cae4,0xb9001b20},{0x11cc18,0xb9401397},{0x11cca0,0x97ff5657},
+        {0x244aa0,0xd63f0100},{0x245620,0xd63f0120},{0x1416d4,0x97fb8d2b},{0x141684,0xaa048035},{0x1416c4,0x2a1503e1},{0x1416d8,0xcb558001},
+        {0x1416e8,0xd63f0100},{0x140cb4,0xa9be4ff4},{0x140e10,0xd10103ff},{0x140ddc,0xa9be4ff4}};
+    const unsigned badSites[][2]={{0xf2718,0xf9404902},{0xf272c,0xd61f0040},
+        {0xf27e4,0x54000d08},{0xf2984,0xd2800014},{0xf2988,0x17ffff63},{0x2690a4,0xa9bd57f6},
+        {0x269188,0xf9400401},{0x269194,0xa9be4ff4},{0x11f2f0,0xf9000a68},{0x11deb8,0x9102a000},
+        {0x237c04,0xb240b508},{0x1c6370,0x34000108},{0x11cca0,0x97ff5657},{0x23af40,0xf9403508},
+        {0x23af48,0xd63f0100},{0xc4068,0xd101c3ff},{0x2b60dc,0x528005e0}};
+    const auto matches=[](const auto &sites){
+        for(const auto &site:sites){
+            unsigned op=0;
+            if(!field((uintptr_t)image,site[0],op)||op!=site[1])return false;
+        }
+        return true;
+    };
+    if(!matches(roundSites)||!matches(saveSites)||!matches(badSites))return available;
     struct Dispatch { unsigned slot,original; uintptr_t handler; };
     Dispatch slots[]={
+        {0xf82f18,0x185598,(uintptr_t)mgactive::afterSave532},
+        {0xf83ac8,0x187fd8,(uintptr_t)mgactive::packAct532},
+        {0xf83ad0,0x1881a0,(uintptr_t)mgactive::unpackAct532},
+        {0xf750a8,0x11dee0,(uintptr_t)mgactive::setBehavior532},
+        {0xf75080,0x11deb8,(uintptr_t)mgactive::getCondition532},
         {0xf75098,0x11ded0,(uintptr_t)mgactive::setTrigger},
         {0xf87ba0,0x1bbdcc,(uintptr_t)mgactive::setDamage},
         {0xf87bc0,0x1bbdec,(uintptr_t)mgactive::setGaugeMp},
@@ -422,14 +451,19 @@ static NSDictionary *hitDispatch34(int enable) {
     // Match handlers, not table order. A single passive must not replace
     // unrelated ticket, gauge, targeting or debuff methods for the whole scene.
     const auto selected=[](const Dispatch &d,int mask)->bool{
-        if(d.handler==(uintptr_t)mgactive::setTrigger)return mask&~Modifier35;
-        if(d.handler==(uintptr_t)mgactive::setDamage)return mask&(Barrier35|Modifier35);
+        if(d.handler==(uintptr_t)mgactive::afterSave532)return mask&Save532;
+        if(d.handler==(uintptr_t)mgactive::packAct532||d.handler==(uintptr_t)mgactive::unpackAct532)
+            return mask&(Barrier35|Reflect35);
+        if(d.handler==(uintptr_t)mgactive::setBehavior532||d.handler==(uintptr_t)mgactive::getCondition532)
+            return mask&Bad532;
+        if(d.handler==(uintptr_t)mgactive::setTrigger)return mask&(Barrier35|Mp35|Keep35|Superior35|Reflect35);
+        if(d.handler==(uintptr_t)mgactive::setDamage)return mask&Barrier35;
         if(d.handler==(uintptr_t)mgactive::setGaugeMp||d.handler==(uintptr_t)mgactive::setEffectValueMp)
             return mask&Mp35;
         if(d.handler==(uintptr_t)mgactive::resolveBlast)return mask&Barrier35;
         if(d.handler==(uintptr_t)mgactive::discType)return mask&Keep35;
         if(d.handler==(uintptr_t)mgactive::combatAlignment)return mask&Superior35;
-        if(d.handler==(uintptr_t)mgactive::ticketUnit)return mask&(Superior35|Modifier35);
+        if(d.handler==(uintptr_t)mgactive::ticketUnit)return mask&(Superior35|Modifier35|Bad532);
         if(d.handler==(uintptr_t)mgactive::resolveDebuff)return mask&(Reflect35|Modifier35);
         return false;
     };
@@ -482,9 +516,9 @@ static NSDictionary *hitDispatch34(int enable) {
         {0x19601c,0xf9404108},{0x196024,0x52800141},{0x11dcb4,0xb9400c00},
         {0x23e0a4,0xd10203ff},{0x23e2dc,0x6b15001f},{0x12128c,0xb9404008},
         {0x2be660,0x97fdf494},{0x2beb10,0x97f98be2},{0x23b8e0,0x340000a0},
-        {0x23b8f4,0x7100001f},{0x23b914,0x540000e1},{0x23b918,0x71414c5f},
-        {0x23b91c,0x540000c1},{0x23b920,0x52800021},{0x23b924,0x52800062},
-        {0x23b928,0x14000003}};
+        {0x23b8f4,0x7100001f},{0x23b914,0x52800a69},{0x23b918,0x4b093049},
+        {0x23b91c,0x35000069},{0x23b920,0x52800021},{0x23b924,0x52800062},
+        {0x23b928,0x54000041},{0x23b92c,0x14000002},{0x23b930,0x17fb9897},{0x23b934,0x17fb9859}};
     bool superiorOK=true;
     for(const auto &site:superiorSites){
         unsigned op=0;
@@ -493,6 +527,7 @@ static NSDictionary *hitDispatch34(int enable) {
     if(superiorOK){
         for(int key:superiorIds)ids[@(key).stringValue]=@"IMITATE_ATTRIBUTE";
     }else if(enable>0&&(enable&Superior35))return available;
+    for(int key=1800000100;key<=1800000110;++key)ids[@(key).stringValue]=@"GUARD_BAD532";
     for(int key:reflectIds)ids[@(key).stringValue]=@"REFLECT_DEBUFF";
     for(const auto &m:modifiers)
         ids[@(m.key).stringValue]=@{@"sub":[NSString stringWithUTF8String:m.sub],@"effect":@(m.amount)};
@@ -532,21 +567,59 @@ extern "C" BOOL magiaActiveSkillsAvailable(void) {
     return YES;
 }
 
+// Only the native serializer owns balances. Keep a small receipt for the
+// one account save, never the Qb model, JSON reply, or pointers to units.
+static NSString *const receiptKey532=@"mg.nativeCheckpoint.532";
+static NSDictionary *current532;
+void mgactive::didSave532(){
+    @synchronized([NSUserDefaults class]){
+        if(current532){
+            [[NSUserDefaults standardUserDefaults] setObject:current532 forKey:receiptKey532];
+            magiaStage(@"battle",@"checkpoint532",YES,@"written");
+        }
+    }
+}
+static NSDictionary *receipt532(NSDictionary *body,int mask,unsigned superior){
+    NSDictionary *web=body[@"webData"];
+    if(![web isKindOfClass:NSDictionary.class])return nil;
+    NSArray *rows=web[@"userQuestBattleResultList"];
+    NSDictionary *user=web[@"gameUser"];
+    if(![rows isKindOfClass:NSArray.class]||rows.count!=1||![rows[0] isKindOfClass:NSDictionary.class]||
+       ![user isKindOfClass:NSDictionary.class])return nil;
+    NSDictionary *r=rows[0],*q=r[@"questBattle"];
+    id qid=r[@"id"],uid=r[@"userId"],quest=r[@"questBattleId"];
+    if(!quest&&[q isKindOfClass:NSDictionary.class])quest=q[@"questBattleId"];
+    if(![qid isKindOfClass:NSString.class]||![qid isEqual:user[@"userQuestBattleResultId"]]||
+       ![uid isKindOfClass:NSString.class]||(user[@"userId"]&&![uid isEqual:user[@"userId"]])||
+       ![quest isKindOfClass:NSNumber.class]||
+       ![r[@"questBattleStatus"] isEqual:@"LOTTERY"])return nil;
+    NSMutableArray *units=[NSMutableArray array];
+    for(NSDictionary *u in body[@"playerList"]){
+        if(![u isKindOfClass:NSDictionary.class])return nil;
+        for(NSString *field in @[@"pos",@"cardId",@"hp"])
+            if(![u[field] isKindOfClass:NSNumber.class])return nil;
+        [units addObject:@[u[@"pos"],u[@"cardId"],u[@"hp"]]];
+    }
+    if(!units.count)return nil;
+    return @{@"id":qid,@"quest":quest,@"user":uid,@"units":units,@"mask":@(mask),@"superior":@(superior)};
+}
 static unsigned activeGeneration;
 // The web reply precedes Qb's unit construction. Retry only during setup,
 // without retaining a camp, unit, art or ticket between main queue turns.
 static void installSkills(NSMutableArray *pending,unsigned token,int tries) {
     if(token!=activeGeneration||!pending.count)return;
-    mgactive::members(mgactive::get(mgactive::model(),0x1223ac),[&](mgactive::Obj unit){
-        int charId=mgactive::number(unit,0xbc900);
-        for(NSArray *row in [pending copy]){
-            if([row[0] intValue]!=charId)continue;
-            int skillId=[row[1] intValue];
-            if(!mgactive::bind(unit,skillId,[row[2] intValue],[row[3] intValue]))continue;
-            [pending removeObject:row];
-            magiaStage(@"battle",@"active_bind",YES,[NSString stringWithFormat:@"char=%d skill=%d",charId,skillId]);
-        }
-    });
+    for(int side=0;side<2&&pending.count;++side){
+        mgactive::members(mgactive::get(mgactive::model(),side?0x1223b4:0x1223ac),[&](mgactive::Obj unit){
+            int charId=mgactive::number(unit,0xbc900);
+            for(NSArray *row in [pending copy]){
+                if([row[4] intValue]!=side||[row[0] intValue]!=charId)continue;
+                int skillId=[row[1] intValue];
+                if(!mgactive::bind(unit,skillId,[row[2] intValue],[row[3] intValue]))continue;
+                [pending removeObject:row];
+                magiaStage(@"battle",@"active_bind",YES,[NSString stringWithFormat:@"char=%d skill=%d",charId,skillId]);
+            }
+        });
+    }
     if(!pending.count)return;
     if(!tries){magiaStage(@"battle",@"active_bind",NO,[pending description]);return;}
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
@@ -560,6 +633,7 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
         return NO;
     }
     unsigned token=++activeGeneration;
+    @synchronized([NSUserDefaults class]){current532=nil;}
     mgactive::resetHits();
     if(!mgactive::image)return !response;
     if(!response){hitDispatch34(0);return YES;}
@@ -574,11 +648,21 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
     // Use the capabilities given to this WebKit request. A later failed
     // lookup must not make an already projected Blast marker look native.
     int needHits=0;
+    bool badPower=false;
     unsigned superior=0;
     for(NSDictionary *art in body[@"artList"]){
         if(![art isKindOfClass:NSDictionary.class]||![art[@"artId"] isKindOfClass:NSNumber.class])continue;
         id mapping=offered[[art[@"artId"] stringValue]];
         if(!mapping)continue;
+        if(hitMask35(mapping)==Bad532){
+            const BOOL guard=[mapping isEqual:@"GUARD_BAD532"];
+            if(![art[@"sub"] isEqual:@"DEBUFF"]||![art[@"code"] isEqual:(guard?@"IGNORE":@"CONDITION_BAD")]||
+               ![(art[@"growPoint"]?:@0) isEqual:@0]||
+               (guard?![art[@"rate"] isEqual:@1000]:![art[@"effect"] isEqual:mapping[@"effect"]]))return NO;
+            if(!guard)badPower=true;
+            needHits|=Bad532;
+            continue;
+        }
         if(([mapping isKindOfClass:NSString.class]&&[art[@"code"] isEqual:@"CONDITION_GOOD"]&&
             [art[@"sub"] isEqual:@"MP_PLUS_BLAST"])||
            ([mapping isKindOfClass:NSDictionary.class]&&[art[@"code"] isEqual:@"DEBUFF"]&&
@@ -592,7 +676,7 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
             if(hitMask35(mapping)==Superior35){
                 int key=[art[@"artId"] intValue];
                 if(![art[@"effect"] isEqual:@1]||![art[@"growPoint"] isEqual:@0]||
-                   ![art[@"rate"] isEqual:@1000]||![art[@"turn"] isEqual:@(key==630220700?3:1)]||
+                   ![art[@"rate"] isEqual:@1000]||![(art[@"turn"]?:@0) isEqual:@(key==8227?0:key==630220700?3:1)]||
                    ![art[@"target"] isEqual:(key==610320700?@"ALL":@"SELF")])return NO;
                 superior|=mgactive::superiorBit53(key);
             }
@@ -601,11 +685,17 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
         }
     }
     magiaStage(@"battle",@"dispatch37",YES,[NSString stringWithFormat:@"mask=%d arts=%lu",needHits,(unsigned long)[body[@"artList"] count]]);
-    NSDictionary *bound=hitDispatch34(needHits);
+    NSDictionary *stamp=offered.count?receipt532(body,needHits,superior):nil;
+    NSDictionary *bound=hitDispatch34(needHits|(stamp?Save532:0));
     if(needHits&&!bound.count){
         magiaStage(@"battle",@"dispatch34",NO,@"capabilities_changed");
         return NO;
     }
+    if(stamp&&bound.count){
+        @synchronized([NSUserDefaults class]){current532=stamp;}
+    }
+    // Unpacking an existing act does not replay its original cast.
+    mgactive::haveModifiers=badPower||(needHits&Modifier35)!=0;
     mgactive::superiorMask53=superior;
     if(superior)magiaStage(@"battle",@"superior53",YES,[NSString stringWithFormat:@"armed=%u",superior]);
     magiaStage(@"battle",@"dispatch34",YES,needHits?@"adapted":@"native");
@@ -621,13 +711,45 @@ extern "C" BOOL magiaActiveSkills(NSString *response,NSDictionary *offered) {
         NSNumber *marker=[@[@197700,@197701,@2203113] containsObject:key]?@310322601:
             [@[@201600,@201601,@1113113,@3902113,@1021113,@1121113,@1216113] containsObject:key]?@100022215:nil;
         if(!marker||![markers containsObject:marker]||![skill[@"artList"] containsObject:marker])continue;
-        for(NSDictionary *p in body[@"playerList"]){
-            if(![p isKindOfClass:NSDictionary.class]||![p[@"memoriaList"] isKindOfClass:NSArray.class]||
-               ![p[@"memoriaList"] containsObject:key]||![p[@"charId"] isKindOfClass:NSNumber.class]||
-               ![p[@"hp"] isKindOfClass:NSNumber.class])continue;
-            [pending addObject:@[p[@"charId"],key,marker,p[@"hp"]]];
-        }
+        auto collect=[&](NSArray *roster,int side){
+            for(NSDictionary *p in roster){
+                if(![p isKindOfClass:NSDictionary.class]||![p[@"memoriaList"] isKindOfClass:NSArray.class]||
+                   ![p[@"memoriaList"] containsObject:key]||![p[@"charId"] isKindOfClass:NSNumber.class]||
+                   ![p[@"hp"] isKindOfClass:NSNumber.class])continue;
+                [pending addObject:@[p[@"charId"],key,marker,p[@"hp"],@(side)]];
+            }
+        };
+        collect(body[@"playerList"],0);
+        NSArray *waves=body[@"waveList"];
+        if([waves isKindOfClass:NSArray.class]&&waves.count==1&&[waves[0] isKindOfClass:NSDictionary.class]&&
+           [waves[0][@"enemyList"] isKindOfClass:NSArray.class])collect(waves[0][@"enemyList"],1);
     }
     if(pending.count)dispatch_async(dispatch_get_main_queue(),^{installSkills(pending,token,300);});
     return YES;
+}
+
+extern "C" void magiaNewBattle532(void){
+    // Invalidate before the first write of a different battle, including a
+    // regular restart of the same reservation after an unreadable checkpoint.
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:receiptKey532];
+}
+extern "C" id magiaRestore532(NSDictionary *request){
+    if(!magiaActiveSkillsAvailable())return nil;
+    NSDictionary *saved=[[NSUserDefaults standardUserDefaults] dictionaryForKey:receiptKey532];
+    if(!saved||![saved[@"id"] isEqual:request[@"id"]]||![saved[@"quest"] isEqual:request[@"quest"]])return nil;
+    NSDictionary *offered=magiaHitSkills();
+    if(!offered.count)return nil;
+    if([request[@"op"] isEqual:@"probe"])return offered;
+    if(![request[@"op"] isEqual:@"arm"]||![request[@"response"] isKindOfClass:NSString.class])return nil;
+    // isExist loads and checks the current account file. getVersion alone
+    // may instead observe the previous contents of the manager's buffer.
+    using namespace mgactive;
+    Obj manager=entry<Obj(*)()>(0x140cb4)();
+    if(!manager||!entry<bool(*)(Obj)>(0x140e10)(manager)||number(manager,0x140ddc)!=1220)return nil;
+    if(!magiaActiveSkills(request[@"response"],offered)||![saved isEqual:current532]){
+        magiaActiveSkills(nil,nil);
+        return nil;
+    }
+    magiaStage(@"battle",@"checkpoint532",YES,@"armed");
+    return @1;
 }
