@@ -518,6 +518,16 @@
           for(const key of row.artList)used37.add(String(key));
           if(row.artList.length>10)trace('wide37',row.artList.length);
         }
+        // Only fold missing rank/width glyphs when the staged font contains
+        // every replacement character. Do not translate skill or save objects.
+        if(window.mgGlyphs57){
+          for(const field of ['name','description']){
+            const text=row[field];
+            if(typeof text!=='string')continue;
+            const label=text.replace(/[Ⅰ-Ⅻ！-～]/g,c=>window.mgGlyphs57[c]||c);
+            if(label!==text)row={...row,[field]:label};
+          }
+        }
         out[list].push(row);
       }
     }

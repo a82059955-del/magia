@@ -178,7 +178,7 @@ static MGImport51 importFiles51(NSURL *docs,NSURL *support) {
     return r;
 }
 
-static void finishImport43(NSURL *dst,MGImport51 r) {
+static void installImport43(NSURL *dst,MGImport51 r) {
     BOOL imported=r.moved||r.failed;
     int prepared;
     // Release the expanded native manifest before applying updates and
@@ -205,6 +205,11 @@ static void finishImport43(NSURL *dst,MGImport51 r) {
         failure51=@"无法确认资源版本。请检查存储空间和配套的 .mgpack 文件，完全关闭游戏后重新打开。";
     else if(!magiaPublish51(imported||refreshed||prepared==2))
         failure51=@"原生资源路径未准备完成。请检查设备存储空间和 madomagi 文件夹，完全关闭游戏后重新打开。";
+}
+static void finishImport43(NSURL *dst,MGImport51 r) {
+    installImport43(dst,r);
+    // Also drop incomplete working sets on a missing pack or failed update.
+    endProofs57();
 }
 static void importResources(void) {
     dispatch_group_async(updates43,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{ @autoreleasepool {

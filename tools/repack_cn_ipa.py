@@ -112,6 +112,12 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             web = Path(extra_dst)/'www/magica'
             stage_gallery50(web)
             stage_frontend50(web)
+            from cn_quest57 import stage_quest57
+            from cn_subquest57 import stage_subquest57
+            from cn_text57 import stage_text57
+            stage_quest57(web)
+            stage_subquest57(web)
+            stage_text57(web)
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')

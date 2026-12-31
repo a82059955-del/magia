@@ -21,6 +21,8 @@ static NSString *digest43(NSData *data) {
     return [NSString stringWithUTF8String:hex];
 }
 
+#include "MagiaVerify57.h"
+
 // Refuse links, non-directories, and paths outside the packaged data families.
 static BOOL parents43(NSString *base,NSString *rel) {
     if (!( [rel hasPrefix:@"resource/"] || [rel hasPrefix:@"magica/resource/"] ||
@@ -113,11 +115,26 @@ static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
             BOOL bundled=!exists&&[fm fileExistsAtPath:source];
             if([policy isEqual:@"missing"]&&(exists||bundled)){kept++;continue;}
             if([policy isEqual:@"exact"]&&!exists&&!bundled){kept++;continue;}
+            MGProof57 proof;
+            BOOL record=newProofs57&&exists&&mg57proof(&proof,&st,[row[@"bytes"] longLongValue],wanted.UTF8String);
+            if(record&&reuseProof57(&proof)){kept++;continue;}
             if(exists || bundled){
                 NSData *old=[NSData dataWithContentsOfFile:source options:NSDataReadingMappedIfSafe error:NULL];
                 NSString *prior=digest43(old);
                 if(!prior){errors++;continue;}
-                if([prior isEqual:wanted] && exists){kept++;continue;}
+                if(record)reads57++;
+                if([prior isEqual:wanted] && exists){
+                    if(record){
+                        struct stat after;
+                        MGProof57 checked;
+                        if(lstat(dest.fileSystemRepresentation,&after)||
+                           !mg57proof(&checked,&after,st.st_size,wanted.UTF8String)||mg57compare(&proof,&checked)){
+                            errors++;continue;
+                        }
+                        [newProofs57 appendBytes:&proof length:sizeof proof];
+                    }
+                    kept++;continue;
+                }
                 BOOL known=[row[@"prior"] containsObject:prior]||[prior isEqual:wanted]||
                     (tracked&&exists&&[prior isEqual:published[key]]);
                 if([policy isEqual:@"motion"] && [rel hasSuffix:@"model.model3.json"]){

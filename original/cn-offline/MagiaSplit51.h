@@ -33,9 +33,19 @@ static NSString *hashFD51(int fd,off_t expected) {
     return [NSString stringWithUTF8String:hex];
 }
 static BOOL matches51(NSString *root,NSString *name,NSDictionary *row) {
-    int fd=mgOpen(root.fileSystemRepresentation,name.UTF8String,0);
+    int fd=mg57open(&readDirs57,root.fileSystemRepresentation,name.UTF8String);
     if(fd<0)return NO;
-    BOOL ok=[hashFD51(fd,[row[@"bytes"] longLongValue]) isEqual:row[@"sha"]];
+    struct stat before,after;
+    MGProof57 proof,checked;
+    off_t bytes=[row[@"bytes"] longLongValue];
+    NSString *sha=row[@"sha"];
+    BOOL ok=!fstat(fd,&before)&&mg57proof(&proof,&before,bytes,sha.UTF8String);
+    if(ok&&!reuseProof57(&proof)){
+        reads57++;
+        ok=[hashFD51(fd,bytes) isEqual:sha]&&!fstat(fd,&after)&&
+           mg57proof(&checked,&after,bytes,sha.UTF8String)&&!mg57compare(&proof,&checked);
+        if(ok)[newProofs57 appendBytes:&proof length:sizeof proof];
+    }
     close(fd);
     return ok;
 }
@@ -139,7 +149,7 @@ static BOOL installExternal55(NSString *base,NSString *original,NSDictionary *in
     NSMutableDictionary *next=[NSMutableDictionary dictionary];
     for(NSString *kind in @[@"native",@"web"]){
         NSDictionary *group=info[kind];
-        for(NSString *key in group) @autoreleasepool {
+        for(NSString *key in [group.allKeys sortedArrayUsingSelector:@selector(compare:)]) @autoreleasepool {
             NSDictionary *row=group[key];
             NSString *path=[kind isEqual:@"web"]?row[@"path"]:key;
             NSString *source=providers[path];
@@ -198,9 +208,10 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     if(!external)return fail51(@"无法打开外置资源目录。");
     struct stat stamp55;
     NSString *ledger=[state stringByAppendingPathComponent:@"external55.plist"];
-    if(!imported&&mg55regular(ledger.fileSystemRepresentation,&stamp55)==1&&
-       [previous[@"external"] isEqual:external]&&[previous[@"revision"] isEqual:revision]&&[previous[@"root"] isEqual:root]
-       &&[prior[@"root"] isEqual:root]&&[previous[@"plan"] isEqual:prior[@"revision"]]){
+    BOOL installed51=!imported&&mg55regular(ledger.fileSystemRepresentation,&stamp55)==1&&
+       [previous[@"external"] isEqual:external]&&[previous[@"root"] isEqual:root]&&
+       [prior[@"root"] isEqual:root]&&[previous[@"plan"] isEqual:prior[@"revision"]];
+    if(installed51&&[previous[@"revision"] isEqual:revision]){
         magiaStage(@"resource",@"resources51_cached",YES,revision);
         return 1;
     }
@@ -213,11 +224,17 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     if(unlink(receipt.fileSystemRepresentation)&&errno!=ENOENT)
         return fail51(@"无法刷新资源版本，请检查剩余空间。");
     NSMutableArray *missing=[NSMutableArray array];
-    if(!checklist51(base,web,info[@"checklist"],missing))
+    // A manifest-only change need not probe the 15 volumes again when the
+    // signed list and both installation receipts still agree. Any Files import
+    // invalidates these receipts before the first rename, even on interruption.
+    BOOL baseHit=installed51&&[previous[@"checklist"] isEqual:info[@"checklist"]];
+    if(!baseHit&&!checklist51(base,web,info[@"checklist"],missing))
         return fail51(@"IPA 基础资源索引损坏。");
     if(missing.count)
         return fail51([@"请补入 madomagi 中缺失或空的文件（最多列出 100 个）\n"
             stringByAppendingString:[missing componentsJoinedByString:@"\n"]]);
+    magiaStage(@"resource",@"base57_ready",YES,baseHit?@"cached=1":@"cached=0");
+    beginProofs57(state,root,external);
     for(NSString *kind in @[@"native",@"web",@"updates"])
         if(![info[kind] isKindOfClass:NSDictionary.class])return fail51(@"IPA 资源清单不完整。");
     NSDictionary *plan=[NSJSONSerialization JSONObjectWithData:planData options:0 error:NULL];
@@ -225,7 +242,7 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     NSMutableDictionary *sources=[NSMutableDictionary dictionary],*wanted=[NSMutableDictionary dictionary];
     for(NSString *kind in @[@"native",@"web",@"updates"]){
         NSDictionary *group=info[kind];
-        for(NSString *key in group) @autoreleasepool {
+        for(NSString *key in [group.allKeys sortedArrayUsingSelector:@selector(compare:)]) @autoreleasepool {
             NSDictionary *row=group[key];
             NSString *at=row[@"path"],*sha=row[@"sha"];
             BOOL update=[kind isEqual:@"updates"];
@@ -275,6 +292,7 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
             if(missing.count<100)[missing addObject:donor];
         }
     }
+    mg57close(&readDirs57);
     if(missing.count)return fail51([@"请从原 15 包恢复以下路径，文件内容与打包基准不同\n"
         stringByAppendingString:[missing componentsJoinedByString:@"\n"]]);
     if(wanted.count)extract51(cache,wanted);
@@ -290,7 +308,8 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     }
     if(!installExternal55(base,original,info,providers))
         return fail51(@"无法安装外置资源。请检查空间、文件类型和目录权限后重试。");
-    pendingStamp51=@{@"revision":revision,@"root":root,@"plan":info[@"plan"],@"external":external};
+    mg57close(&readDirs57);
+    pendingStamp51=@{@"checklist":info[@"checklist"],@"revision":revision,@"root":root,@"plan":info[@"plan"],@"external":external};
     mgSources51=sources;
     magiaStage(@"resource",@"resources51_verified",YES,revision);
     return 2;
@@ -323,6 +342,7 @@ static BOOL magiaFinish51(NSString *base) {
     }
     mgSources51=nil;
     if(![pendingStamp51 writeToFile:[state stringByAppendingPathComponent:@"verified51.plist"] atomically:YES])return NO;
+    saveProofs57(state,pendingStamp51);
     pendingStamp51=nil;
     unlink([docsPath51() stringByAppendingPathComponent:@"MagiaMissing51.txt"].fileSystemRepresentation);
     return YES;

@@ -691,6 +691,8 @@ BOOL magiaPublish51(BOOL changed) {
         magiaStage(@"resource",@"aliases51_saved",saved,[NSString stringWithFormat:@"mask=%u",mask]);
     }
     magiaStage(@"resource",@"aliases51_ready",YES,cached?@"cached=1":@"cached=0");
-    scheduleInventory51(changed,YES,cached);
+    // Gacha/mini materialization can dirty an alias directory without any
+    // imported files or alias writes. The web image roots are unrelated.
+    scheduleInventory51(changed,YES,cached||(!changed&&mask!=MGAll52));
     return YES;
 }

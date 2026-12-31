@@ -109,6 +109,16 @@ static inline void mg221walk(int src,int dst,int bundle,int family,int depth,int
     while((entry=readdir(d))){
         const char *name=entry->d_name;
         if(!mg221safe(name)||strlen(name)>128)continue;
+#ifdef DT_REG
+        // The flat anime directory can be touched once per battle. When
+        // readdir reports a regular source, skip its redundant metadata read.
+        // mg221link still checks the destination, and opens/validates the
+        // source with O_NOFOLLOW before repairing any missing alias.
+        if(family==2&&entry->d_type==DT_REG){
+            if(mg221type(family,name))mg221link(src,dst,bundle,name,r,texture);
+            continue;
+        }
+#endif
         struct stat st;
         if(fstatat(src,name,&st,AT_SYMLINK_NOFOLLOW)){r->failed++;continue;}
         if(S_ISDIR(st.st_mode)){

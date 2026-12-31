@@ -80,7 +80,7 @@ MENU = """ function recoveryMenu32(row,mirror){
    function show(confirm=false,error=''){
      if(page()!=='MyPage'){active=false;return}
      let app
-     try{app=window.require('backboneCommon')}catch{}
+     try{if(!window.require?.defined||window.require.defined('backboneCommon'))app=window.require('backboneCommon')}catch{}
      if(app?.g_popup_instance?.popupModel?.get?.('popupId')==='offlineBattleRecovery'){
        active=false
        return
