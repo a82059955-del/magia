@@ -16,6 +16,8 @@ extern "C" void magiaFileLog(NSString *fmt, ...);
 #include "MagiaBootSource.h"
 #include "MagiaVisibility.h"
 extern "C" NSString *magiaWebTicket(void);
+extern "C" BOOL magiaDeferBoot51(dispatch_block_t resume);
+extern "C" void magiaBootIssue51(NSString *reason);
 
 static BOOL localIndex(NSURL *url) {
     return [url.scheme isEqualToString:@"http"] && [url.host isEqualToString:@"127.0.0.1"] &&
@@ -593,10 +595,27 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     magiaStage(@"web",@"load_requested",YES,[NSString stringWithFormat:
         @"req=W%u kind=request game_index=%d top_page=%d query=%d",requestID,index,
         [req.URL.fragment isEqualToString:@"/TopPage"],req.URL.query!=nil]);
+    // The local WK request times out after 60 seconds. Start that timer
+    // only after import, including the first installation of legacy aliases.
+    // A subsequent navigation on this view supersedes the deferred one.
+    static char deferred51;
+    objc_setAssociatedObject(self,&deferred51,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!index) return realLoadRequest(self,sel,req);
+    __weak WKWebView *pendingView=self;
+    NSURLRequest *pendingRequest=[req copy];
+    NSObject *token=[NSObject new];
+    if(magiaDeferBoot51(^{
+        WKWebView *current=pendingView;
+        if(current&&objc_getAssociatedObject(current,&deferred51)==token)
+            spyLoadRequest(current,sel,pendingRequest);
+    })){
+        objc_setAssociatedObject(self,&deferred51,token,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return nil;
+    }
     NSString *ticket=magiaWebTicket();
     if (!ticket) {
         magiaStage(@"web",@"index_navigation",NO,@"listener_unavailable");
+        magiaBootIssue51(@"无法启动本地页面服务。请完全关闭游戏后重新打开。");
         return nil;
     }
     NSURLComponents *dest=[NSURLComponents componentsWithString:@MAGIA_WEB_ORIGIN @"/magica/index.html"];
@@ -625,6 +644,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     questView=view;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);
+    if(!navigation)magiaBootIssue51(@"无法打开本地游戏页面。请完全关闭游戏后重新打开。");
     magiaStage(@"web",@"index_navigation",navigation!=nil,[NSString stringWithFormat:@"req=W%u local=1",requestID]);
     observeIndex(view,requestID,3);
     observeIndex(view,requestID,6);

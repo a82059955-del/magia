@@ -4,6 +4,49 @@
 #import <Foundation/Foundation.h>
 #import "MagiaHostRoute.h"
 #import "MagiaMaintenance.h"
+#import "MagiaResources.h"
+
+extern BOOL magiaEngineIsReady(void);
+
+// WKWebView uses magiaResourceOpen. The native HTTP/2 and URL loading
+// paths also need the exact signed web images removed from a split IPA.
+// Never expose arbitrary Documents files on these alternate transports.
+NSData *magiaSplitImage51(NSString *path,BOOL *managed) {
+    if(managed)*managed=NO;
+    if(![path hasPrefix:@"/magica/resource/image_web/"]||!magiaEngineIsReady())return nil;
+    static NSDictionary *images;
+    static NSString *support;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        NSString *plan=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/resources51.json"];
+        NSData *raw=[NSData dataWithContentsOfFile:plan];
+        if(!raw)return;
+        NSDictionary *info=[NSJSONSerialization JSONObjectWithData:raw options:0 error:NULL];
+        if(![info isKindOfClass:NSDictionary.class]||![info[@"web"] isKindOfClass:NSDictionary.class])return;
+        images=info[@"web"];
+        support=NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,YES).firstObject;
+    });
+    NSString *key=[path substringFromIndex:8];
+    NSDictionary *row=images[key];
+    if(![row[@"path"] isEqual:[path substringFromIndex:1]])return nil;
+    if(managed)*managed=YES;
+    int fd=mgWebOpen27(support.fileSystemRepresentation,0,key.UTF8String);
+    if(fd<0)return nil;
+    struct stat st;
+    NSMutableData *data=nil;
+    if(!fstat(fd,&st)&&st.st_size>0&&st.st_size<=16777216&&st.st_size==[row[@"bytes"] longLongValue]){
+        data=[NSMutableData dataWithLength:(NSUInteger)st.st_size];
+        NSUInteger done=0;
+        while(done<data.length){
+            ssize_t n=read(fd,(unsigned char *)data.mutableBytes+done,data.length-done);
+            if(n<0&&errno==EINTR)continue;
+            if(n<=0){data=nil;break;}
+            done+=(NSUInteger)n;
+        }
+    }
+    close(fd);
+    return data;
+}
 
 static BOOL isCNConfig(NSURLRequest *request) {
     NSURLComponents *url=[NSURLComponents componentsWithURL:request.URL resolvingAgainstBaseURL:YES];
@@ -69,7 +112,6 @@ static NSArray<NSString *> *deadHostSuffixes(void) {
 
 static int gReqSeq = 0;
 extern void magiaStage(NSString *stage, NSString *event, BOOL ok, NSString *detail);
-extern BOOL magiaEngineIsReady(void);
 extern BOOL magiaWebRootExists(void);
 
 - (void)startLoading {
@@ -187,7 +229,6 @@ extern BOOL magiaWebRootExists(void);
 - (void)answerStatic:(NSString *)path {
     NSString *rel = path;
     if ([rel isEqualToString:@"/magica"] || [rel isEqualToString:@"/magica/"]) rel = @"/magica/index.html";
-    NSString *file = rel;
     if (!gWebRoot) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:3
                                        userInfo:@{NSLocalizedDescriptionKey: @"web root missing"}];
@@ -197,10 +238,13 @@ extern BOOL magiaWebRootExists(void);
     }
     NSString *full = [gWebRoot stringByAppendingPathComponent:rel];
     BOOL isDir = NO;
+    BOOL managed=NO;
+    NSData *data=nil;
     if (![[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&isDir] || isDir) {
-        full = [gWebRoot stringByAppendingPathComponent:@"/magica/index.html"];
+        data=magiaSplitImage51(rel,&managed);
+        if(!managed)full = [gWebRoot stringByAppendingPathComponent:@"/magica/index.html"];
     }
-    NSData *data = [NSData dataWithContentsOfFile:full];
+    if(!managed)data = [NSData dataWithContentsOfFile:full];
     if (!data) {
         NSError *err = [NSError errorWithDomain:@"MagiaOffline" code:404
                                        userInfo:@{NSLocalizedDescriptionKey: [@"未找到静态资源: " stringByAppendingString:rel]}];
@@ -209,7 +253,8 @@ extern BOOL magiaWebRootExists(void);
         return;
     }
     NSString *mime = @"application/octet-stream";
-    if ([full hasSuffix:@".html"]) mime = @"text/html; charset=utf-8";
+    if (managed) mime = [rel.pathExtension.lowercaseString isEqual:@"png"] ? @"image/png" : @"image/jpeg";
+    else if ([full hasSuffix:@".html"]) mime = @"text/html; charset=utf-8";
     else if ([full hasSuffix:@".js"]) mime = @"application/javascript";
     else if ([full hasSuffix:@".json"]) mime = @"application/json";
     else if ([full hasSuffix:@".png"]) mime = @"image/png";
@@ -219,7 +264,7 @@ extern BOOL magiaWebRootExists(void);
                                                           statusCode:200
                                                          HTTPVersion:@"HTTP/1.1"
                                                         headerFields:@{@"Content-Type": mime}];
-    [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:NSURLCacheStorageAllowed];
+    [self.client URLProtocol:self didReceiveResponse:resp cacheStoragePolicy:managed?NSURLCacheStorageNotAllowed:NSURLCacheStorageAllowed];
     [self.client URLProtocol:self didLoadData:data];
     [self.client URLProtocolDidFinishLoading:self];
     magiaStage(@"url",@"finished",YES,[NSString stringWithFormat:@"req=U%d status=%ld",_traceID,(long)resp.statusCode]);

@@ -8,10 +8,11 @@
 import os
 from pathlib import Path
 import sys
+import tempfile
 import shutil
 import zipfile
 
-def native_backgrounds24(z,root,app):
+def native_backgrounds24(z,root,app,skip=()):
     # Only fill absent backgrounds from this package. Never change the extracted source.
     from pathlib import Path
     base=Path(app)/"offline-web/www/magica"
@@ -21,18 +22,36 @@ def native_backgrounds24(z,root,app):
             if image.suffix.lower() not in (".jpg",".png",".jpeg") or not image.is_file():continue
             if image.is_symlink() or base.resolve() not in image.resolve().parents:continue
             dest=(Path(app)/image.relative_to(base)).relative_to(root).as_posix()
-            if dest not in z.NameToInfo:z.write(image,dest)
+            if dest not in z.NameToInfo and dest not in skip:z.write(image,dest)
 
 def main():
     root, patched_bin, dylib, out = sys.argv[1:5]
+    if '--web-v31' not in sys.argv[6:]:
+        return repack(root,patched_bin,dylib,out)
+    # Do not write to the user's extracted app. Copy only the input tree.
+    # Exclude a previous build's staged web tree before copying its replacement.
+    with tempfile.TemporaryDirectory(prefix="cn51-",dir=Path(out).resolve().parent) as temp:
+        def ignore(directory,names):
+            p=Path(directory)
+            return ['offline-web'] if p.suffix=='.app' and p.parent.name=='Payload' else []
+        copied=Path(temp)/'app'
+        shutil.copytree(root,copied,symlinks=True,ignore=ignore)
+        return repack(str(copied),patched_bin,dylib,out)
+
+
+def repack(root,patched_bin,dylib,out):
     extra = sys.argv[5] if len(sys.argv) > 5 else None
     payload = os.path.join(root, 'Payload')
     apps = [d for d in os.listdir(payload) if d.endswith('.app')]
     if len(apps) != 1:
         raise SystemExit(f'预期唯一 .app，实际: {apps}')
     app = os.path.join(payload, apps[0])
+    if os.path.islink(payload) or os.path.islink(app):
+        raise ValueError('Linked app input')
     import plistlib
     plist_path = os.path.join(app, 'Info.plist')
+    if os.path.islink(plist_path):
+        raise ValueError('Linked Info.plist')
     with open(plist_path, 'rb') as fh:
         plist = plistlib.load(fh)
     name = plist.get("CFBundleExecutable")
@@ -45,9 +64,11 @@ def main():
     shutil.copyfile(patched_bin, binary)
     print(f'已替换为: {os.path.basename(patched_bin)}')
     dst = os.path.join(app, os.path.basename(dylib))
+    if os.path.islink(dst):
+        raise ValueError('Linked library')
     shutil.copyfile(dylib, dst)
     print(f'已放入: {os.path.basename(dst)}')
-    # 开启文件共享：资源导入（18 包解出的 madomagi 目录）经「文件」App 拷入
+    # 开启文件共享：资源导入（15 包合并后的 madomagi 目录）经「文件」App 拷入
     plist['UIFileSharingEnabled'] = True
     plist['LSSupportsOpeningDocumentsInPlace'] = True
     with open(plist_path, 'wb') as fh:
@@ -80,16 +101,28 @@ def main():
     T1980 = 315532800   # 1980-01-01 00:00:00 UTC
     T2107 = 4102444799  # 2107-12-31 23:59:59 UTC
     overrides={}
+    skip=set()
+    index=None
+    folder=Path(out).resolve().parent
     if extra and "--web-v31" in sys.argv[6:]:
         from cn_sd44 import native44,verify_native44
         app_prefix=os.path.relpath(app,root)+'/'
         overrides=native44(app_prefix)
+        if '--slim51' in sys.argv[6:]:
+            from cn_base51 import load_base,validate_base
+            from cn_split51 import stage51
+            base=sys.argv[sys.argv.index('--slim51')+1]
+            index=load_base(Path(base))
+            validate_base(index)
+            skip={app_prefix+k for k in stage51(app,index,folder,os.environ.get('MG_PREVIOUS51'))}
+            if skip.intersection(overrides):
+                raise ValueError('SD44 override selected for removal')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for dirpath, dirnames, filenames in os.walk(root):
             for f in sorted(filenames):
                 full = os.path.join(dirpath, f)
                 arc = os.path.relpath(full, root)
-                if arc in overrides:continue
+                if arc in overrides or arc in skip:continue
                 if extra and "--web-v31" in sys.argv[6:]:
                     rel = os.path.relpath(full, os.path.join(extra_dst,"www","magica"))
                     if rel in ("intro.js","adv/index.json") or (
@@ -107,12 +140,18 @@ def main():
                 with open(full, 'rb') as fh:
                     z.writestr(zi, fh.read())
         if extra and "--web-v31" in sys.argv[6:]:
-            native_backgrounds24(z,root,app)
+            native_backgrounds24(z,root,app,skip)
             for path,key in overrides.items():
                 z.write(os.path.join(extra_dst,'updates43',key),path)
     if overrides:
         with zipfile.ZipFile(out) as staged:
             verify_native44(staged,app_prefix)
+            if index is not None:
+                from cn_split51 import verify51
+                from cn_resources43 import verify43
+                prefix=app_prefix+'offline-web/www/magica/'
+                verify51(staged,prefix,folder,index)
+                verify43(staged,prefix)
     print(f'输出: {out} ({os.path.getsize(out)} 字节)')
 
 if __name__ == '__main__':

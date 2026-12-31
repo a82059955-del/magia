@@ -104,6 +104,9 @@ def stage43(web, root=ROOT):
 def verify43(ipa,prefix):
     base=prefix.split('/www/')[0]+'/updates43/'
     plan=json.loads(ipa.read(base+'plan.json'))
+    manifest=prefix.split('/www/')[0]+'/resources51.json'
+    removed=json.loads(ipa.read(manifest))['updates'] if manifest in ipa.NameToInfo else {}
+    if not removed.keys()<=plan.keys():raise ValueError('Unknown V51 update')
     expected=json.loads((ROOT/'index.json').read_bytes())['files']
     update_plan(expected)
     expected.update(sd44())
@@ -116,4 +119,12 @@ def verify43(ipa,prefix):
                 original['sha'] in plan[key]['prior'] and ipa.read(base+key)==ipa.read(prefix+'talk/general42/'+Path(key).name)):
             raise ValueError('V43 unexpected edit '+key)
     for path,row in plan.items():
+        if path in removed:
+            claim=removed[path]
+            if (row['layer'] not in ('JS101','Pack68','shared-localization') or
+                    row['policy'] not in ('known','delta') or base+path in ipa.NameToInfo or
+                    path.startswith('resource/scenario/json/general/') or
+                    any(row[k]!=claim[k] for k in ('sha','bytes'))):
+                raise ValueError('Bad external resource '+path)
+            continue
         if digest(ipa.read(base+path))!=row['sha']:raise ValueError('V43 data mismatch '+path)

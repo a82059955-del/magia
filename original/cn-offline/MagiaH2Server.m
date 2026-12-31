@@ -6,6 +6,7 @@
 #import "MagiaTlsServer.h"
 extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
 extern BOOL magiaEngineIsReady(void);
+extern NSData *magiaSplitImage51(NSString *path,BOOL *managed);
 extern NSString *magiaFakeSdkReply(NSString *);
 extern NSString *magiaEarlyReply(NSString *);
 
@@ -404,6 +405,14 @@ static int openSession(MagiaH2Conn *c) {
         return;
     }
     NSData *data=[NSData dataWithContentsOfFile:full];
+    if(!data){
+        NSData *image=magiaSplitImage51(path,NULL);
+        if(image){
+            NSString *type=[path.pathExtension.lowercaseString isEqual:@"png"]?@"image/png":@"image/jpeg";
+            [self reply:sid status:200 data:image type:type];
+            return;
+        }
+    }
     if (!data && [rel hasSuffix:@".html"])
         data=[NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"magica/index.html"]];
     NSDictionary *types=@{@"html":@"text/html; charset=utf-8",@"css":@"text/css",

@@ -5,6 +5,9 @@
 #include <sys/stat.h>
 
 static dispatch_group_t updates43;
+// Bound by V51 only after verifying every requested blob against the signed plan.
+// Keep all of V43's merge rules and backup behavior for existing installations.
+static NSDictionary<NSString *, NSString *> *mgSources51;
 
 void magiaWaitForUpdates43(void) {
     if (updates43) dispatch_group_wait(updates43, DISPATCH_TIME_FOREVER);
@@ -51,6 +54,18 @@ static NSArray *targets43(NSString *key) {
     return paths;
 }
 
+// Paired web paths can share the same verified bytes inside Application Support.
+// Only replace names atomically. A missing hard-link capability falls back to
+// the existing atomic NSData write. Never link the user-supplied archive.
+static BOOL linkImage51(NSString *state,NSString *provider,NSString *dest) {
+    NSString *tmp=[state stringByAppendingPathComponent:@".web-image51"];
+    unlink(tmp.fileSystemRepresentation);
+    if(link(provider.fileSystemRepresentation,tmp.fileSystemRepresentation))return NO;
+    BOOL ok=rename(tmp.fileSystemRepresentation,dest.fileSystemRepresentation)==0;
+    if(!ok)unlink(tmp.fileSystemRepresentation);
+    return ok;
+}
+
 static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *root=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/updates43"];
@@ -71,9 +86,14 @@ static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
     NSUInteger applied=0,kept=0,errors=0,conflicts=0;
     NSString *bundle=NSBundle.mainBundle.resourcePath;
     NSMutableArray *preserved=[NSMutableArray array];
+    NSString *history=[state stringByAppendingPathComponent:@"published51.plist"];
+    NSDictionary *published=mgSources51?[NSDictionary dictionaryWithContentsOfFile:history]:nil;
+    NSMutableDictionary *release=[NSMutableDictionary dictionary];
     for(NSString *key in [plan.allKeys sortedArrayUsingSelector:@selector(compare:)]) @autoreleasepool {
         NSDictionary *row=plan[key];
         NSString *policy=row[@"policy"],*wanted=row[@"sha"];
+        BOOL tracked=mgSources51[key]&&[policy isEqual:@"known"];
+        if(tracked)release[key]=wanted;
         NSData *data=nil;
         NSMutableArray *paths=[targets43(key) mutableCopy];
         if(![key hasPrefix:@"resource/image_web/"]) {
@@ -98,7 +118,8 @@ static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
                 NSString *prior=digest43(old);
                 if(!prior){errors++;continue;}
                 if([prior isEqual:wanted] && exists){kept++;continue;}
-                BOOL known=[row[@"prior"] containsObject:prior]||[prior isEqual:wanted];
+                BOOL known=[row[@"prior"] containsObject:prior]||[prior isEqual:wanted]||
+                    (tracked&&exists&&[prior isEqual:published[key]]);
                 if([policy isEqual:@"motion"] && [rel hasSuffix:@"model.model3.json"]){
                     // Android adds only the numeric alias. Verify the exact old
                     // definition before accepting an existing configuration.
@@ -126,15 +147,20 @@ static BOOL apply43(NSString *base,BOOL imported,BOOL *refreshed) {
                     if(![names writeToFile:record atomically:YES]){errors++;continue;}
                 }
             }
-            if(!data)data=[NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:key]
+            NSString *provider=mgSources51[key]?:[root stringByAppendingPathComponent:key];
+            if(!data)data=[NSData dataWithContentsOfFile:provider
                               options:NSDataReadingMappedIfSafe error:NULL];
-            if(![digest43(data) isEqual:wanted] || ![data writeToFile:dest options:NSDataWritingAtomic error:NULL]){
+            if(![digest43(data) isEqual:wanted]){errors++;continue;}
+            BOOL shared=mgSources51[key]&&[key hasPrefix:@"resource/image_web/"]&&
+                        linkImage51(state,provider,dest);
+            if(!shared&&![data writeToFile:dest options:NSDataWritingAtomic error:NULL]){
                 errors++;continue;
             }
             *refreshed=YES;
             applied++;
         }
     }
+    if(!errors&&mgSources51&&![release writeToFile:history atomically:YES])errors++;
     if(!errors){
         NSDictionary *info=@{@"revision":revision,@"preserved":preserved,@"root":
             [fm attributesOfItemAtPath:base error:NULL][NSFileSystemFileNumber]?:@0};

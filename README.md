@@ -1,6 +1,6 @@
 # Magia 国服 iOS 离线适配
 
-当前开发分支为 **fix/hca-acf**。本版为 [V50 游戏内功能与验收](tools/V50.md)，沿用 [V49.7 原生战斗](tools/CN_BATTLE_V497.md)。待 macOS 编译和真机验收。
+当前开发分支为 **fix/hca-acf**。本版为 [V51 精简 IPA 与增量资源包](tools/V51.md)，沿用 [V50 游戏内功能](tools/V50.md) 和 [V49.7 原生战斗](tools/CN_BATTLE_V497.md)。默认构建使用 15 包基准，支持完整包对照构建。待 macOS 正式编译和真机验收。
 
 - [早期构建环境和输入说明](HANDOFF.md)
 

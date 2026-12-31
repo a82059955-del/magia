@@ -1,17 +1,43 @@
 #!/bin/bash
-# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V50
+# Run from the checkout: bash tools/build_cn_offline.sh extracted MagiaCN.patched9 MagiaCN-V51
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
-OUT="${3:-MagiaCN-V50}"
+OUT="${3:-MagiaCN-V51}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-50.0-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-51.0-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
 export MG_RESOURCE_AUDIT24="$AUDIT"
+# Argument four is relative to the checkout unless absolute. An index avoids
+# rereading the complete 15-pack data set on each release build.
+mode="${MG_PACKAGE51:-slim}"
+if [[ "$mode" == full && -z "${3:-}" ]]; then OUT="MagiaCN-V51-Full"; fi
+if [[ "${MG_VERIFY51:-0}" != 0 && "${MG_VERIFY51:-0}" != 1 ]]; then
+  echo 'MG_VERIFY51 must be 0 or 1' >&2; exit 2
+fi
+base51="${4:-${MG_BASE51:-}}"
+if [[ -n "$base51" && "$base51" != /* ]]; then base51="$PWD/$base51"; fi
+if [[ -n "${MG_PREVIOUS51:-}" && "$MG_PREVIOUS51" != /* ]]; then export MG_PREVIOUS51="$PWD/$MG_PREVIOUS51"; fi
 cd build/cn-offline
+case "$mode" in
+  full) ;;
+  slim)
+    if [[ -z "$base51" ]]; then
+      for path in "$PWD"/{base51.json,madomagi-merged,madomagi} "$HOME/Downloads/madomagi-merged"; do
+        if [[ -e "$path" ]]; then base51="$path"; break; fi
+      done
+      if [[ -z "$base51" && -e "$HOME/Downloads/cn_base_00_db.zip" ]]; then base51="$HOME/Downloads"; fi
+    fi
+    if [[ ! -e "$base51" ]]; then
+      echo 'V51 需要 15 包合并目录、15 个 ZIP 所在目录或已生成的索引。请使用第 4 个参数指定路径。完整包可用 MG_PACKAGE51=full。' >&2
+      exit 1
+    fi
+    echo "15-pack source: $base51" ;;
+  *) echo 'MG_PACKAGE51 must be slim or full' >&2; exit 2 ;;
+esac
 sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/MagiaDevCert.c ../../original/cn-offline/MagiaWebIndex.m )
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
@@ -19,13 +45,13 @@ for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/{MagiaResources,MagiaSplit51,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
 [[ -d "$BIN/Payload" ]] || { echo "Missing $BIN/Payload" >&2; exit 1; }
 echo "Building $BUILD"
-tmp=$(mktemp -d "$PWD"/v31-build.XXXXXX)
+tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
 "$PY" ../../tools/cn_battle_v497.py "$GAME" "$tmp/MagiaCN497"
@@ -54,7 +80,15 @@ xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobj
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
-"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN497" "$lib" "$tmp/new.ipa" offline-web --web-v31
+args51=("$BIN" "$tmp/MagiaCN497" "$lib" "$tmp/new.ipa" offline-web --web-v31)
+if [[ "$mode" == slim ]]; then args51+=(--slim51 "$base51"); fi
+"$PY" ../../tools/repack_cn_ipa.py "${args51[@]}"
+if [[ "$mode" == slim && "${MG_VERIFY51:-0}" == 1 ]]; then
+  # Use the very same signed dylib and prepared binary for both builds.
+  "$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN497" "$lib" "$tmp/full.ipa" offline-web --web-v31
+  "$PY" ../../tools/verify_cn_split51.py "$tmp/full.ipa" "$tmp/new.ipa" "$base51" "$tmp/MagiaDelta51.mgpack"
+  wc -c "$tmp/full.ipa" "$tmp/new.ipa" "$tmp/MagiaDelta51.mgpack"
+fi
 "$PY" - "$tmp/new.ipa" "$lib" "$BUILD" "$tmp/MagiaCN497" <<'PY'
 import sys, zipfile, pathlib, re, os
 import plistlib
@@ -84,6 +118,9 @@ with zipfile.ZipFile(ipa) as z:
     from cn_story31 import verify_story
     from cn_resources43 import verify43
     verify43(z, prefix)
+    if app+"/offline-web/resources51.json" in z.NameToInfo:
+        from cn_split51 import verify51
+        verify51(z,prefix,pathlib.Path(ipa).parent)
     try:
         verify_story(z, prefix)
     except ValueError as exc:
@@ -125,11 +162,20 @@ with zipfile.ZipFile(ipa) as z:
     print("Verified web entry and",len(scripts),"scripts")
 if os.environ["MG_RESOURCE_AUDIT24"]=="1" and b"audit24_done" not in data:
     sys.exit("Missing V31 audit support")
-for marker in [build, "lifetime497", "inventory_cache497", "fallback=lazy497", "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
+for marker in [build, "resources51", "lifetime497", "inventory_cache497", "fallback=lazy497", "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "scene_snapshot", "check_observer", "stream_closed", "receiver_verified", "native_snapshot", "connect_result", "routes_ready", "endpoint_scheme=%@", "client_preface", "binding_verified", "recovery_sample", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
     if marker.encode() not in data and marker.encode("utf-16le") not in data:
         sys.exit("Missing V31 marker: " + marker)
 PY
 mv "$lib" MagiaOffline.dylib
+if [[ "$mode" == slim ]]; then
+  mv "$tmp/MagiaDelta51.mgpack" "$OUT.mgpack"
+  mv "$tmp/resources51.json" "$OUT.resources51.json"
+  if [[ -s "$tmp/MagiaUpgrade51.mgpack" ]]; then
+    mv "$tmp/MagiaUpgrade51.mgpack" "$OUT.upgrade.mgpack"
+    shasum -a 256 "$OUT.upgrade.mgpack"
+  fi
+  shasum -a 256 "$OUT.mgpack" "$OUT.resources51.json"
+fi
 mv "$tmp/new.ipa" "$OUT.ipa"
 echo "Verified $BUILD (before external signing)"
 shasum -a 256 "$OUT.ipa" MagiaOffline.dylib
