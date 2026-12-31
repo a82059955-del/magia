@@ -44,14 +44,19 @@ static inline int mg26container(MG251Span file){
 #include "MagiaSplit261.h"
 // Return 1 for a self-contained file, 2 for an owned copy, 0 for unknown input.
 // Only replace an absent/empty texture table. Keep native texture labels.
-static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
+static inline int mg494assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length,int *embedded){
+    if(embedded)*embedded=0;
+    int split=0;
     *out=NULL;*length=0;
     MG251Span s=file,v,pack={0};
     if(file.n>67108864||file.n<24||!mg251tag(file,"diuG")||
        mg251u(file.p+4)!=4||memcmp(file.p+8,"XFPS",4))return 0;
     while(s.n){
         int found=mg251tag(s,"kcaP");
-        if(mg251tag(s,"SPMC")&&side.n&&side.n<=67108864)return mg261split(file,side,out,length);
+        if(mg251tag(s,"SPMC")){
+            split=1;
+            if(side.n&&side.n<=67108864)return mg261split(file,side,out,length);
+        }
         if(!mg251next(&s,&v))return 0;
         if(found){if(pack.p)return 0;pack=v;}
     }
@@ -78,7 +83,10 @@ static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size
     if(!mg251tag(s,"CldM"))return 0;
     const uint8_t *end=s.p;
     while(s.n)if(!mg251next(&s,&v))return 0;
-    if(good)return good==expected?1:0;
+    if(good){
+        if(embedded && good==expected && !split)*embedded=1;
+        return good==expected?1:0;
+    }
     if(!side.n)return !expected&&end>begin?1:0;
     if(side.n>67108864||!mg251tag(side,"CxeT"))return 0;
     MG251Span t=side;
@@ -105,5 +113,8 @@ static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size
     *out=r;*length=size;return 2;
 reject:
     free(r);return 0;
+}
+static inline int mg251assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
+    return mg494assemble(file,side,out,length,NULL);
 }
 #endif

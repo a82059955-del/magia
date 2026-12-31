@@ -284,7 +284,6 @@
       const row={...art,sub:'ATTACK',target};
       if(limitedValue)row.limitedValue=limitedValue;
       mapped.set(String(art.artId),row);
-      trace('native_attack',art.artId);
       return true;
     }
     const lists40=['memoriaList','connectList','magiaList','doppelList','formationJsonObjectList','fieldArtList'];
@@ -414,10 +413,8 @@
             }
           }
         }
-        if(memoria&&skill.type==='STARTUP')trace('STARTUP',skill.memoriaId);
         if(Array.isArray(row.artList)){
           for(const key of row.artList)used37.add(String(key));
-          if(memoria&&row.type==='SKILL')trace('skill37',row.memoriaId);
           if(row.artList.length>10)trace('wide37',row.artList.length);
         }
         out[list].push(row);
@@ -447,7 +444,7 @@
         if(!player)return {...u,memoriaList:ids};
         // QbJsonUtilityUnit constructs a QbArtUnit per reference. Do not
         // create a second active instance for a repeated equipment ID.
-        const seen=new Set(),activeIds=[];
+        const seen=new Set();
         const memoriaList=ids.filter(id=>{
           const key=String(id),m=defs38.get(key);
           if(!m){trace('missing',id);return false}
@@ -455,14 +452,11 @@
           if(seen.has(key)||!Array.isArray(m.artList)||!m.artList.length){
             trace('skipSkill38',id);return false;
           }
-          seen.add(key);activeIds.push(id);
-          for(const art of m.artList)trace('art44_'+id,art);
-          trace('slot38_'+Number(u.pos||0)+'_'+activeIds.length,id);
+          seen.add(key);
           return true;
         });
-        // QbUiFace builds at most two icons. Report excess skills without
-        // discarding a legitimate spirit enhancement or changing its type.
-        if(activeIds.length>2)trace('extraSkills38',activeIds.length);
+        // The staged CN layout holds three actions. Preserve the full roster.
+        if(seen.size>3)trace('extraSkills38',seen.size);
         return {...u,memoriaList};
       });
     }

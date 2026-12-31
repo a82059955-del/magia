@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V31}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-49.3-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-49.4-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -19,7 +19,7 @@ for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaResScan.m MagiaStartupTrace.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
-for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/{MagiaResources,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/engine.js offline-web/master.bin offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
@@ -28,6 +28,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v31-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
+"$PY" ../../tools/cn_battle_v494.py "$GAME" "$tmp/MagiaCN494"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -53,16 +54,21 @@ xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobj
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
-"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$GAME" "$lib" "$tmp/new.ipa" offline-web --web-v31
-"$PY" - "$tmp/new.ipa" "$lib" "$BUILD" <<'PY'
+"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN494" "$lib" "$tmp/new.ipa" offline-web --web-v31
+"$PY" - "$tmp/new.ipa" "$lib" "$BUILD" "$tmp/MagiaCN494" <<'PY'
 import sys, zipfile, pathlib, re, os
-ipa, library, build = sys.argv[1:]
+import plistlib
+ipa, library, build, staged = sys.argv[1:]
 data = pathlib.Path(library).read_bytes()
 with zipfile.ZipFile(ipa) as z:
     paths = [p for p in z.namelist() if re.fullmatch(r'Payload/[^/]+\.app/MagiaOffline\.dylib', p)]
     if len(paths) != 1 or z.read(paths[0]) != data:
         sys.exit("Packaged dylib differs from the freshly signed library")
-    prefix = paths[0].rsplit("/",1)[0] + "/offline-web/www/magica/"
+    app = paths[0].rsplit("/",1)[0]
+    name = plistlib.loads(z.read(app+"/Info.plist"))["CFBundleExecutable"]
+    if z.read(app+"/"+name) != pathlib.Path(staged).read_bytes():
+        sys.exit("Packaged main executable differs from the staged CN build")
+    prefix = app + "/offline-web/www/magica/"
     entry = z.read(prefix+"entry.js")
     if not z.getinfo(prefix.split("/offline-web/")[0]+"/resource/image_native/bg/web/web_0002.jpg").file_size:
         sys.exit("Missing native background")

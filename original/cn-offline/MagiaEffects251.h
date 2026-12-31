@@ -1,6 +1,7 @@
 // Only the serial pack queue stages compatibility files. Keep the original
 // _v2 inode intact, including when V22.1 made a hard link to the legacy path.
 #import "MagiaSPFX251.h"
+#import "MagiaEffectCache494.h"
 extern BOOL magiaProbe251(NSArray<NSString *> *);
 static NSData *part251(int dir,NSString *name,off_t max){
     if(dir<0||!mg221safe(name.UTF8String)||[name containsString:@"/"])return nil;
@@ -11,6 +12,12 @@ static BOOL alias251(int dir,int src,NSString *name,NSData *bytes){
     return mg261alias(dir,src,name.UTF8String,bytes.bytes,bytes.length,NULL);
 }
 static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *changes,size_t *count,BOOL battle){
+    static MG494Cache cache;
+    MG494Stamp before={0},after={0};
+    const char *fileName=name.UTF8String;
+    BOOL track=battle&&fileName&&mg221safe(fileName)&&!strchr(fileName,'/')&&
+        mg494current(dir,bundle,fileName,&before);
+    if(track&&mg494known(&cache,before))return YES;
     NSData *native=part251(bundle,name,67108864);
     NSData *legacy=part251(dir,name,67108864);
     NSString *mode=@"bundle";
@@ -20,9 +27,10 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         NSData *side=nil;
         uint8_t *result=NULL;size_t n=0;
         MG251Span file={raw.bytes,raw.length};
-        int status=mg251assemble(file,(MG251Span){0},&result,&n);
+        int embedded=0;
+        int status=mg494assemble(file,(MG251Span){0},&result,&n,&embedded);
         // A zero texture count may be the separate mobile representation.
-        if(!native){
+        if(!native&&!embedded){
             NSString *pair=[name.stringByDeletingPathExtension stringByAppendingString:@".mobile.vfxt"];
             side=legacy?part251(dir,pair,67108864):nil;
             if(!side)side=part251(src,pair,67108864)?:part251(dir,pair,67108864);
@@ -48,6 +56,8 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             mode=@"native_probe";
             ok=native?(!legacy||[legacy isEqualToData:native]):(legacy!=nil||alias251(dir,src,name,raw));
         }else mode=@"invalid_container";
+        if(ok&&embedded&&track&&before.bytes==(off_t)raw.length&&mg494current(dir,bundle,fileName,&after))
+            mg494remember(&cache,before,after);
         if(!status)magiaStage(@"resource",@"spfx_layout26",ok,[NSString stringWithFormat:
           @"name=%@ size=%lu side=%lu first=%08x",name,(unsigned long)raw.length,(unsigned long)side.length,
           side.length>=4?(unsigned)mg251u(side.bytes):0]);

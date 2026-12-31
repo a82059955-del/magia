@@ -271,10 +271,10 @@ static void magiaStartupTraceInit(void) {
         // Main queue only. Log transitions plus checkpoints; never infer a callback from a snapshot.
         static dispatch_source_t timer;
         timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,0,0,dispatch_get_main_queue());
-        dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC/4, 25*NSEC_PER_MSEC);
+        dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC, 100*NSEC_PER_MSEC);
         double start = [NSProcessInfo processInfo].systemUptime;
         dispatch_source_set_event_handler(timer, ^{
-            if ([NSProcessInfo processInfo].systemUptime-start > 360) {
+            if ([NSProcessInfo processInfo].systemUptime-start > 30) {
                 dispatch_source_cancel(timer);
                 timer = nil;
                 return;
@@ -283,7 +283,7 @@ static void magiaStartupTraceInit(void) {
                 sampleScenes(NO);
         });
         dispatch_resume(timer);
-        const int marks[] = {5,15,30,60,120,330};
+        const int marks[] = {5,15};
         for (int m : marks) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)m*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
                 magiaStage(@"ui",@"layer_mark",YES,[NSString stringWithFormat:@"t=%ds",m]);
