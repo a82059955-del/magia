@@ -79,11 +79,47 @@
     const name=String(path || '').split(/[?#]/)[0].split('/').pop();
     return files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js','QuestBattleSelect.js','QuestListPartsView.js','QuestUtil.js','CreateModel.js','backboneCommon.js','GachaAnimation.js']).indexOf(name)+1;
   }
-  function noteAMD(e) {
-    if (!e || !e.requireType) return;
-    s.amd++;
-    const name = Array.isArray(e.requireModules) && e.requireModules[0];
-    s.module=modules.indexOf(name)+1;
+  // Keep the startup bitmask and its ordinals intact. Additional module
+  // IDs are diagnostic only. Unknown IDs (including generated URLs) are 0.
+  const amdModules52=modules.concat([
+    'js/quest/QuestBackground','js/quest/QuestResult','js/view/quest/QuestResultView',
+    'js/quest/QuestBattleSelect','js/quest/CharaQuest','js/quest/SupportSelect',
+    'js/formation/DeckFormation','QuestUtil','js/view/quest/QuestListPartsView',
+    'js/quest/puellaHistoria/CreateModel','js/view/quest/ClearAnimationsView',
+    'text!template/quest/QuestBackground.html','text!template/quest/QuestResult.html',
+    'text!css/quest/QuestResult.css','text!template/quest/QuestBattleSelect.html',
+    'text!css/quest/QuestBattleSelect.css','text!css/quest/QuestCommon.css',
+    'text!template/quest/CharaQuest.html','text!css/quest/CharaQuest.css',
+    'js/view/user/BannerView','cardUtil','text!template/etc/EtcPopup.html',
+    'js/etc/ConsentRules','js/quest/puellaHistoria/lastBattle/Utility',
+    'js/view/user/ProfileLocalState','text','routes','eRoutes','bRoutes'
+  ]);
+  function noteAMD(e,source) {
+    try {
+      const kind=e?.requireType;
+      if(!kind)return;
+      s.amd++;
+      const ids=e.requireModules;
+      s.module=Array.isArray(ids)?amdModules52.indexOf(ids[0])+1:0;
+      if(s.amd<=16){
+        const types=['timeout','scripterror','mismatch','nodefine','define','require',
+          'notloaded','invalidrequire','importscripts','requireargs'];
+        const label=types[types.indexOf(kind)]||'unknown';
+        window.__mgStory18?.('failed','271_amd52_'+source+'_'+label,s.module);
+      }
+    }catch(_){} // Never replace an exception from RequireJS's own handler.
+  }
+  function noteResultError52(type) {
+    // Read the existing callback window without changing its timer. count
+    // is milliseconds after the acknowledgement, or -1 if not observed.
+    if(!receipt46)return;
+    const t=transition47?.saved===receipt46?transition47:null;
+    const phase=t?.wait492?'wait':t?.ack492?'ack':t?'handoff':'receipt';
+    const route=route48();
+    const page=route==='#/QuestBackground'?'bg':route==='#/QuestResult'?'result':
+      eventRoute50(receipt46)?'event':'other';
+    const delay=t?.ack492?Math.max(0,Math.min(60000,Date.now()-t.until492+100)):-1;
+    window.__mgStory18?.('failed','271_err52_'+page+'_'+phase+'_'+type,delay);
   }
   let errorType=0;
   const frames=Array(9).fill(0);
@@ -119,12 +155,13 @@
         !e.message ? 9 : /^(?:Uncaught )?SyntaxError:/.test(e.message) ? 10 : 11)
       handlers().mgTrace17.postMessage({kind:'exception21',file:fileId(e.filename),line:e.lineno|0,
         col:e.colno|0,type,step:window.__mgQuestStep21|0})
+      noteResultError52(type);
     }catch(_){}
     if (++s.errors===1) {
       s.line=e.lineno|0; s.col=e.colno|0; s.file=fileId(e.filename);
     }
     capture(e.error);
-    noteAMD(e.error);
+    noteAMD(e.error,'window');
   }
   function onLoad(e) {
     if (!e.target || e.target.tagName!=='SCRIPT') return;
@@ -133,7 +170,7 @@
     if (id===3 && typeof window.requirejs==='function') {
       const r=window.requirejs, previous=r.onError;
       if (typeof previous==='function') r.onError=function(err) {
-        noteAMD(err);
+        noteAMD(err,'hook');
         return previous.apply(this,arguments);
       };
     }

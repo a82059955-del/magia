@@ -1,0 +1,108 @@
+// node tools/test_cn_quest52.cjs <staged www/magica>
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const read=name=>fs.readFileSync(process.argv[2]+'/'+name,'utf8')
+const src=read('entry.js')
+const script=src.slice(src.indexOf('const mgCharacter38='),src.indexOf('function mgImage20'))
+const files=JSON.parse(read('collection/ranges.json'))
+const refs=files['102401'][0].FileReferences
+assert.equal(refs.Textures.length,4)
+const frame={cheek:0,eyeClose:0,face:'mtn_ex_012.exp.json',id:102401,motion:200,pos:1,posY:0,soulGem:1,tear:0}
+const cut=f=>({story:{group_1:[{chara:[f]}]},version:2})
+const tick=()=>new Promise(resolve=>setImmediate(resolve))
+const route='#/QuestBattleSelect/310241'
+const cmd=key=>'game:311,'+JSON.stringify({id:'0',type:1,key,x:280,y:288})
+const events={},sent=[],log=[],poses=[],fetches=[],models=[],textureDrops=[],urls=[]
+let removed=0,stages=0,live=0,reply=async()=>cut(frame),from=async()=>actor()
+const style=()=>({setProperty(k,v){this[k]=v}})
+function actor(){
+ live++
+ const callbacks={}
+ return {textures:[{baseTexture:{}}],internalModel:{width:480,height:1300,
+   settings:{json:{FileReferences:refs}},on(k,f){callbacks[k]=f}},
+   anchor:{set(){}},position:{set(x,y){this.x=x;this.y=y}},scale:{set(){}},
+   motion(group,i){poses.push(refs.Motions[group][i].File)},
+   expression(i){poses.push(refs.Expressions[i].File)},
+   destroy(){assert(!this.gone);this.gone=true;live--}}
+}
+const root={isConnected:true,children:['dialog','buttons'],prepend(n){this.children.unshift(n)}}
+const ctx={location:{hash:route,origin:'http://localhost'},clearTimeout,setTimeout,
+ URL:{revokeObjectURL:url=>urls.push(url)},mgLocalModels:new Set(),
+ mgStagePacks:{model:async()=>null},
+ advLoad:async path=>{fetches.push(path);return {ok:true,json:reply}},
+ fetch:async()=>({ok:false}),document:{getElementById:k=>k==='QuestBattleSelect'?root:null,
+  head:{append(){}},createElement(){return {style:style(),clientWidth:1024,clientHeight:576,
+  append(){},remove(){const i=root.children.indexOf(this);if(i>=0){removed++;root.children.splice(i,1)}}}}},
+ addEventListener(k,f){(events[k]??=new Set()).add(f)},removeEventListener(k,f){events[k]?.delete(f)},
+ __mgStory18:(...args)=>log.push(args),__mgDisplay20:c=>{sent.push(c);return true},
+ PIXI:{live2d:{Live2DModel:{from:async url=>{models.push(url);return from(url)}}},
+  Texture:{removeFromCache:t=>textureDrops.push(t)},BaseTexture:{removeFromCache:t=>textureDrops.push(t)},
+  Application:class{
+    constructor(){stages++;this.stage={addChild:a=>{this.a=a}}
+     this.view={style:style()};this.renderer={resize(){}}}
+    destroy(){assert(this.a.gone);stages--}
+  }}}
+ctx.window=ctx
+vm.runInNewContext(script.replace(/const stock26=new Set\(.*\)/,"const stock26=new Set(['100100','100101'])")
+ .replace(/const nativePoses=.*/,"const nativePoses={'100100':[[12],[200]],'100101':[[10],[200]]}")+
+ '\nwindow.send=mgDisplay20',ctx)
+function clean(){
+ assert.deepEqual(root.children,['dialog','buttons'])
+ assert.equal(live,0);assert.equal(stages,0);assert(!events.resize?.size)
+}
+function fire(k){for(const f of events[k])f()}
+async function main(){
+ const a=cmd(310241),b=cmd('101101')
+ assert(ctx.send(a));await tick()
+ assert.deepEqual(fetches,['/magica/resource/scenario/json/oneShot/310241.json'])
+ assert.deepEqual(models,['http://localhost/magica/resource/image_native/live2d_v4/102401/model.model3.json'])
+ assert.deepEqual(poses,['exp/mtn_ex_012.exp3.json','mtn/motion_200.motion3.json'])
+ assert.deepEqual(log[0],['loaded','311_quest52_v4_102401',310241])
+ assert.match(root.children[0].style.cssText,/pointer-events:none/)
+ assert.equal(stages,1);assert.equal(live,1)
+ ctx.send('game:312');ctx.send('game:312');clean()
+ assert.equal(removed,1);assert.equal(textureDrops.length,2);assert.deepEqual(sent,[])
+ reply=async()=>cut({...frame,id:100100})
+ ctx.send(b);await tick();ctx.send('game:312')
+ assert.deepEqual(sent.splice(0),[b,'game:312']);clean()
+ // A native actor lacks the requested expression. Only a matching v4
+ // pose can take over. A missing pose on both sides stays on native CN.
+ reply=async()=>cut({...frame,id:100101})
+ ctx.send(b);await tick();assert.equal(live,1);ctx.send('game:312')
+ assert.deepEqual(sent,[]);clean()
+ reply=async()=>cut({...frame,id:100101,face:'mtn_ex_999.exp.json'})
+ ctx.send(b);await tick();ctx.send('game:312');clean()
+ assert.deepEqual(sent.splice(0),[b,'game:312'])
+ // The old page must never send a stale native scene or destroy its successor.
+ let resume
+ reply=()=>new Promise(r=>resume=r)
+ ctx.send(b);await tick();reply=async()=>cut(frame)
+ ctx.send(a);await tick();resume(cut({...frame,id:100100}));await tick()
+ assert.equal(stages,1);assert.deepEqual(sent,[])
+ ctx.location.hash='#/SupportSelect';fire('hashchange');clean()
+ ctx.location.hash=route
+ from=()=>new Promise(r=>resume=r)
+ ctx.send(a);await tick();ctx.send('game:312');resume(actor());await tick()
+ clean();assert.deepEqual(sent,[])
+ from=async()=>actor()
+ reply=async()=>cut({...frame,motion:999,face:'mtn_ex_999.exp.json'})
+ ctx.send(a);await tick();assert.equal(live,1)
+ assert(log.some(x=>x[1]==='311_quest52_face_102401'))
+ assert(log.some(x=>x[1]==='311_quest52_motion_102401'))
+ fire('pagehide');clean()
+ reply=async()=>({story:{group_1:[{chara:[frame]},{chara:[frame]}]}})
+ ctx.send(a);await tick();ctx.send('game:312')
+ assert.deepEqual(sent.splice(0),[a,'game:312']);clean()
+ reply=async()=>cut(frame)
+ from=async u=>{if(typeof u==='string')throw Error('no loose model');return actor()}
+ ctx.mgStagePacks.model=async(id,tmp)=>{tmp.push('blob:archive');return {}}
+ ctx.send(a);await tick();assert.equal(live,1);ctx.send('game:312');clean()
+ assert.deepEqual(urls,['blob:archive'])
+ ctx.mgStagePacks.model=async()=>null
+ ctx.send(a);await tick();ctx.send('game:312');clean()
+ assert.deepEqual(sent.splice(0),[a,'game:312'])
+ assert(!models.some(url=>String(url).includes('102400')))
+ const n=fetches.length
+ ctx.send(cmd('../310241'));await tick();assert.equal(fetches.length,n)
+ console.log('V52 oneShot 310241, native pair, missing poses, archive, replacement and late teardown passed')
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

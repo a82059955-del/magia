@@ -106,7 +106,7 @@ def main():
     spy = (SRC / 'MagiaSpy.mm').read_text()
     assert spy.index('if(magiaDeferBoot51(') < spy.index('NSString *ticket=magiaWebTicket()')
     inv = (SRC / 'MagiaInventory.m').read_text().split('BOOL magiaPublish51(BOOL changed)')[1]
-    assert inv.index('if(!cached)') < inv.index('publishPaths51(&changed)') < inv.index('scheduleInventory51(')
+    assert inv.index('if(!cached)') < inv.index('publishPaths51(&writes,mask)') < inv.index('scheduleInventory51(')
     print('V51 import, failed replacement, links, interruption markers and boot ordering passed')
 
 

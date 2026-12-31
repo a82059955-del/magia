@@ -3,6 +3,7 @@
 #import "MagiaResources.h"
 #import "MagiaVoice23.h"
 #include <sqlite3.h>
+#include <zlib.h>
 #ifndef MAGIA_BUILD_ID
 #define MAGIA_BUILD_ID "development"
 #endif
@@ -379,25 +380,101 @@ static void scan(BOOL changed,BOOL slim) {
     magiaStage(@"resource",@"inventory_file",saved,@"magia_inventory_v24.json");
     report(data,NO);
 }
+// A mini or gacha request can materialize files in a legacy directory.
+// Keep both sides of each mapping in the receipt so lost aliases still heal.
+enum { MGMovies52=1u<<MG221_COUNT, MGAll52=(MGMovies52<<1)-1 };
+typedef uint64_t MGIdentity52[5];
+typedef struct {
+    MGIdentity52 common[3],source[MG221_COUNT][2],legacy[MG221_COUNT][2],movies[12];
+} MGAliases52;
+
+static int aliasIdentity52(const char *path,MGIdentity52 id52,int file,int required){
+    struct stat st;
+    if(lstat(path,&st))return !required&&errno==ENOENT;
+    if(file?!S_ISREG(st.st_mode):!S_ISDIR(st.st_mode))return 0;
+    id52[0]=st.st_dev;id52[1]=st.st_ino;id52[2]=st.st_mtime;id52[3]=st.st_size;
+#ifdef __APPLE__
+    id52[4]=st.st_mtimespec.tv_nsec;
+#else
+    id52[4]=st.st_mtim.tv_nsec;
+#endif
+    return 1;
+}
+
+// Both prefixes belong to the same family. Missing optional roots are zeros.
+static int aliasStamp52(const char *base,const char *state,MGAliases52 *out){
+    char path[1024];
+    memset(out,0,sizeof *out);
+    if(strlen(base)>sizeof path-128||strlen(state)>sizeof path-128)return 0;
+    if(!aliasIdentity52(base,out->common[0],0,1))return 0;
+    const char *markers[]={"installed.plist","verified51.plist"};
+    const char *prefix[]={"resource","magica/resource"};
+    const char *movies[]={"char","char/low","char/high","other","other/low","other/high"};
+    for(int p=0;p<2;p++){
+        snprintf(path,sizeof path,"%s/%s",state,markers[p]);
+        if(!aliasIdentity52(path,out->common[p+1],1,1))return 0;
+        for(int i=0;i<(int)MG221_COUNT;i++){
+            MG221Family f=mg221Families[i];
+            snprintf(path,sizeof path,"%s/%s/image_native/%s%s",base,prefix[p],f.parent,f.current);
+            if(!aliasIdentity52(path,out->source[i][p],0,0))return 0;
+            snprintf(path,sizeof path,"%s/%s/image_native/%s%s",base,prefix[p],f.parent,f.legacy);
+            if(!aliasIdentity52(path,out->legacy[i][p],0,0))return 0;
+        }
+        for(int i=0;i<6;i++){
+            snprintf(path,sizeof path,"%s/%s/movie/%s",base,prefix[p],movies[i]);
+            if(!aliasIdentity52(path,out->movies[6*p+i],0,0))return 0;
+        }
+    }
+    return 1;
+}
+
+static unsigned aliasMask52(const MGAliases52 *old,const MGAliases52 *now){
+    if(!old||memcmp(old->common,now->common,sizeof old->common))return MGAll52;
+    unsigned mask=memcmp(old->movies,now->movies,sizeof old->movies)?MGMovies52:0;
+    for(int i=0;i<(int)MG221_COUNT;i++)
+        if(memcmp(old->source[i],now->source[i],sizeof old->source[i])||
+           memcmp(old->legacy[i],now->legacy[i],sizeof old->legacy[i]))mask|=1u<<i;
+    return mask;
+}
+
+// Linking can add directory entries. It cannot replace a directory.
+static int aliasDirsStable52(const MGIdentity52 *a,const MGIdentity52 *b,int count){
+    for(int i=0;i<count;i++)
+        if(a[i][1]&&(a[i][0]!=b[i][0]||a[i][1]!=b[i][1]))return 0;
+    return 1;
+}
+
+// Never certify a changed input or an unvisited directory during a repair.
+static int aliasStable52(const MGAliases52 *before,const MGAliases52 *after,unsigned writes){
+    for(int i=0;i<(int)MG221_COUNT;i++)
+        if(!aliasDirsStable52(before->legacy[i],after->legacy[i],2))return 0;
+    return !memcmp(before->common,after->common,sizeof before->common)&&
+           !memcmp(before->source,after->source,sizeof before->source)&&
+           aliasDirsStable52(before->movies,after->movies,12)&&
+           !(aliasMask52(before,after)&~writes);
+}
+
 // Run the path publication pass on the import worker for split installs.
 // Inventory, DB inspection and the optional image index stay off that path.
-static BOOL publishPaths51(BOOL *changed) {
+static BOOL publishPaths51(unsigned *writes,unsigned mask) {
     NSString *base=basePath();
     NSString *bundle=NSBundle.mainBundle.resourcePath;
     BOOL ok=YES;
     // v1.8.8 reference counts are diagnostic only. Local editions can differ.
     const unsigned reference[MG221_COUNT]={64,252,9078,23645};
     for(int i=0;i<(int)MG221_COUNT;i++){
+        if(!(mask&(1u<<i)))continue;
         MG221Stats stats={0};
         int roots=mg221install(base.fileSystemRepresentation,"",bundle.fileSystemRepresentation,i,&stats);
         roots+=mg221install(base.fileSystemRepresentation,"magica/",bundle.fileSystemRepresentation,i,&stats);
-        if(stats.linked)*changed=YES;
+        if(stats.linked)*writes|=1u<<i;
         if(stats.failed)ok=NO;
         unsigned gap=stats.seen<reference[i]?reference[i]-stats.seen:0;
         magiaStage(@"resource",@"path221_install",roots>0&&stats.seen>0&&!stats.failed&&!stats.rejected,
             [NSString stringWithFormat:@"family=%s roots=%d seen=%u count_gap=%u linked=%u kept=%u bundle=%u invalid=%u failed=%u texture=%u",
              mg221Families[i].legacy,roots,stats.seen,gap,stats.linked,stats.existing,stats.bundled,stats.rejected,stats.failed,stats.texture]);
     }
+    if(!(mask&MGMovies52))return ok;
     MG221Stats movies={0};
     for(NSString *prefix in @[@"",@"magica/"])
         for(NSString *group in @[@"char",@"other"])
@@ -405,32 +482,8 @@ static BOOL publishPaths51(BOOL *changed) {
                        group.UTF8String,&movies);
     magiaStage(@"resource",@"usm34",!movies.failed&&!movies.rejected,
         [NSString stringWithFormat:@"linked=%u invalid=%u failed=%u",movies.linked,movies.rejected,movies.failed]);
-    if(movies.linked)*changed=YES;
+    if(movies.linked)*writes|=MGMovies52;
     return ok&&!movies.failed;
-}
-
-static NSDictionary *aliasStamp51(NSString *base,NSString *state){
-    NSMutableDictionary *ids=[NSMutableDictionary dictionary];
-    void (^stamp)(NSString *,NSString *)=^(NSString *root,NSString *rel){
-        struct stat st;
-        NSString *path=[root stringByAppendingPathComponent:rel];
-        if(!lstat(path.fileSystemRepresentation,&st))
-            ids[rel]=@[@(st.st_dev),@(st.st_ino),@(st.st_mtime),@(st.st_size)];
-    };
-    stamp(state,@"installed.plist");
-    stamp(state,@"verified51.plist");
-    stamp(base,@"");
-    for(NSString *prefix in @[@"resource/",@"magica/resource/"]){
-        for(int i=0;i<MG221_COUNT;i++){
-            MG221Family f=mg221Families[i];
-            stamp(base,[NSString stringWithFormat:@"%@image_native/%s%s",prefix,f.parent,f.current]);
-            stamp(base,[NSString stringWithFormat:@"%@image_native/%s%s",prefix,f.parent,f.legacy]);
-        }
-        for(NSString *group in @[@"movie/char",@"movie/other"])
-            for(NSString *quality in @[@"",@"/low",@"/high"])
-                stamp(base,[NSString stringWithFormat:@"%@%@%@",prefix,group,quality]);
-    }
-    return @{@"build":@MAGIA_BUILD_ID,@"ids":ids};
 }
 
 static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
@@ -438,12 +491,12 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
     static dispatch_once_t once;
     dispatch_once(&once,^{queue=dispatch_queue_create("magia.resource.compat",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(queue,^{ @autoreleasepool {
-        BOOL refresh=changed;
-        if(!slim)publishPaths51(&refresh);
+        unsigned writes=0;
+        if(!slim)publishPaths51(&writes,MGAll52);
         // On a warm split launch the image reader already walks the same six
         // safe locations on demand. No reason to enumerate the entire tree.
         if(!indexed)magiaWebIndexBuild();
-        scan(refresh,slim);
+        scan(changed||writes,slim);
     }});
 }
 void magiaInventoryStart(int changed) {
@@ -454,12 +507,32 @@ BOOL magiaPublish51(BOOL changed) {
     NSString *state=[base.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"MagiaUpdates43"];
     NSString *path=[state stringByAppendingPathComponent:@"aliases51.plist"];
     NSDictionary *receipt=changed?nil:[NSDictionary dictionaryWithContentsOfFile:path];
-    BOOL cached=receipt&&[receipt isEqual:aliasStamp51(base,state)];
+    MGAliases52 before,old,after;
+    BOOL valid=aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&before);
+    NSData *data=receipt[@"ids52"];
+    unsigned mask=MGAll52;
+    if(valid&&[receipt[@"build"] isEqual:@MAGIA_BUILD_ID]&&[data isKindOfClass:NSData.class]&&
+       data.length==sizeof old&&[receipt[@"crc"] isEqual:@(crc32(0,data.bytes,sizeof old))]){
+        [data getBytes:&old length:sizeof old];
+        mask=aliasMask52(&old,&before);
+    }
+    BOOL cached=!mask;
     if(!cached){
-        if(unlink(path.fileSystemRepresentation)&&errno!=ENOENT)return NO;
-        if(!publishPaths51(&changed))return NO;
-        BOOL saved=[aliasStamp51(base,state) writeToFile:path atomically:YES];
-        magiaStage(@"resource",@"aliases51_saved",saved,nil);
+        // The receipt only speeds up the next launch. A cache write error
+        // must not block a usable installation or skip actual publication.
+        if(unlink(path.fileSystemRepresentation)&&errno!=ENOENT)
+            magiaStage(@"resource",@"aliases52_invalidate",NO,@"receipt");
+        unsigned writes=0;
+        if(!publishPaths51(&writes,mask))return NO;
+        if(writes)changed=YES;
+        BOOL saved=NO;
+        if(valid&&aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&after)&&
+           aliasStable52(&before,&after,writes)){
+            NSData *ids=[NSData dataWithBytes:&after length:sizeof after];
+            NSDictionary *next=@{@"build":@MAGIA_BUILD_ID,@"ids52":ids,@"crc":@(crc32(0,ids.bytes,sizeof after))};
+            saved=[next writeToFile:path atomically:YES];
+        }
+        magiaStage(@"resource",@"aliases51_saved",saved,[NSString stringWithFormat:@"mask=%u",mask]);
     }
     magiaStage(@"resource",@"aliases51_ready",YES,cached?@"cached=1":@"cached=0");
     scheduleInventory51(changed,YES,cached);

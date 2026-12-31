@@ -27,6 +27,16 @@ def bundled_models(root):
             continue
     return models
 
+def quest_poses52(root, models):
+    """Index only native pose names. Installed oneShot scripts can override the base."""
+    base=Path(root).parent/'resource/image_native/live2d'
+    def numbers(path, pattern):
+        if not path.is_dir():return []
+        return sorted(int(m[1]) for p in path.iterdir()
+                      if (m:=re.fullmatch(pattern,p.name)) and p.is_file() and p.stat().st_size)
+    return {model:[numbers(base/model/'exp',r'mtn_ex_(\d{3})\.exp\.json'),
+                   numbers(base/model/'mtn',r'motion_(\d{3})\.mtn')] for model in models}
+
 DISPLAY=r"""const mgDisplay20=(()=>{
  const layers=new Set()
  /* MG23_DISPLAY */ /* MG24_DISPLAY */ /* MG28_NATIVE */
@@ -93,6 +103,7 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   }
  }
  function popActor(){
+  mgQuest52.stop()
   voice261=null
   owner26=null
   if(layers.delete(312)){send('game:312');sync()}
@@ -110,6 +121,17 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   const section=route()==='QuestBattleSelect'&&String(data?.id)==='0'&&/^\d{1,12}$/.test(String(data?.key))
   if(!section&&!/^\d{6}$/.test(String(data?.id)))return true
   popActor()
+  // Only a oneShot resolves its actor from the section key. Normal
+  // scenes still send their original command synchronously.
+  if(section&&String(data.type)==='1'){
+   owner26=location.hash
+   mgQuest52.open(data,stock26,()=>{
+    if(send(c))layers.add(312)
+    else owner26=null
+    sync()
+   })
+   return true
+  }
   owner26=location.hash;layers.add(312)
   if(!send(c)){owner26=null;layers.delete(312)}
   sync()
@@ -379,7 +401,8 @@ def stage(root,audit=False):
     # Discard the legacy page-wide blue background override on failed export lookup.
     s=''.join(line for line in s.splitlines(True) if not (
         "if(filename.endsWith('.ExportJson'))document.body.style.background=" in line and 'web_0002.jpg' in line))
-    s=once(s,'new Set(MODELS26)','new Set('+json.dumps(bundled_models(root))+')')
+    models=bundled_models(root)
+    s=once(s,'new Set(MODELS26)','new Set('+json.dumps(models)+')')
     if 'class="portrait99"' in s:
         s=between(s,'<img class="portrait99"','<div class="stage"','')
         s=between(s,"   const card=panel.querySelector('.portrait99')","   host.prepend(panel)",'')
@@ -489,7 +512,7 @@ var img=this.el.querySelector('img[data-nativeimgkey]');
 if(img&&window.mgImage20)window.mgImage20(img,{});"""))
     finish_story(d)
     quest46(d)
-    character38(d)
+    character38(d,quest_poses52(root,models))
     optimize39(d)
     exchange40(d)
 
@@ -571,7 +594,7 @@ def captions45(s):
 """)
     return s
 
-def character38(d):
+def character38(d,poses52=None):
     from cn_general42 import stage_general42
     stage_general42(d)
     engine=d/'engine.js'
@@ -586,7 +609,9 @@ def character38(d):
     helper=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaCharacter38.js').read_text(encoding='utf8')
     p=d/'entry.js'
     s=p.read_text(encoding='utf8')
-    s=once(s,'const mgDisplay20=(()=>{',helper+'\nconst mgDisplay20=(()=>{')
+    quest=(Path(__file__).resolve().parents[1]/'original/cn-offline/MagiaQuest52.js').read_text(encoding='utf8')
+    quest=once(quest,'/* MG52_POSES */{}',json.dumps(poses52 or {},separators=(',',':')))
+    s=once(s,'const mgDisplay20=(()=>{',helper+'\n'+quest+'\nconst mgDisplay20=(()=>{')
     s=once(s,"   voice261=show?cue:null","   if(!show)mgCharacter38.hide(cue)\n   voice261=show?cue:null")
     s=once(s,"  if(!send(c)){owner26=null;layers.delete(312)}","""  const scoped=['MyPage','CharaCollection','CollectionTop','BackgroundSet'].includes(route())
   if(!send(scoped?mgCharacter38.native(c):c)){
@@ -670,7 +695,8 @@ def character38(d):
    probe.onerror=()=>{if(validPortrait()&&files.length)probe.src='/magica/'+files.shift()}
    target.style.background='none'
    probe.src='/magica/'+files.shift()""")
-    s=once(s," function clearUrls(list)", """ async function homeModel38(id,tmp,valid){
+    # Share the exact costume resolver and archive fallback with QuestBattleSelect.
+    s=once(s,"const mgQuest52=(()=>{", """async function homeModel38(id,tmp,valid){
    const from=src=>PIXI.live2d.Live2DModel.from(src,{autoInteract:false,motionPreload:'IDLE'})
    const patched=window.mgPatchedModels43?.has(String(id))
    if(!patched&&mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
@@ -686,7 +712,7 @@ def character38(d):
    if(valid()&&src)return from(src)
    throw Error('模型不可用')
  }
- function clearUrls(list)""")
+const mgQuest52=(()=>{""")
     for ident,indent in [('id','       '),('sub','         ')]:
         pos=s.index(indent+'const src=remote?await mgStagePacks.model('+ident+',tmp,valid)')
         end=s.index(indent+'if(!valid()){next.destroy',pos)
