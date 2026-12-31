@@ -1,6 +1,6 @@
 # Magia 国服 iOS 离线适配
 
-当前开发分支为 **fix/hca-acf**。最新改动见 [V63 战斗动画指令与 Magia、Doppel 影片播放](tools/V63.md)。沿用 [V62.1 战斗粒子特效和镜层结算跳过](tools/V62.md)、[V61 胜利演出跳过与战斗中文](tools/V61.md)、[V60 镜层战斗回放](tools/V60.md)、[V58–59 Scene 0 与镜层战斗](tools/V59.md)、[V57 手机校验](tools/V57.md) 和 [V51 精简 IPA 与增量资源包](tools/V51.md)。默认构建使用 15 包基准，支持完整包对照构建。待 macOS 正式编译和真机验收。
+当前开发分支为 **fix/hca-acf**。最新改动见 [V64 音频诊断、镜界排名与镜界任务](tools/V64.md)。沿用 [V63 战斗动画指令与 Magia、Doppel 影片播放](tools/V63.md)、[V62.1 战斗粒子特效和镜层结算跳过](tools/V62.md)、[V61 胜利演出跳过与战斗中文](tools/V61.md)、[V60 镜层战斗回放](tools/V60.md)、[V58–59 Scene 0 与镜层战斗](tools/V59.md)、[V57 手机校验](tools/V57.md) 和 [V51 精简 IPA 与增量资源包](tools/V51.md)。默认构建使用 15 包基准，支持完整包对照构建。待 macOS 正式编译和真机验收。
 
 - [早期构建环境和输入说明](HANDOFF.md)
 

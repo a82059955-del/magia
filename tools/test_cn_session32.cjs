@@ -9,9 +9,10 @@ for(const path of ['/magica/api/arena/start','/magica/api/event/arenaMission/sta
  assert.equal(dispatch({kind:'api',path},'GET'),'forward')
 }
 assert.equal(dispatch({kind:'api',path:'/magica/api/quest/start'},'POST'),'forward')
-const api=engine.slice(engine.indexOf('function mirror32('),engine.indexOf('   readResult48,',engine.indexOf('function mirror32(')))
+const api=engine.slice(engine.indexOf('function rankingKind64('),engine.indexOf('   readResult48,',engine.indexOf('function mirror32(')))
 const menu=entry.slice(entry.indexOf('function recoveryMenu32('),entry.indexOf(' function present(request,home=false)'))
-const id='battle1',actions=[]
+let id='battle1'
+const actions=[]
 let current,failed=false,returned=0
 const game=Function('window','checkPreparation','recovery',api+'};return window.iosGame')({},()=>current,(op,args)=>{
  assert.equal(args.userQuestBattleResultId,id)
@@ -35,6 +36,14 @@ const decide=()=>app.g_popup_instance.options.decideBtnEvent()
 async function run(){
  for(const recoveryKind of ['ARENA','ARENA_MISSION','ORIGINAL_ARENA_RANKING','LOCAL_ARENA_RANKING']){
    current={userQuestBattleResultId:id,preparationOnly:true,recoveryKind,recoveryEpoch:0,usedBp:0}
+   if(recoveryKind.endsWith('_RANKING')){
+     assert(!game.mirror32(current))
+     const original=recoveryKind==='ORIGINAL_ARENA_RANKING'
+     id=original?'offline-original-ranking-progress-1':'offline-local-ranking-progress-1'
+     Object.assign(current,{userQuestBattleResultId:id,eventId:original?1220:9000316,
+       opponentUserId:original?'offline-ranking1220-1':'offline-a',arenaBattleType:'RANKING',
+       replayId:original?undefined:id+'-replay'})
+   }
    assert(game.mirror32(current))
    assert.throws(()=>game.exitMirror32({...current,recoveryEpoch:1},true))
    assert.throws(()=>game.exitMirror32(current,false))
@@ -42,6 +51,7 @@ async function run(){
    await decide()
    assert.equal(actions.pop(),'cancel')
  }
+ id='battle1'
  current={userQuestBattleResultId:id,preparationOnly:false,recoveryKind:'ARENA',recoveryEpoch:1,usedBp:1,canAbandon:true}
  failed=true
  show(current,true,false)

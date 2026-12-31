@@ -25,12 +25,13 @@ static inline int mgRange(off_t total,int64_t start,int64_t count) {
     return start>=0 && start<total && count>0 && count<=1048576 && count<=total-start;
 }
 
-// All relative components, including intermediate directories, must be real.
-static inline int mgOpen(const char *root,const char *rel,int directory) {
-    if (!root || !rel || strlen(rel)>=512) return -1;
+// Consumes fd, including on failure. All relative components, including
+// intermediate directories, must be real and non-hidden.
+static inline int mgOpenOwnedDir(int fd,const char *rel,int directory) {
+    if (fd<0) return -1;
     char buf[512];
+    if (!rel || strlen(rel)>=sizeof buf) { close(fd); return -1; }
     strcpy(buf,rel);
-    int fd=open(root,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
     char *p=buf;
     while (fd>=0) {
         char *slash=strchr(p,'/');
@@ -44,6 +45,11 @@ static inline int mgOpen(const char *root,const char *rel,int directory) {
         p=slash+1;
     }
     return fd;
+}
+
+static inline int mgOpen(const char *root,const char *rel,int directory) {
+    if (!root || !rel || strlen(rel)>=512) return -1;
+    return mgOpenOwnedDir(open(root,O_RDONLY|O_DIRECTORY|O_NOFOLLOW),rel,directory);
 }
 
 static inline int mgCheckFile(int fd,const MGPack *pack,off_t *length) {

@@ -39,8 +39,9 @@ async function slots33(P,catalog,send,legacy,now=Date.now){
  }
  let rev=await send('rev'),index=JSON.parse(await send('get',{slot:'index'})||'null')
  let pending=Promise.resolve()
- function commit(values,next){
+ function commit(values,next,observed){
    const run=async()=>{
+     if(observed!==undefined&&observed!==rev)fail('存档已变更，请重新打开菜单')
      if(next)values.index=JSON.stringify(next)
      const token=await send('commit',{rev,values})
      if(!token)fail('存档提交失败')
@@ -97,16 +98,37 @@ async function slots33(P,catalog,send,legacy,now=Date.now){
    for(const [k,v] of records){
      if(k==='off3_selected'){if(JSON.parse(v).id!==from)fail();continue}
      if(!allowed.test(k))fail()
-     result.set(k.replace('_'+from,'_'+to),v)
+     // Android's activity preferences identify the profile in both the key
+     // and value. Bank data, stage progress and replay files stay untouched.
+     let value=v
+     if(k.startsWith('off3_activity_')&&from!==to){
+       const r=JSON.parse(v)
+       if(r.profileId!==from)fail('活动设置与档案不一致')
+       if(r.generation==='legacy'){
+         if(r.slotId!==from)fail('活动草稿与档案不一致')
+         r.slotId=to
+       }
+       value=JSON.stringify({...r,profileId:to})
+     }
+     result.set(k.replace('_'+from,'_'+to),value)
    }
    result.set('off3_selected',JSON.stringify({id:to}))
    return result
  }
  async function manage(action,arg={}){
-   const next=clone(),values={},id=index.active,item=current()
+   const observed=rev,next=clone(),values={},id=index.active,item=current()
    const raw=await get(id),{p,m,obj,store,revision}=read(raw)
    if(action!=='select')idle(p)
-   if(action==='clock'){
+   if(action==='mirror64'){
+     if(obj.result48)fail('请先进入游戏处理上次结算')
+     const control=mirrorControl64(m,store,catalog,now)
+     const edit=arg.selectionId!==undefined
+     const result=edit?control.request('set',{axis:'mirror',selectionId:arg.selectionId,expectedRevision:arg.revision}):
+       control.request('get')
+     if(result.status!==200)fail('镜界活动设置已变更或尚未解锁，请重新选择')
+     if(!edit)return result.body
+     values['auto_'+id]=encode(m,obj)
+   }else if(action==='clock'){
      if(arg.input)p.contentClock={version:1,mode:'historical',anchor:date(arg.input),selectedAt:now()}
      else delete p.contentClock
      store.save('progress',p,revision)
@@ -170,13 +192,18 @@ async function slots33(P,catalog,send,legacy,now=Date.now){
          data=encode(map)
        }
      }
-     idle(read(data).p)
+     const loaded=read(data)
+     idle(loaded.p)
+     if(loaded.p.activityOverrideInitial||[...loaded.m.keys()].some(k=>k.startsWith('off3_activity_progress'))){
+       const control=mirrorControl64(loaded.m,loaded.store,catalog,now)
+       if(control.request('get').status!==200)fail('导入的活动设置与档案不一致')
+     }
      let base=(pack.label||'导入存档').slice(0,70),name=base,i=1
      while(next.items.some(x=>x.name===name))name=base+' '+(++i)
      next.active=add(next,values,name,data)
    }else fail()
    if(values['auto_'+id])read(values['auto_'+id])
-   await commit(values,next)
+   await commit(values,next,observed)
    return true
  }
  return {
@@ -220,6 +247,58 @@ async function oldWebSlots33(){
  }finally{db.close()}
 }
 
+// The picker uses the same per-profile preference record and revision checks
+// as the offline service. A selection never rewrites battle history or time.
+function mirrorControl64(m,store,catalog,now){
+ const bridge={get:k=>m.get(k)??null,set(k,v){m.set(k,v);return true},list:()=>JSON.stringify([...m.keys()])}
+ // Android may have set an activity before creating the account. Translate
+ // its embedded owner only while the control reads the iOS namespace.
+ function view(saved){
+   const p=saved?.profile,r=p?.activityOverrideInitial
+   if(!r)return saved
+   const template=({'full-unlock':'full',new:'new'})[p.kind]||'progress'
+   if(r.profileId!==template||r.generation==='legacy'&&r.slotId!==template)throw Error('活动草稿与档案不一致')
+   const initial={...r,profileId:'progress'}
+   if(r.generation==='legacy')initial.slotId='progress'
+   return {...saved,profile:{...p,activityOverrideInitial:initial}}
+ }
+ const control=require('./activity-override').createControl(bridge,{load:id=>view(store.load(id))},catalog,'progress',now(),true)
+ return {...control,apply(saved){
+   const result=control.apply(view(saved))
+   if(saved.profile.activityOverrideInitial)result.profile.activityOverrideInitial=saved.profile.activityOverrideInitial
+   return result
+ }}
+}
+function activityStore64(store,data,catalog){
+ if(![...data.keys()].some(k=>k.startsWith('off3_activity_progress')))return store
+ const control=mirrorControl64(data,store,catalog,()=>Date.now())
+ // Scope the selection to a disposable view. Never persist that view into
+ // the original Android bank, which can have a different initial setting.
+ return {...store,load(id){
+   const saved=store.load(id)
+   if(!saved||id!=='progress')return saved
+   return control.apply({...saved,profile:{...saved.profile}})
+ },save(id,p,revision){
+   return store.save(id,id==='progress'?control.persist(p):p,revision)
+ }}
+}
+async function chooseMirror64(h,ask){
+ const current=await h.manage('mirror64'),rows=current.mirror.options
+ const ranks=rows.filter(r=>r.id.startsWith('ranking:'))
+ const main=rows.filter(r=>!r.id.startsWith('ranking:'))
+ const label=r=>(r.id===current.mirror.selectionId?'✓ ':'')+(r.id==='arena-mission:1006'?'镜界任务 · 魔法万圣节剧场':r.label)
+ const selected=rows.find(r=>r.id===current.mirror.selectionId)
+ const menu=await ask('镜界活动','当前为'+selected.label+'。仅影响当前存档。原版排名战请选跟随档案时间，并将游戏时间设在对应赛期。',[...main.map(label),'历史镜界排名','返回'])
+ let row=main[menu.index]
+ if(menu.index===main.length){
+   const sub=await ask('历史镜界排名','按离线版规则与本地对手战斗。',[...ranks.map(label),'返回'])
+   row=ranks[sub.index]
+ }
+ if(!row||row===selected)return
+ if(!row.selectable)throw Error(row.reason||'该活动尚未解锁')
+ await h.manage('mirror64',{selectionId:row.id,revision:current.revision})
+}
+
 async function launchSlots33(P,catalog){
  const bridge=window.webkit?.messageHandlers?.magiaPacks
  if(!bridge)throw Error('存档桥不可用，未创建替代存档')
@@ -238,7 +317,7 @@ async function launchSlots33(P,catalog){
      const clock=p.contentClock,history=clock?.mode==='historical'
      const at=history?fmt(clock.anchor+Math.max(0,Date.now()-clock.selectedAt)):'跟随系统'
      const intro=cur.name+' · '+templateNames[cur.template]+'\n游戏时间  '+at
-     const choice=await ask('本地游玩',error||intro+(pending?'\n本档有未完成的战斗或剧情。进入游戏可处理进度，也可切换存档。':''),['进入游戏','游戏时间','切换存档','管理存档','导入存档','导出当前存档'])
+     const choice=await ask('本地游玩',error||intro+(pending?'\n本档有未完成的战斗或剧情。进入游戏可处理进度，也可切换存档。':''),['进入游戏','游戏时间','切换存档','管理存档','导入存档','导出当前存档','镜界活动'])
      if(choice.index<=0)break
      error=''
      try{
@@ -283,6 +362,9 @@ async function launchSlots33(P,catalog){
        case 4:
          if((await ask('导入存档','支持安卓离线版 v1 存档 ZIP 和本机快照 JSON。导入为独立档案，不导入安卓原生战斗现场。',['选择文件','取消'])).index===0)
            await h.manage('import')
+         break
+       case 6:
+         await chooseMirror64(h,ask)
          break
        case 5:{
          const v=await ask('导出当前存档',cur.name,['安卓兼容 ZIP','iOS 快照 JSON（含阅读位置）','取消'])

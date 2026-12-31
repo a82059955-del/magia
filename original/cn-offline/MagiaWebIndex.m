@@ -49,16 +49,19 @@ static void scan27(int fd,NSString *key,NSMutableDictionary *map,NSNumber *slot,
 void magiaWebIndexBuild(void) {
     NSMutableDictionary *next=[NSMutableDictionary dictionary];
     NSArray *roots=roots27();
-    for(NSUInteger i=0;i<roots.count*3;i++){
+    NSUInteger original=0;
+    for(NSUInteger i=0;i<roots.count*MG_WEB_COUNT64;i++){
+        unsigned slot=(unsigned)(i/roots.count);
+        if(i==roots.count*MG_WEB_NORMAL64)original=next.count;
         NSString *root=roots[i%roots.count];
         for(NSString *key in @[@"resource/image_web",@"resource/image_native/bg"]){
-            NSString *path=[NSString stringWithFormat:@"%s%@",mgWebPrefixes27[i/roots.count],key];
-            scan27(mgOpen(root.fileSystemRepresentation,path.UTF8String,1),key,next,@(i),0);
+            scan27(mgWebPath64(root.fileSystemRepresentation,slot,key.UTF8String,1),key,next,@(i),0);
         }
     }
     NSDictionary *ready=[next copy];
     @synchronized([MGWebIndex27 class]){snapshot27=ready;}
-    magiaStage(@"web",@"index_built",YES,[NSString stringWithFormat:@"entries=%lu",(unsigned long)ready.count]);
+    magiaStage(@"web",@"index_built",YES,[NSString stringWithFormat:@"entries=%lu frontend17=%lu",
+        (unsigned long)ready.count,(unsigned long)(ready.count-original)]);
 }
 
 int magiaWebIndexOpen(const char *path) {
@@ -69,10 +72,11 @@ int magiaWebIndexOpen(const char *path) {
     @synchronized([MGWebIndex27 class]){slot=snapshot27[key];}
     NSArray<NSString *> *roots=roots27();
     NSUInteger n=roots.count;
-    // Cold start, invalid file or stale entry: walk the same safe locations.
-    for(NSUInteger j=0;j<3*n+(slot?1:0);j++){
-        NSUInteger i=slot?(j?j-1:slot.unsignedIntegerValue):j;
-        if(slot&&j&&i==slot.unsignedIntegerValue)continue;
+    // An ordinary image imported after the scan still outranks a cached
+    // frontend fallback. Without an index, use the same ordered lookup.
+    NSUInteger cached=slot?slot.unsignedIntegerValue:NSNotFound;
+    for(NSUInteger j=0;j<MG_WEB_COUNT64*n;j++){
+        NSUInteger i=mgWebLookup64(j,n,cached);
         int fd=mgWebOpen27(roots[i%n].fileSystemRepresentation,i/n,path);
         if(fd>=0)return fd;
     }

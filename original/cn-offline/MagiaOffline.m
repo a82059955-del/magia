@@ -242,10 +242,12 @@ static void importResources(void) {
     }});
 }
 
+extern void magiaAudioInstall64(void);
 __attribute__((constructor))
 static void magiaOfflineInit(void) {
     magiaStage(@"host", @"dylib_loaded", YES, [NSString stringWithFormat:@"pid=%d", getpid()]);
     magiaStage(@"battle",@"monitor56",YES,MG_DIAGNOSTICS56 ? @"mode=diagnostic" : @"mode=standard");
+    magiaAudioInstall64();
     updates43=dispatch_group_create();
     slim51=[NSFileManager.defaultManager fileExistsAtPath:
         [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"offline-web/resources51.json"]];

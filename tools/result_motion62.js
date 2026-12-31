@@ -92,7 +92,7 @@
     Promise.resolve().then(()=>observe(false));
     return stop;
   };
-  const resultPage=()=>/^#\/(?:QuestResult|ArenaResult|RegularEvent(?:GroupBattleTop|ExterminationBattleSelect|ExterminationTop|AccomplishTop)|Event(?:Puella|Walpurgis)?RaidTop|SecondPartLastRouter|(?:EventWalpurgisRaid|PuellaHistoriaGroupRaid)QuestResult(?:MainBoss|SubBoss))(?:[/?]|$)/.test(root.location.hash);
+  const resultPage=()=>/^#\/(?:QuestResult|ArenaResult|EventArena(?:RankingResult|Mission(?:Result|Stage|Top))|RegularEvent(?:GroupBattleTop|ExterminationBattleSelect|ExterminationTop|AccomplishTop)|Event(?:Puella|Walpurgis)?RaidTop|SecondPartLastRouter|(?:EventWalpurgisRaid|PuellaHistoriaGroupRaid)QuestResult(?:MainBoss|SubBoss))(?:[/?]|$)/.test(root.location.hash);
   root.__mgReady62=function(app,layer,after){
     const el=layer?app.ready.target:app.ready.content;
     const landing=incoming.delete(el);

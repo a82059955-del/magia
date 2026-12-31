@@ -32,6 +32,10 @@ static uint64_t magiaNowMs(void) {
     return now - gStartMs;
 }
 
+// Audio events are delivered asynchronously. Retain their time of capture
+// on the same monotonic timeline as t_ms, independent of file write latency.
+uint64_t magiaElapsed64(void) { return magiaNowMs(); }
+
 uint64_t magiaClockMs(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC_RAW, &ts);

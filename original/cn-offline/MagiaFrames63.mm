@@ -9,6 +9,8 @@
 extern "C" void magiaStage(NSString *,NSString *,BOOL,NSString *);
 extern "C" bool magiaBattlePath63(const char *,char *,size_t);
 
+extern "C" void magiaAudioCast64(unsigned,const std::string *);
+
 namespace mg63::frames {
 static Session state;
 static Bindings binding;
@@ -43,7 +45,13 @@ struct Engine {
 static bool dispatch(Obj object,unsigned point) {
     if(!binding.base)return false;
     Engine api{binding.base};
-    return state.invoke(object,point,api);
+    bool end=point==3&&state.owner&&state.owner==reinterpret_cast<Address>(object);
+    const bool handled=state.invoke(object,point,api);
+    if(handled&&(point==1||point==2)){
+        const auto *file=reinterpret_cast<const std::string *>(state.frameId+24);
+        magiaAudioCast64(state.magia?1:2,file);
+    }else if(end)magiaAudioCast64(0,nullptr);
+    return handled;
 }
 
 static void unit(Obj frame) { mg63::playUnit(binding.base,frame); }

@@ -106,6 +106,37 @@ static int entry51(void *context,const char *hex,uint32_t bytes,uint32_t packed,
         return 1;
     }
 }
+// The old Android pack17 folder is outside the 15-pack checklist. Only
+// recover an image when its complete content matches the signed web row.
+// Use the regular inbox and publication path so that later removal of the
+// user-supplied directory cannot invalidate an installation receipt.
+extern int magiaWebIndexOpen(const char *path);
+static void frontend64(NSString *cache, NSDictionary *web, NSMutableDictionary *wanted) {
+    if(!wanted.count)return;
+    unsigned recovered=0;
+    for(NSString *key in web) @autoreleasepool {
+        NSDictionary *row=web[key];
+        NSString *sha=row[@"sha"];
+        if(!wanted[sha]||![row[@"source"] isEqual:@"delta"])continue;
+        int fd=magiaWebIndexOpen(key.UTF8String);
+        if(fd<0)continue;
+        struct stat st;
+        off_t size=[row[@"bytes"] longLongValue];
+        NSMutableData *data=nil;
+        if(size>0&&size<=(16<<20)&&!fstat(fd,&st)&&st.st_size==size){
+            data=[NSMutableData dataWithLength:(NSUInteger)size];
+            if(!data||!mg51readat(fd,data.mutableBytes,(size_t)size,0))data=nil;
+        }
+        close(fd);
+        if(data&&[digest43(data) isEqual:sha]&&
+           [data writeToFile:[cache stringByAppendingPathComponent:sha] options:NSDataWritingAtomic error:NULL]){
+            [wanted removeObjectForKey:sha];
+            recovered++;
+        }
+        if(!wanted.count)break;
+    }
+    if(recovered)magiaStage(@"resource",@"frontend64",YES,[NSString stringWithFormat:@"reused=%u",recovered]);
+}
 static void extract51(NSString *cache,NSMutableDictionary *wanted) {
     NSString *docs=docsPath51();
     NSArray *files=[NSFileManager.defaultManager contentsOfDirectoryAtPath:docs error:NULL];
@@ -295,6 +326,7 @@ static int magiaPrepare51(NSString *base,BOOL imported) {
     mg57close(&readDirs57);
     if(missing.count)return fail51([@"请从原 15 包恢复以下路径，文件内容与打包基准不同\n"
         stringByAppendingString:[missing componentsJoinedByString:@"\n"]]);
+    if(wanted.count)frontend64(cache,info[@"web"],wanted);
     if(wanted.count)extract51(cache,wanted);
     if(wanted.count){
         for(NSString *kind in @[@"native",@"web",@"updates"]){

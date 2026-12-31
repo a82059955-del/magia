@@ -105,6 +105,11 @@ static inline int mgResourceAllowed(const char *path) {
     return 0;
 }
 static const char *const mgWebPrefixes27[]={"madomagi/magica/","madomagi/","magica/"};
+static const char *const mgFrontendParents64[]={"madomagi/magica","magica","cn_offline_update/magica"};
+enum {
+    MG_WEB_NORMAL64=sizeof mgWebPrefixes27/sizeof *mgWebPrefixes27,
+    MG_WEB_COUNT64=MG_WEB_NORMAL64+sizeof mgFrontendParents64/sizeof *mgFrontendParents64
+};
 static inline int mgWebImage27(const char *path){
     if(!mgResourceAllowed(path))return 0;
     if(!strncmp(path,"resource/image_web/",19))return 1;
@@ -112,14 +117,39 @@ static inline int mgWebImage27(const char *path){
     return !strncmp(path,"resource/image_native/bg/",25)&&ext&&
         (!strcasecmp(ext,".jpg")||!strcasecmp(ext,".jpeg")||!strcasecmp(ext,".png"));
 }
-static inline int mgWebOpen27(const char *root,unsigned slot,const char *path){
-    if(slot>=3||!mgWebImage27(path))return -1;
+// The one hidden component is a constant from the offline update layout.
+// Resolve its parents and the entire frontend subtree one fd at a time.
+static inline int mgWebPath64(const char *root,unsigned slot,const char *path,int directory){
+    if(slot>=MG_WEB_COUNT64||!path)return -1;
+    int frontend=slot>=MG_WEB_NORMAL64;
+    if(directory){
+        if(strcmp(path,"resource/image_web")&&(frontend||strcmp(path,"resource/image_native/bg")))return -1;
+    }else if(!mgWebImage27(path)||(frontend&&strncmp(path,"resource/image_web/",19)))return -1;
     char rel[512];
-    snprintf(rel,sizeof rel,"%s%s",mgWebPrefixes27[slot],path);
-    int fd=mgOpen(root,rel,0);
+    snprintf(rel,sizeof rel,"%s%s",frontend?"frontend/":mgWebPrefixes27[slot],path);
+    int fd;
+    if(!frontend)fd=mgOpen(root,rel,directory);
+    else{
+        int parent=mgOpen(root,mgFrontendParents64[slot-MG_WEB_NORMAL64],1);
+        if(parent<0)return -1;
+        int pack=mg221child(parent,".cn_offline_pack17");
+        close(parent);
+        fd=mgOpenOwnedDir(pack,rel,directory);
+    }
     off_t size=0;
-    if(fd>=0&&!mgCheckFile(fd,NULL,&size)){close(fd);return -1;}
+    if(fd>=0&&!directory&&!mgCheckFile(fd,NULL,&size)){close(fd);return -1;}
     return fd;
+}
+static inline int mgWebOpen27(const char *root,unsigned slot,const char *path){
+    return mgWebPath64(root,slot,path,0);
+}
+// Move the indexed hit to the front of its own group without skipping other
+// locations on failure. A newer ordinary image always wins over pack 17.
+static inline size_t mgWebLookup64(size_t ordinal,size_t roots,size_t cached){
+    if(cached>=MG_WEB_COUNT64*roots)return ordinal;
+    size_t first=cached>=MG_WEB_NORMAL64*roots?MG_WEB_NORMAL64*roots:0;
+    if(ordinal==first)return cached;
+    return ordinal>first&&ordinal<=cached?ordinal-1:ordinal;
 }
 static inline int mgResourceAt(const char *base,const char *path) {
     if (!mgResourceAllowed(path)) return -1;

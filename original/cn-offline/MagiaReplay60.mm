@@ -13,10 +13,15 @@ static NSString *matchID,*frozen,*encoded;
 static __weak WKWebView *owner;
 static Packet prepared;
 static bool watching=false,started=false;
+static const uint8_t *eventImage64=nullptr;
 static const unsigned char *mainImage(){
     return reinterpret_cast<const unsigned char*>(_dyld_get_image_header(0));
 }
 static void clearReplay(){
+    if(eventImage64){
+        if(field60<const char*>(eventImage64,promptSlot62)==livePrompt62)setPrompt62(eventImage64,nullptr);
+        eventImage64=nullptr;
+    }
     unbind();
     matchID=nil;frozen=nil;encoded=nil;owner=nil;
     prepared=Packet{};
@@ -48,6 +53,19 @@ static id packetForSave(NSDictionary *params){
 
 extern "C" void magiaReplayClear60(void){
     if([NSThread isMainThread])clearReplay();
+}
+// Ranking and event missions use only the V62 native menu guards. Keep
+// CN92's own retire restrictions and leave the sequence and draw tables alone.
+extern "C" void magiaEventMenu64(void){
+    if(![NSThread isMainThread]||eventImage64||watching||game.image||matchID)return;
+    auto image=mainImage();
+    const bool ok=image&&field60<uint32_t>(image,0x4060)==0x90008fb0&&
+        field60<uint32_t>(image,0x4064)==0xf941de10&&!field60<uintptr_t>(image,promptSlot62);
+    if(ok){
+        setPrompt62(image,livePrompt62);
+        eventImage64=image;
+    }
+    magiaStage(@"battle",@"menu62",ok,@"event");
 }
 extern "C" BOOL magiaReplayGet60(WKWebView *view,NSString *qid,NSString *reply,BOOL play){
     if(![NSThread isMainThread]||!view||!qid.length||!reply.length)return NO;

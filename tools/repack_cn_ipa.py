@@ -54,6 +54,15 @@ def stage_pages(web):
     stage_result62(web)
     stage_result_pages62(web)
     stage_locale62(web)
+    from cn_ranking64 import stage_ranking64
+    from cn_mission64 import stage_mission64
+    from cn_mirrors64 import stage_mirrors64
+    stage_ranking64(web)
+    stage_mission64(web)
+    stage_mirrors64(web)
+    from cn_mirror_assets64 import map_styles64, stage_images64
+    map_styles64(web)
+    stage_images64(web)
 
 
 def main():

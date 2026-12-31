@@ -17,7 +17,7 @@ function cut(s,a,b){
 function testRoutes(){
  const page=Function(cut(src,'function museumRecoveryIdentity(','function paidExitProfile(')+
     cut(src,'function pageForBattle50(','function pendingRecovery(')+'return pageForBattle50')()
- const allow=Function(cut(boot,'  function resultRoute50','  function eventRoute50')+
+ const allow=Function(cut(boot,'  function ranked64','  function eventRoute50')+
     cut(boot,'  function ordinaryRoute481','  function closeSession481')+'return ordinaryRoute481')()
  const url='/magica/index.html#/'
  const route=name=>({resultUrl:url+name,retireUrl:url+'MyPage',questLoop:false})

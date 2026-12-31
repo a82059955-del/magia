@@ -85,9 +85,10 @@ static BOOL activeIndex(WKWebView *view, MagiaWebObserver *watch, unsigned reque
 
 static __weak WKWebView *questView;
 static NSString *questID32;
-static BOOL mirror60,viewing60,draining60;
+static BOOL mirror60,viewing60,draining60,eventMenu64;
 extern "C" void magiaReplayClear60(void);
 extern "C" BOOL magiaReplayGet60(WKWebView *,NSString *,NSString *,BOOL);
+extern "C" void magiaEventMenu64(void);
 extern "C" id magiaReplayMessage60(WKWebView *,NSDictionary *,NSString *);
 extern "C" id magiaReplayRequest60(WKWebView *view,NSDictionary *body){
     if(![NSThread isMainThread]||view!=questView||!localIndex(view.URL))return nil;
@@ -180,6 +181,7 @@ static void sample497(NSString *point,unsigned mib){
     if(mib)magiaStage(@"battle",@"footprint497",YES,[NSString stringWithFormat:
         @"point=%@ footprintMiB=%u thermal=%ld",point,mib,(long)NSProcessInfo.processInfo.thermalState]);
 }
+extern "C" void magiaAudioPhase64(int phase);
 static void later56(bool closed){
     // Do not retain the scene, WebView or quest. The close sample runs after
     // the current handler finishes restoring the native skill dispatch table.
@@ -192,6 +194,7 @@ static void later56(bool closed){
                UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
             NSString *point=closed?(delay==0?@"close":delay==5?@"close5":@"close30"):
                                    (delay==5?@"leave5":@"leave30");
+            if(closed&&delay)magiaAudioPhase64(int(delay));
             sample497(point,footprint56());
         });
     }
@@ -371,6 +374,7 @@ static void diagnosticSession56(int phase){
 #endif
 extern "C" void magiaFrameSession63(int phase);
 static void session46(int phase){
+    magiaAudioPhase64(phase);
     magiaFrameSession63(phase);
     static dispatch_once_t once;
     dispatch_once(&once,^{
@@ -479,7 +483,7 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
                     if(mirror&&battle&&!settling&&ok){
                         if(active||!viewing)ok=magiaReplayGet60(view,expected,value,viewing);
                         else if(viewing)ok=NO;
-                    }
+                    }else if(battle&&!settling&&ok&&eventMenu64)magiaEventMenu64();
                     if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
                     magiaStage(@"web",battle?@"quest_dispatch":@"slot_dispatch",ok,[path componentsSeparatedByString:@"?"].firstObject);
                     if(battle && !settling && ok)session46(2);
@@ -599,6 +603,9 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
             draining60=!qid.length&&(viewing60||draining60);
             viewing60=watching;
             mirror60=watching||(qid.length&&[d[@"mirror60"] isEqual:@YES]);
+            eventMenu64=!mirror60&&!loading&&[d[@"menu62"] isEqual:@YES]&&
+                ([qid hasPrefix:@"offline-original-ranking-"]||[qid hasPrefix:@"offline-local-ranking-"]||
+                 [qid hasPrefix:@"offline-arena-mission-"]);
         }
         return;
     }
@@ -787,7 +794,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     magiaReplayClear60();
     stopRetireWatch62();
     mgwin61::configure(nullptr);
-    @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=mirror60=viewing60=draining60=NO; }
+    @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=mirror60=viewing60=draining60=eventMenu64=NO; }
     session46(0);
     questView=view;
     installWebProbe(view);

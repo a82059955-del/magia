@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-63.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-64.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -54,13 +54,13 @@ sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/M
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
   MagiaH2Server.m MagiaLog.m MagiaSlots.mm MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
-  MagiaStartupTrace.mm MagiaReplay60.mm MagiaFrames63.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
+  MagiaStartupTrace.mm MagiaReplay60.mm MagiaFrames63.mm MagiaAudio64.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
 # MagiaResScan only installs a file observer and performs diagnostic scans.
 # The real import, resource lookup, integrity and indexing paths are always built.
 if [[ "$MG_DIAGNOSTICS56" == 1 ]]; then sources+=(../../original/cn-offline/MagiaResScan.m); fi
-for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp,Attack63.hpp,Visibility63.hpp,Movie63.hpp,Frames63.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaParticle621,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp,Attack63.hpp,Visibility63.hpp,Movie63.hpp,Frames63.hpp,Audio64.hpp,AudioBinding64.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaParticle621,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
@@ -69,7 +69,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v63.py "$GAME" "$tmp/MagiaCN53"
+"$PY" ../../tools/cn_battle_v64.py "$GAME" "$tmp/MagiaCN53"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, os, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -184,6 +184,18 @@ with zipfile.ZipFile(ipa) as z:
         b"__mgPlayReplay60" not in z.read(prefix+"js/view/arena/ArenaHistoryView.js") or
         any(m not in data for m in (b"__mgSaveReplay60", b"__mgPlayReplay60", b"menu62"))):
         sys.exit("Missing V60 Mirrors replay storage, controls or native bridge")
+    import json
+    sys.path.insert(0,"../../tools")
+    from cn_mirror_assets64 import verify_images64
+    resource_manifest = app + "/offline-web/resources51.json"
+    verify_images64(z,prefix,json.loads(z.read(resource_manifest)) if resource_manifest in z.NameToInfo else None)
+    if (b"mission64" not in z.read(prefix+"template/arena/ArenaTop.html") or
+        b"__mgShown47" not in z.read(prefix+"js/event/arenaMission/EventArenaMissionResult.js") or
+        b"__mgShown47" not in z.read(prefix+"js/event/arenaranking/view/EventArenaResultView.js") or
+        any(m not in data for m in (b"audio_bind64",b"audio_pressure64",b"audio_cast64",b"audio_id64")) or
+        any(m not in engine for m in (b"function rank64(",b"function mission64(",b"function chooseMirror64(",
+                                      b"store:activityStore64(",b"readMission64(profile",b"readRank64(profile"))):
+        sys.exit("Missing V64 audio diagnostics or offline Mirrors activities")
     if any(m not in data for m in (b"frame_bind63", b"frame_events63", b"battle_movie63")):
         sys.exit("Missing V63 battle frame handlers or movie playback")
     if (b"mgBattleText61" not in z.read(prefix+"js/libs/jquery-3.7.1.min.js") or

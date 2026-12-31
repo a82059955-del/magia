@@ -79,7 +79,7 @@ function replay(){
 }
 async function storage(dir){
  const s=fs.readFileSync(dir+'/engine.js','utf8')
- const frag=cut(s,' let marker48=null,reading=null',' function notice(text)')+
+ const frag=cut(s,' function rankingKind64(',' function mirror32(')+cut(s,' let marker48=null,reading=null',' function notice(text)')+
  'window.game={'+cut(s,'   readResult48,','   support,')+'}'
  const factories={},mod={exports:{}}
  vm.runInNewContext(cut(s,'factories["./settlement"]=','factories["./ap"]='),{factories})

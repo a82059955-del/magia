@@ -654,7 +654,7 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
                 magiaStage(@"resource",@"aliases52_invalidate",NO,@"full");
             publishPaths51(&writes,MGAll52,NULL);
         }
-        // On a warm split launch the image reader already walks the same six
+        // On a warm split launch the image reader already walks the same
         // safe locations on demand. No reason to enumerate the entire tree.
         if(!indexed)magiaWebIndexBuild();
         // Timeline diagnostics parse metadata only. Keep alias publication,
