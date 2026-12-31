@@ -369,7 +369,9 @@ static void diagnosticSession56(int phase){
     }
 }
 #endif
+extern "C" void magiaFrameSession63(int phase);
 static void session46(int phase){
+    magiaFrameSession63(phase);
     static dispatch_once_t once;
     dispatch_once(&once,^{
         bind497();

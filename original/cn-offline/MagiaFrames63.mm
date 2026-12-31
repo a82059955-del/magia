@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#import <UIKit/UIKit.h>
+#import <mach-o/dyld.h>
+#include "MagiaFrames63.hpp"
+#include "MagiaAttack63.hpp"
+#include "MagiaVisibility63.hpp"
+#include "MagiaMovie63.hpp"
+
+extern "C" void magiaStage(NSString *,NSString *,BOOL,NSString *);
+extern "C" bool magiaBattlePath63(const char *,char *,size_t);
+
+namespace mg63::frames {
+static Session state;
+static Bindings binding;
+struct Engine {
+    Address base;
+    bool hit(Obj frame,bool backslash)const { return mg63::attack(base,frame,backslash); }
+    bool visible(Obj frame,bool show)const { return mg63::showPlayer(base,frame,show); }
+    bool background(Obj frame)const { return mg63::changeBg(base,frame); }
+    int mini(Obj unit,bool magia)const {
+        auto getter=get<int(*)(Obj)>(get<Obj>(unit,0),magia?48:56);
+        return getter(unit);
+    }
+    bool right(Obj unit)const {
+        return get<bool(*)(Obj)>(get<Obj>(unit,0),288)(unit);
+    }
+    std::string resolve(const std::string& name)const {
+        char path[1024];
+        if(!magiaBattlePath63(name.c_str(),path,sizeof path))return {};
+        return path;
+    }
+    bool play(Obj frame,const std::string& path,bool mirror)const {
+        return mg63::movie::play(base,frame,path,mirror);
+    }
+    void clear()const { mg63::movie::clear(base); }
+    void report(const Clip& clip,bool found,bool ok)const {
+        magiaStage(@"battle",@"battle_movie63",ok,[NSString stringWithFormat:
+            @"mini=%d form=%c side=%c part=%u found=%d mirror=%d started=%d",
+            clip.id,clip.magia?'m':'d',clip.right?'r':'l',clip.part,found,clip.mirror,ok]);
+    }
+};
+
+static bool dispatch(Obj object,unsigned point) {
+    if(!binding.base)return false;
+    Engine api{binding.base};
+    return state.invoke(object,point,api);
+}
+
+static void unit(Obj frame) { mg63::playUnit(binding.base,frame); }
+static void field(Obj frame) { mg63::playField(binding.base,frame); }
+
+static void close() {
+    if(!binding.base)return;
+    Engine api{binding.base};
+    binding.unbind(dispatch,unit,field);
+    state.finish(api);
+    auto *seen=state.seen;
+    auto& stats=movie::movies.stats;
+    magiaStage(@"battle",@"frame_events63",!state.failed&&!stats.errors,[NSString stringWithFormat:
+        @"attackS=%u attackB=%u playMovie=%u changeBg=%u hidePlayer=%u showPlayer=%u started=%u mirrored=%u failed=%u playing=%u ended=%u decoderErrors=%u interrupted=%u",
+        seen[Slash],seen[Backslash],seen[PlayMovie],seen[ChangeBg],seen[Hide],seen[Show],
+        state.started,state.mirrored,state.failed,stats.playing,stats.ended,stats.errors,stats.interrupted]);
+    stats={};
+    state={};
+}
+
+static void session(int phase) {
+    // Gameplay and read-only replay use the same rendering path. Submission,
+    // abandonment, navigation and replacement all release the current cast.
+    if(phase!=2)close();
+    if((phase==1||phase==2)&&!binding.base) {
+        Address image=reinterpret_cast<Address>(_dyld_get_image_header(0));
+        if(!binding.bind(image,dispatch,unit,field))
+            magiaStage(@"battle",@"frame_bind63",NO,@"layout");
+    }
+}
+}
+
+extern "C" void magiaFrameSession63(int phase) { mg63::frames::session(phase); }

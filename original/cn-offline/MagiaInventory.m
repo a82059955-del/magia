@@ -1,3 +1,5 @@
+#include <sys/param.h>
+#include <stdbool.h>
 #include "MagiaDiagnostics56.h"
 // V22.1. Prepare non-overwriting aliases after import, outside the UI thread.
 #import <Foundation/Foundation.h>
@@ -135,6 +137,19 @@ int magiaResourceOpen(const char *path) {
         return mgResourceAt(gallery.fileSystemRepresentation,path);
     }
     return -1;
+}
+
+// CriMovieLayer resolves the selected clip again through FileUtils. Give
+// it the verified full path to the same file, including split installs.
+bool magiaBattlePath63(const char *relative,char *path,size_t size){
+    static const char prefix[]="resource/image_native/mini/movie/movie_";
+    if(!relative||!path||size<MAXPATHLEN||strncmp(relative,prefix,sizeof prefix-1)||
+       strchr(relative+sizeof prefix-1,'/')||!mg221suffix(relative,".usm"))return false;
+    int fd=magiaResourceOpen(relative);
+    if(fd<0)return false;
+    bool ok=mg34usm(fd)&&fcntl(fd,F_GETPATH,path)==0&&path[0]=='/';
+    close(fd);
+    return ok;
 }
 
 static NSString *textAt(sqlite3_stmt *s,int i) {
