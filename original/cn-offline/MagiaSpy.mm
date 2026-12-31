@@ -2,6 +2,7 @@
 // Route the CN entry page locally and forward navigation callbacks.
 #import "MagiaHostRoute.h"
 #import <Foundation/Foundation.h>
+#import <CoreFoundation/CoreFoundation.h>
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
 #import <UIKit/UIKit.h>
@@ -366,6 +367,17 @@ static void session46(int phase){
 
 extern "C" BOOL magiaQuestPopped481(void);
 static unsigned questEpoch37;
+// Retirement and defeat share a FAILED receipt. Observe the scene manager
+// between main-loop passes; never guess from the elapsed time or pop again.
+static CFRunLoopObserverRef retireWatch62;
+static void stopRetireWatch62(void){
+    auto watch=retireWatch62;
+    retireWatch62=nullptr;
+    if(watch){
+        CFRunLoopObserverInvalidate(watch);
+        CFRelease(watch);
+    }
+}
 static BOOL slotsLive33;
 extern "C" BOOL magiaActiveSkillsAvailable(void);
 extern "C" NSDictionary *magiaHitSkills(void);
@@ -441,7 +453,7 @@ extern "C" BOOL magiaQuestRequest(NSString *method, NSString *path, NSString *bo
                     if(battle && !settling && (!allowed() || epoch!=questEpoch37 || ![expected isEqual:questID32]))ok=NO;
                     if(active && ok)ok=magiaActiveSkills(value,offered);
                     if(mirror&&battle&&!settling&&ok){
-                        if(active)ok=magiaReplayGet60(view,expected,value,viewing);
+                        if(active||!viewing)ok=magiaReplayGet60(view,expected,value,viewing);
                         else if(viewing)ok=NO;
                     }
                     if(settling)magiaStage(@"battle",@"result37",ok,ok?@"bridge_return":@"bridge_failed");
@@ -512,24 +524,37 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
             MagiaWebObserver *watch=objc_getAssociatedObject(view,&observerKey);
             unsigned token=watch.requestID;
             __weak WKWebView *weakView=view;
-            const int delays[]={650,1800,4200};
-            for (int ms : delays) {
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)ms*NSEC_PER_MSEC),
-                               dispatch_get_main_queue(), ^{
+            stopRetireWatch62();
+            retireWatch62=CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault,kCFRunLoopBeforeWaiting,
+                true,0,^(CFRunLoopObserverRef observer,CFRunLoopActivity activity){
+                    (void)activity;
+                    if(observer!=retireWatch62)return;
                     WKWebView *current=weakView;
-                    if (epoch!=questEpoch37 || current!=questView || ![qid isEqual:questID32] ||
-                        !activeIndex(current,watch,token) || !magiaQuestPopped481()) return;
+                    if(epoch!=questEpoch37 || current!=questView || ![qid isEqual:questID32] ||
+                       !activeIndex(current,watch,token)){
+                        stopRetireWatch62();
+                        return;
+                    }
+                    if(!magiaQuestPopped481())return;
+                    // JS rechecks the session, destination and receipt before
+                    // acknowledging. Only one handoff can be in flight.
                     [current callAsyncJavaScript:@"return await window.__mgRetired481?.(id,epoch)"
                         arguments:@{@"id":qid,@"epoch":jsEpoch} inFrame:nil
                         inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+                    if(observer==retireWatch62)stopRetireWatch62();
                 });
-            }
+            if(retireWatch62)CFRunLoopAddObserver(CFRunLoopGetMain(),retireWatch62,kCFRunLoopCommonModes);
         }
+        return;
+    }
+    if ([d[@"kind"] isEqual:@"questShown62"] && view==questView) {
+        if([questID32 isEqual:d[@"id"]])stopRetireWatch62();
         return;
     }
     if ([d[@"kind"] isEqual:@"questSession"] && view==questView) {
         NSString *qid=d[@"id"];
         if (![qid isKindOfClass:NSString.class] || qid.length>180) return;
+        stopRetireWatch62();
         session46(qid.length?1:0);
         magiaStage(@"battle",@"session37",YES,qid.length?@"open":@"close");
         const BOOL watching=qid.length&&[d[@"replay60"] isEqual:@YES];
@@ -736,6 +761,7 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     armed532=nil;
     magiaActiveSkills(nil,nil);
     magiaReplayClear60();
+    stopRetireWatch62();
     mgwin61::configure(nullptr);
     @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=mirror60=viewing60=draining60=NO; }
     session46(0);

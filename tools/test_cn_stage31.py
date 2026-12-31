@@ -1,4 +1,5 @@
 """Exercise V23 against the current V20 image handler without an IPA or SDK."""
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
@@ -32,7 +33,8 @@ if(host&&!host.isConnected){
             self.assertIn(cn_web_v20.DISPLAY, result)
             self.assertNotIn('mgReward20', result)
             self.assertIn('window.mgHomeRefresh23=', result)
-            self.assertIn('homeCanvas', result)
+            self.assertIn("document.querySelector('#MyPage .live2dArea')", result)
+            self.assertIn("target.prepend(engine.view)", result)
             self.assertIn('b.settingThemeInit()', settings.read_text())
 
 
@@ -63,13 +65,21 @@ if(host&&!host.isConnected){
             for name, content in files.items():
                 (base/name).parent.mkdir(exist_ok=True, parents=True)
                 (base/name).write_text(content)
-            def finalize(staged, audit):
+            def finalize(staged, audit, native_catalog=None):
                 story.finish_story(Path(staged) / 'www/magica')
             args = ['repack', str(root/'input'), str(game), str(lib), str(ipa), str(web), '--web-v31']
-            with patch('sys.argv', args), patch('cn_web_v26.stage', side_effect=finalize):
+            with ExitStack() as stack:
+                stack.enter_context(patch('sys.argv',args))
+                stack.enter_context(patch('cn_web_v26.stage',side_effect=finalize))
+                for fn in ('cn_offline50.stage_offline50','cn_resources43.stage43','cn_resources43.verify43',
+                           'repack_cn_ipa.stage_pages','cn_sd44.verify_native44'):
+                    stack.enter_context(patch(fn))
+                stack.enter_context(patch('cn_sd44.native44',return_value={}))
                 repack_cn_ipa.main()
             prefix = 'Payload/Test.app/offline-web/www/magica/'
             with zipfile.ZipFile(ipa) as z:
+                from cn_replay_assets62 import verify_replay_assets62
+                verify_replay_assets62(z,'Payload/Test.app/')
                 story.verify_story(z, prefix)
                 self.assertNotIn(prefix+'adv/12.json', z.namelist())
                 self.assertIn(prefix+'resource/scenario/json/adv/scenario_1/123.json', z.namelist())

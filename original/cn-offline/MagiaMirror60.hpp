@@ -1,7 +1,9 @@
 #pragma once
 #include "MagiaReplayTape60.hpp"
 #include "MagiaDraws60.hpp"
+#include <functional>
 #include <memory>
+#include <string>
 
 // The sequence table contains ordinary, non-virtual member functions with
 // this-adjustment zero. CN92 only. Both recording and playback run inside
@@ -92,7 +94,15 @@ struct Roster {
         }
     }
 };
-enum class Mode { Idle, Recording, Recorded, Playing, Ending, Done, Diverged, Unavailable };
+enum class Mode { Idle, Recording, Recorded, Playing, Ending, Done, Cancelled, Diverged, Unavailable };
+// cn_battle_v62.py reads this slot on the main thread in the four native
+// menu guards. Its strings have static lifetime, even during scene teardown.
+static constexpr size_t promptSlot62=0x11f83b8;
+static constexpr const char *livePrompt62="确定要放弃本次镜界战斗吗？";
+static bool startReplayWindow62(Obj scene);
+static void setPrompt62(const uint8_t *image,const char *text){
+    std::memcpy(const_cast<uint8_t*>(image)+promptSlot62,&text,sizeof text);
+}
 struct Mirror {
     const uint8_t *image=nullptr;
     Mode mode=Mode::Idle;
@@ -100,7 +110,9 @@ struct Mirror {
     Bytes draws;
     bool win=false;
     unsigned frames=0,uiWait=0;
-    bool replay()const{return mode==Mode::Playing||mode==Mode::Ending||mode==Mode::Done||mode==Mode::Diverged;}
+    uint64_t windowToken62=0;
+    bool dialogOpen62=false;
+    bool replay()const{return tape.play;}
     template<class F> F fn(size_t address)const{
 #if defined(MAGIA_MIRROR_TEST60) && !defined(__APPLE__)
         return reinterpret_cast<F>(resolve60(address));
@@ -238,9 +250,43 @@ struct Mirror {
         }
     }
     using Sequence=bool(*)(Obj);
+    void blockField62(Obj scene){
+        // QbView owns the field listener at +824. Cocos menus register
+        // their own listeners and remain operable while the field is idle.
+        auto view=ptr(scene,40);
+        if(view&&field60<uint8_t>(view,1029))
+            fn<void(*)(Obj,bool)>(0x5f78c)(view,false);
+    }
+    void spectatorControls62(Obj scene){
+        // Android's createQuestReplay keeps player controls inactive.
+        // setEnabledButtons also resets CN92's extra MENU state at +1028.
+        blockField62(scene);
+        fn<void(*)(Obj,bool,bool)>(0x61ba8)(ptr(scene,40),false,false);
+    }
     bool tick(Obj s,int n,Sequence run){
         ++frames;
-        if(mode==Mode::Done||mode==Mode::Diverged)return true;
+        if(mode==Mode::Done||mode==Mode::Cancelled||mode==Mode::Diverged||dialogOpen62)return true;
+        if(n==6||n==9){
+            const bool ret=run(s);
+            if(mode==Mode::Playing){
+                // onBoot creates the controls. onStoryWait may enable them
+                // again when handing control back to the battle.
+                if(!ptr(s,40)||(n==6&&!windowToken62&&!startReplayWindow62(s))){
+                    fail();return true;
+                }
+                if(n==6||val(s,112)!=9)spectatorControls62(s);
+            }
+            return ret;
+        }
+        // The live retirement window calls playGiveUp(), which constructs a
+        // fresh scene and fades it (3 -> 30). Use the director's native flag,
+        // never an incomplete tape or a pause, to identify a confirmed exit.
+        if(n==30&&ptr(s,32)&&field60<uint8_t>(ptr(s,32),45)){
+            mgdraws60::reset();
+            mode=replay()?Mode::Cancelled:Mode::Unavailable;
+            if(replay())return true; // Web bridge owns the single 272
+            return run(s);           // normal CN retirement and settlement
+        }
         // Let the stock victory/defeat animations finish. Never call
         // QbDirector::closeGame (which would submit a result) for a replay.
         if(n==30&&replay()){
@@ -264,6 +310,9 @@ struct Mirror {
                     if(val(s,112)!=14||ptr(s,104)!=ui||!mgdraws60::valid()){
                         fail();return true;
                     }
+                    // onOpenDiscWait re-enables touch, including redeals.
+                    // Restore spectator input before the next event dispatch.
+                    blockField62(s);
                     return ret;
                 }
                 uiWait=0;
@@ -298,11 +347,14 @@ struct Mirror {
     }
 };
 static Mirror game;
+#include "MagiaReplayDialog62.hpp"
+#include "MagiaReplayWindow62.hpp"
 struct Binding {unsigned n,offset;Mirror::Sequence run;};
 template<unsigned N,unsigned Original> static bool step(Obj s){
     return game.tick(s,N,game.fn<Mirror::Sequence>(Original));
 }
 static constexpr Binding entries[]={
+    {6,0x27ee6c,step<6,0x27ee6c>}, {9,0x27f340,step<9,0x27f340>},
     {13,0x2800b4,step<13,0x2800b4>}, {14,0x2801e4,step<14,0x2801e4>},
     {15,0x2802bc,step<15,0x2802bc>}, {17,0x2804e4,step<17,0x2804e4>},
     {20,0x280864,step<20,0x280864>}, {22,0x280be0,step<22,0x280be0>},
@@ -312,6 +364,7 @@ static constexpr Binding entries[]={
 };
 static constexpr size_t sequenceTable=0x1166de8;
 static void unbind(){
+    if(game.image)setPrompt62(game.image,nullptr);
     if(game.image)for(const auto& b:entries){
         auto p=const_cast<uint8_t*>(game.image)+sequenceTable+16*b.n;
         if(field60<Mirror::Sequence>(p,0)==b.run){
@@ -325,6 +378,10 @@ static void unbind(){
 static bool bind(const uint8_t* image,Packet *replay){
     unbind();
     if(!image||!mgdraws60::install(image))return false;
+    // Refuse a mixed V60/V61 executable before touching the extra data slot.
+    if(field60<uint32_t>(image,0x4060)!=0x90008fb0||
+       field60<uint32_t>(image,0x4064)!=0xf941de10||
+       field60<uintptr_t>(image,promptSlot62)!=0)return false;
     for(const auto& b:entries){
         auto p=image+sequenceTable+16*b.n;
         if(field60<const uint8_t*>(p,0)!=image+b.offset||field60<uintptr_t>(p,8)!=0)return false;
@@ -339,6 +396,7 @@ static bool bind(const uint8_t* image,Packet *replay){
         game.mode=Mode::Recording;
     }
     game.image=image;
+    if(!replay)setPrompt62(image,livePrompt62);
     for(const auto& b:entries){
         auto p=const_cast<uint8_t*>(image)+sequenceTable+16*b.n;
         std::memcpy(p,&b.run,sizeof b.run);

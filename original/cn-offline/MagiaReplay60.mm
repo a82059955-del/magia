@@ -1,7 +1,6 @@
 // CN 2.2.1 (92). One temporary in-process Mirrors recording. Persistent
 // records belong to the selected profile, never to this singleton.
 #import <UIKit/UIKit.h>
-#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #import <mach-o/dyld.h>
 #include "MagiaMirror60.hpp"
@@ -13,17 +12,15 @@ namespace {
 static NSString *matchID,*frozen,*encoded;
 static __weak WKWebView *owner;
 static Packet prepared;
-static UIView *cover;
-static bool watching=false,cancelled=false,started=false;
+static bool watching=false,started=false;
 static const unsigned char *mainImage(){
     return reinterpret_cast<const unsigned char*>(_dyld_get_image_header(0));
 }
 static void clearReplay(){
     unbind();
-    [cover removeFromSuperview];cover=nil;
     matchID=nil;frozen=nil;encoded=nil;owner=nil;
     prepared=Packet{};
-    watching=cancelled=started=false;
+    watching=started=false;
 }
 static void traceReplay(NSString *status,BOOL ok){
     magiaStage(@"battle",@"mirror60",ok,[NSString stringWithFormat:@"%@ frames=%u actions=%u step=%zu",
@@ -49,42 +46,13 @@ static id packetForSave(NSDictionary *params){
 }
 }
 
-// Eat playfield touches in spectator mode. The only control over the live
-// game view is an exit button. The WK page and its list stay mounted.
-@interface MagiaReplayCover60 : UIView
-@property(nonatomic,strong) UIButton *quit;
-@end
-@implementation MagiaReplayCover60
-- (instancetype)initWithFrame:(CGRect)frame {
-    self=[super initWithFrame:frame];
-    if(self){
-        self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-        self.backgroundColor=UIColor.clearColor;
-        _quit=[UIButton buttonWithType:UIButtonTypeSystem];
-        [_quit setTitle:@"退出回放" forState:UIControlStateNormal];
-        [_quit setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        _quit.backgroundColor=[UIColor colorWithWhite:0 alpha:0.62];
-        _quit.layer.cornerRadius=18;
-        [_quit addTarget:self action:@selector(leaveReplay) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:_quit];
-    }
-    return self;
-}
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    _quit.frame=CGRectMake(CGRectGetWidth(self.bounds)-self.safeAreaInsets.right-108,
-                            self.safeAreaInsets.top+8,96,40);
-}
-- (void)leaveReplay { cancelled=true;self.quit.enabled=NO; }
-@end
-
 extern "C" void magiaReplayClear60(void){
     if([NSThread isMainThread])clearReplay();
 }
 extern "C" BOOL magiaReplayGet60(WKWebView *view,NSString *qid,NSString *reply,BOOL play){
     if(![NSThread isMainThread]||!view||!qid.length||!reply.length)return NO;
     if(play){
-        if(!watching||owner!=view||![matchID isEqual:qid]||![frozen isEqualToString:reply]||cancelled)return NO;
+        if(!watching||owner!=view||![matchID isEqual:qid]||![frozen isEqualToString:reply])return NO;
         if(started)return game.mode==Mode::Playing;
         started=true;
         if(!mgreplay60::bind(mainImage(),&prepared)){
@@ -92,6 +60,7 @@ extern "C" BOOL magiaReplayGet60(WKWebView *view,NSString *qid,NSString *reply,B
         }
         prepared=Packet{};
         traceReplay(@"playing",YES);
+        magiaStage(@"battle",@"menu62",YES,@"replay");
         return YES;
     }
     if(watching)return NO;
@@ -101,6 +70,7 @@ extern "C" BOOL magiaReplayGet60(WKWebView *view,NSString *qid,NSString *reply,B
     // An unsupported recording must never interrupt or change a live match.
     const bool ok=mgreplay60::bind(mainImage(),nullptr);
     traceReplay(@"recording",ok);
+    magiaStage(@"battle",@"menu62",ok,@"live");
     return YES;
 }
 extern "C" id magiaReplayMessage60(WKWebView *view,NSDictionary *body,NSString *liveID){
@@ -134,13 +104,8 @@ extern "C" id magiaReplayMessage60(WKWebView *view,NSDictionary *body,NSString *
     if([op isEqual:@"cancel"]){
         clearReplay();return @1;
     }
-    if([op isEqual:@"show"]&&view.window&&!cover){
-        cover=[[MagiaReplayCover60 alloc] initWithFrame:view.window.bounds];
-        [view.window addSubview:cover];
-        return @1;
-    }
     if([op isEqual:@"state"]){
-        if(cover.window)[cover.window bringSubviewToFront:cover];
+        const bool cancelled=game.mode==Mode::Cancelled;
         NSString *state=cancelled?@"cancel":!started?@"loading":game.mode==Mode::Done?@"done":
             game.mode==Mode::Diverged?@"diverged":@"playing";
         if(cancelled||game.mode==Mode::Done||game.mode==Mode::Diverged)

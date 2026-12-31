@@ -254,8 +254,8 @@ class SplitCache(unittest.TestCase):
         with ExitStack() as stack:
             # The fixture already supplies staged resources. Exercise the actual
             # copy, argument handling, IPA writer, split verifier and cache commit.
-            for name in ('cn_offline50.stage_offline50', 'cn_gallery50.stage_gallery50',
-                         'cn_frontend50.stage_frontend50', 'cn_web_v26.stage',
+            for name in ('cn_offline50.stage_offline50', 'repack_cn_ipa.stage_pages',
+                         'cn_web_v26.stage',
                          'cn_resources43.stage43', 'cn_sd44.verify_native44'):
                 stack.enter_context(patch(name))
             stack.enter_context(patch('cn_sd44.native44', return_value={}))

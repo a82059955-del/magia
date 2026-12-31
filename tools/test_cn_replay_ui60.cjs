@@ -21,7 +21,7 @@ function row(mode='FREE_RANK',status='WIN'){
 function fixture(rows=[]){
  const posts=[],commands=[],popups=[],nodes=new Map()
  const node=id=>{
-   if(!nodes.has(id))nodes.set(id,{style:{},classes:new Set(),focus(){this.focused=true},
+   if(!nodes.has(id))nodes.set(id,{id,style:{},getAnimations:()=>[],getElementsByClassName:key=>[node(key)],classes:new Set(),focus(){this.focused=true},
      addEventListener(name,fn){this[name]=fn}})
    return nodes.get(id)
  }
@@ -30,6 +30,8 @@ function fixture(rows=[]){
  const ctx=vm.createContext({setTimeout(){},navigator:{},document:{getElementById:node},
    $(){throw Error('unexpected native callback subscription')}})
  ctx.window=ctx.self=ctx
+ ctx.location={hash:'#/ArenaResult'}
+ vm.runInContext(fs.readFileSync(__dirname+'/result_motion62.js','utf8'),ctx)
  vm.runInContext(read('js/libs/underscore-min.js'),ctx)
  const old={currentFreeRankClassType:'FREE_RANK_1',currentFreeRankClass:{requiredPoint:100},freeRankArenaPoint:4}
  const mine={id:'mine',displayCardId:100101,card:{charaNo:1001}}
@@ -38,9 +40,9 @@ function fixture(rows=[]){
    userProfile:{userId:'opponent',userName:'Opponent',userRank:10,userDeck:deck,userCardList:[mine],leaderUserCard:mine}}
  const app={background:'web_0014.ExportJson',bgm:'arena-theme',androidKeyStop:true,
    cgti:'touchend',doc:ctx.document,linkList:{arenaGetSaveReplayList:'list'},isScrolled:()=>false,
-   ready:{hide(){}},content:{append(el){el.isConnected=true}},setGlobalView(){},getNativeObj(){},
+   ready:{target:node('ready'),hide(){}},content:{append(el){el.isConnected=true}},setGlobalView(){},getNativeObj(){},
    scrollSet(){},scrollDestroy(){},oldModel:{userArenaBattle:old},responseSetStorage(){},campaignParse:()=>({}),
-   addClassId:(id,klass)=>node(id).classes.add(klass),storage:{userDeckList:{toJSON:()=>[deck]},
+   addClass(){},removeClass(){},addClassId:(id,klass)=>node(id).classes.add(klass),storage:{userDeckList:{toJSON:()=>[deck]},
      userCardList:{toJSON:()=>[mine]},userCharaList:{toJSON:()=>[{charaId:1001,chara:{}}]},
      gameUser:{toJSON:()=>({userId:'me'})}},
    PopupClass:function(model,template,opened){
@@ -49,7 +51,7 @@ function fixture(rows=[]){
      this.model=model;popups.push(model);app.g_popup_instance=this
      if(opened)queueMicrotask(opened)
    }}
- const cmd={getBaseData(){},setWebView(){},stopBgm:()=>commands.push('stop'),
+ const cmd={getBaseData(){},setWebView(){},endArena:()=>commands.push(272),stopBgm:()=>commands.push('stop'),
    startBgm:x=>commands.push(x),changeBg:x=>commands.push(x)}
  const ajax={getPageJson:()=>page,ajaxPost:(url,params,callback)=>{
    assert.equal(url,'list');assert.equal(params,null)
@@ -98,7 +100,7 @@ async function test(){
  }
  for(const mode of ['FREE_RANK','SIMULATE'])for(const status of ['WIN','LOSE']){
    const r=row(mode,status)
-   const {app,ctx,node,popups,result}=fixture([{...r,userQuestBattleResultId:'other',isReplaySaved:true}])
+   const {app,ctx,node,popups,result,commands}=fixture([{...r,userQuestBattleResultId:'other',isReplaySaved:true}])
    const view=result(r),save=pending(),calls=[]
    assert.match(view.html,/id="replayBtn"/)
    ctx.__mgSaveReplay60=model=>{calls.push(model);return save.promise}
@@ -115,8 +117,16 @@ async function test(){
    save.resolve(saved);await promise
    assert.match(popups.at(-1).content,/2027\/01\/31 15:08/)
    assert(node('replayBtn').classes.has('off'))
+   const screen=()=>view.toggles({...tap(),currentTarget:node('touchScreen')})
+   screen();assert.equal(commands.length,0);assert(!view.leaving59)
    app.g_popup_instance.remove()
    tapSave();assert.equal(popups.length,3);assert.equal(app.androidKeyStop,true)
+   // Reproduce the report with the actual result template. Closing
+   // the save popup must allow precisely one transition to the mirror list.
+   assert(view.tapFlag)
+   screen();screen();await new Promise(resolve=>setImmediate(resolve))
+   assert.deepEqual(commands,[272])
+   assert.equal(ctx.location.href,mode==='SIMULATE'?'#/ArenaSimulate':'#/ArenaFreeRank')
    const restored=fixture([{...r,isReplaySaved:true}])
    restored.result(r).replayBtn(tap())
    assert(restored.node('replayBtn').classes.has('off'))

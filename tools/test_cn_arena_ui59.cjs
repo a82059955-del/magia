@@ -8,7 +8,9 @@ function fixture(mode='FREE_RANK'){
  const timers=[],handlers=new Map(),commands=[],calls=[],popups=[],nodes=new Map()
  const location={hash:route,replace(v){this.hash=v},set href(v){this.hash=v}}
  function element(id){
-   if(!nodes.has(id))nodes.set(id,{id,style:{},appendChild(){},addEventListener(){},
+   if(!nodes.has(id))nodes.set(id,{id,style:{setProperty(key,value){this[key]=value}},appendChild(){},
+     addEventListener(key,fn){this[key]=fn},removeEventListener(key,fn){if(this[key]===fn)delete this[key]},
+     getAnimations(){return this.motions||[]},
      getElementsByClassName:name=>[element(name)]})
    return nodes.get(id)
  }
@@ -27,6 +29,7 @@ function fixture(mode='FREE_RANK'){
    gameCommand:c=>commands.push(c),__mgNativeQuest482:()=>true,setTimeout:timer,clearTimeout:t=>t.stop=true,
    setInterval:(fn,ms)=>Object.assign(timer(fn,ms),{repeat:true}),clearInterval:t=>t.stop=true})
  ctx.window=ctx;ctx.self=ctx
+ vm.runInContext(fs.readFileSync(__dirname+'/result_motion62.js','utf8'),ctx)
  vm.runInContext(read('js/libs/underscore-min.js'),ctx)
  const card={id:'mine',displayCardId:100101,card:{charaNo:1001}}
  const deck={deckType:21,userCardId1:'mine',questEpisodeUserCardId:'mine',formationSheet:{}}
@@ -87,6 +90,7 @@ function fixture(mode='FREE_RANK'){
  return {app,ctx,ajax,cmd,views,page,enter,emit,run,commands,calls,location,popups,route,opponent,start,q,r,
    callback:data=>$('#commandDiv').emit('nativeCallback',data)}
 }
+async function runCases(){
 for(const bridge of ['__mgNativeQuest482','gameCommand']){
  const f=fixture()
  f.enter(bridge)
@@ -157,11 +161,24 @@ for(const mode of ['FREE_RANK','SIMULATE'])for(const win of [false,true]){
  const view=views.last
  view.replayBtn(tap);assert.equal(popups[0].title,'保存回放')
  assert(!calls.some(c=>c[0]==='block'&&c[1]))
- view.toggleTapBlock();view.toggles(tap);run(300);view.toggles(tap)
- if(mode==='FREE_RANK'){for(let i=0;i<50;i++)run(20);run(1000)}
- if(rankup){view.rankUpAfter();view.toggles(tap)}
- emit()
+ // No synthetic animation events. Exercise the real hidden/no-animation path.
+ await Promise.resolve()
+ assert.equal(view.tapFlag,true)
+ assert.equal(view.tapStep,'second')
+ view.toggles(tap)
+ await Promise.resolve();await Promise.resolve()
+ if(rankup){
+   assert.equal(location.hash,'#/ArenaResult')
+   assert.equal(view.tapFlag,true)
+   view.toggles(tap)
+ }
+ await Promise.resolve()
+ view.toggles(tap)
  assert.equal(location.hash,rankup?'#/ArenaTop':route)
  assert.equal(commands.filter(x=>x==='game:272').length,1)
 }
 console.log('V59 Mirrors UI passed: native start, duplicate tap, failed launch, cold WIN/LOSE, skip and return')
+
+}
+if(require.main===module)runCases().catch(e=>{console.error(e.stack);process.exitCode=1})
+module.exports={fixture,tap}

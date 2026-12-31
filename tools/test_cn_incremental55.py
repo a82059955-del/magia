@@ -46,8 +46,8 @@ class Incremental(unittest.TestCase):
         self.put(self.model/'mtn/motion_013.mtn', b'motion')
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
-        for name in ('cn_offline50.stage_offline50', 'cn_gallery50.stage_gallery50',
-                     'cn_frontend50.stage_frontend50', 'cn_resources43.stage43',
+        for name in ('cn_offline50.stage_offline50', 'repack_cn_ipa.stage_pages',
+                     'cn_resources43.stage43',
                      'cn_resources43.verify43', 'cn_sd44.verify_native44', 'cn_cache53.validate_base'):
             self.stack.enter_context(patch(name))
         self.stack.enter_context(patch('cn_sd44.native44', return_value={}))
@@ -79,6 +79,10 @@ class Incremental(unittest.TestCase):
                 (dest/cache.PACK).replace(self.out)
             inc.confirm_pack(self.cache, self.out, dest/'reuse55.json')
         with ZipFile(dest/'game.ipa') as z:
+            from cn_replay_assets62 import replay_assets62
+            for asset,raw in replay_assets62(fixture.ROOT).items():
+                self.assertEqual(z.namelist().count(asset),1)
+                self.assertEqual(z.read(asset),raw)
             self.assertEqual(z.read(fixture.ROOT+'Game'), binary.read_bytes())
             self.assertEqual(z.read(fixture.ROOT+lib.name), lib.read_bytes())
             self.assertEqual(z.read(fixture.ROOT+fixture.SD), self.sample.files[fixture.SD])

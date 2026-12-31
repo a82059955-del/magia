@@ -24,6 +24,38 @@ def native_backgrounds24(z,root,app,skip=()):
             dest=(Path(app)/image.relative_to(base)).relative_to(root).as_posix()
             if dest not in z.NameToInfo and dest not in skip:z.write(image,dest)
 
+def stage_pages(web):
+    """Apply the ordered page patches to the staged copy of www/magica."""
+    from cn_gallery50 import stage_gallery50
+    from cn_frontend50 import stage_frontend50
+    stage_gallery50(web)
+    stage_frontend50(web)
+    from cn_quest57 import stage_quest57
+    from cn_subquest57 import stage_subquest57
+    from cn_text57 import stage_text57
+    stage_quest57(web)
+    stage_subquest57(web)
+    stage_text57(web)
+    from cn_scene58 import stage_scene58
+    stage_scene58(web)
+    from cn_arena59 import patch_arena59
+    from cn_arena_ui59 import stage_arena_ui59
+    patch_arena59(web)
+    stage_arena_ui59(web)
+    from cn_replay60 import stage_replay60
+    from cn_replay_ui60 import stage_replay_ui60
+    stage_replay60(web)
+    stage_replay_ui60(web)
+    from cn_battle_text61 import stage_battle_text61
+    stage_battle_text61(web)
+    from cn_result62 import stage_result62
+    from cn_result_pages62 import stage_result_pages62
+    from cn_locale62 import stage_locale62
+    stage_result62(web)
+    stage_result_pages62(web)
+    stage_locale62(web)
+
+
 def main():
     root, patched_bin, dylib, out = sys.argv[1:5]
     if '--web-v31' not in sys.argv[6:]:
@@ -101,35 +133,13 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
         shutil.copytree(extra, extra_dst)
         if "--web-v31" in sys.argv[6:]:
             from cn_offline50 import stage_offline50
-            from cn_gallery50 import stage_gallery50
-            from cn_frontend50 import stage_frontend50
             from cn_web_v26 import stage
             stage_offline50(extra_dst)
             stage(extra_dst, audit=os.environ.get("MG_RESOURCE_AUDIT24","0")=="1",
                   native_catalog=native.catalog if native else None)
             from cn_resources43 import stage43
             stage43(extra_dst, snapshot=native)
-            web = Path(extra_dst)/'www/magica'
-            stage_gallery50(web)
-            stage_frontend50(web)
-            from cn_quest57 import stage_quest57
-            from cn_subquest57 import stage_subquest57
-            from cn_text57 import stage_text57
-            stage_quest57(web)
-            stage_subquest57(web)
-            stage_text57(web)
-            from cn_scene58 import stage_scene58
-            stage_scene58(web)
-            from cn_arena59 import patch_arena59
-            from cn_arena_ui59 import stage_arena_ui59
-            patch_arena59(web)
-            stage_arena_ui59(web)
-            from cn_replay60 import stage_replay60
-            from cn_replay_ui60 import stage_replay_ui60
-            stage_replay60(web)
-            stage_replay_ui60(web)
-            from cn_battle_text61 import stage_battle_text61
-            stage_battle_text61(web)
+            stage_pages(Path(extra_dst)/'www/magica')
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')
@@ -140,6 +150,7 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
     T1980 = 315532800   # 1980-01-01 00:00:00 UTC
     T2107 = 4102444799  # 2107-12-31 23:59:59 UTC
     overrides={}
+    replay_files={}
     skip=set()
     index=None
     publish=None
@@ -149,6 +160,10 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
         from cn_sd44 import native44,verify_native44
         app_prefix=os.path.relpath(app,root)+'/'
         overrides=native44(app_prefix)
+        # Native package assets are outside the imported 15 packs. Add these
+        # directly to both IPA variants, even when reusing a V55 split.
+        from cn_replay_assets62 import replay_assets62,verify_replay_assets62
+        replay_files=replay_assets62(app_prefix)
         if slim:
             from cn_cache53 import prepare_split,verified_sizes
             proof={}
@@ -166,7 +181,7 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             for f in sorted(filenames):
                 full = os.path.join(dirpath, f)
                 arc = os.path.relpath(full, root)
-                if arc in overrides or arc in skip:continue
+                if arc in overrides or arc in skip or arc in replay_files:continue
                 if extra and "--web-v31" in sys.argv[6:]:
                     rel = os.path.relpath(full, os.path.join(extra_dst,"www","magica"))
                     if rel in ("intro.js","adv/index.json") or (
@@ -185,12 +200,15 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
                     z.writestr(zi, fh.read())
         if extra and "--web-v31" in sys.argv[6:]:
             native_backgrounds24(z,root,app,skip)
+            for path,raw in replay_files.items():
+                z.writestr(path,raw)
             for path,key in overrides.items():
                 z.write(os.path.join(extra_dst,'updates43',key),path)
     if extra and "--web-v31" in sys.argv[6:]:
         with zipfile.ZipFile(out) as staged:
             from cn_resources43 import verify43
             verify_native44(staged,app_prefix)
+            verify_replay_assets62(staged,app_prefix)
             prefix=app_prefix+'offline-web/www/magica/'
             if slim:
                 from cn_split51 import verify51,dump

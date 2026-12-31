@@ -645,7 +645,9 @@
     if(!packs?.postMessage)throw Error('当前客户端没有可用的回放接口。');
     let timeout;
     try{
-      return await Promise.race([packs.postMessage({key:'60',op,id,...fields}),
+      const pending=packs.postMessage({key:'60',op,id,...fields});
+      if(op==='state'||op==='popped')return await pending;
+      return await Promise.race([pending,
         new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('回放接口超时。')),10000)})]);
     }catch(_){throw Error('回放接口没有响应，请重试。')}
     finally{clearTimeout(timeout)}
@@ -705,8 +707,6 @@
       if(!matchesReplay60(x,frozen))throw Error('回放数据不完整或与本场记录不符。');
       await prepareBattle32(frozen.body);
       if(location.hash!==current.route||!canWatch60(game))return;
-      if(await pack60('show',id)!==1)throw Error('无法打开回放画面。');
-      if(location.hash!==current.route||!canWatch60(game))return;
       current.reply=reply;
       handlers().mgTrace17.postMessage({kind:'questSession',id,replay60:true});
       notified=true;
@@ -714,7 +714,7 @@
       const back='/magica/index.html#/ArenaHistory/replay';
       cnPost('game:271,'+JSON.stringify({questId:id,replayId,retireUrl:back,resultUrl:back,questLoop:false,tips:{type:2}}));
       pushed=true;
-      const start=Date.now();
+      // Pausing in the native menu does not end playback.
       for(;;){
         await new Promise(resolve=>setTimeout(resolve,350));
         if(game!==window.iosGame||location.hash!==current.route)return;
@@ -722,16 +722,16 @@
         if(!current.failed&&(status==='cancel'||status==='done'))return;
         if(current.failed||!['loading','playing'].includes(status))
           throw Error('回放与原战斗不一致，已停止播放。');
-        if(Date.now()-start>(status==='loading'?90000:1200000))throw Error('回放未正常结束，已退出。');
       }
     }finally{
       if(pushed)try{
         cnPost('game:272');
-        // SceneLayerManager processes a pop asynchronously. Keep the input
-        // shield and the read-only handlers up while the engine drains.
-        for(let n=0;n<30;n++){
+        // Keep writes blocked until SceneLayerManager has actually popped
+        // the quest and loading layers. No second pop on a delayed frame.
+        while(spectator60===current&&window.iosGame===game){
           await new Promise(resolve=>setTimeout(resolve,100));
-          if(await pack60('popped',current.id))break;
+          const popped=await pack60('popped',current.id);
+          if(popped==null||popped)break;
         }
       }catch(_){}
       if(notified)try{handlers().mgTrace17.postMessage({kind:'questSession',id:''})}catch(_){}
@@ -886,12 +886,25 @@
     const row=model?.userQuestBattleResultList?.[0];
     const saved=t?.saved||receipt46;
     if(!saved||row?.id!==saved.id||row.questBattleId!==saved.quest)return;
-    if(ending&&battle?.userQuestBattleResultId===saved.id)ending.shown482=true;
+    if(ending&&battle?.userQuestBattleResultId===saved.id){
+      ending.shown482=true;
+      if(saved.status==='FAILED'){
+        try{handlers().mgTrace17.postMessage({kind:'questShown62',id:saved.id})}catch(_){}
+      }
+    }
     receipt46=null;
     window.iosGame.ackResult48?.(saved.id).catch(()=>trace46('ackFailed48'));
     if(t?.wait492){clearTimeout(t.timer492);trace46('confirmed492')}
     trace46('shown47');
     transition47=null;
+  };
+  // Never let a cancelled animation from a previous view pop the next
+  // native scene. A cold receipt has no scene and uses navigation only.
+  window.__mgArenaExit62=model=>{
+    if(spectator60||route48()!=='#/ArenaResult')return false;
+    if(!battle)return replay48;
+    return battle.recoveryKind==='ARENA'&&ending?.shown482===true&&
+      model?.userQuestBattleResultList?.[0]?.id===battle.userQuestBattleResultId;
   };
   // Both a defeat and menu retirement have a FAILED receipt. Only the
   // latter removes QuestBattle itself without opening QuestResult.
@@ -1251,9 +1264,10 @@
   function nativeQuest32(c,checkpoint=null){
     if(spectator60)return typeof c==='string'&&(c==='game:272'||c.startsWith('game:271,'));
     // The read-only result view did not push a native quest scene.
-    if(c==='game:272'&&replay48&&!battle)return true;
+    if(c==='game:272'&&!battle)return true;
     if(c==='game:272'&&battle&&cnPost){
       cnPost(c);
+      trace46('pop62');
       closeSession481();
       return true;
     }

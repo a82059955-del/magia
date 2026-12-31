@@ -9,13 +9,13 @@ import re
 import struct
 import sys
 
-from cn_battle_v60 import stage
+from cn_battle_v62 import stage
 
 
 BASE = 0x100000000
 SCENE = 0x1166de8
 STEPS = {
-    13: 0x2800b4, 14: 0x2801e4, 15: 0x2802bc, 17: 0x2804e4, 20: 0x280864,
+    6: 0x27ee6c, 9: 0x27f340, 13: 0x2800b4, 14: 0x2801e4, 15: 0x2802bc, 17: 0x2804e4, 20: 0x280864,
     22: 0x280be0, 24: 0x281070, 27: 0x2812cc, 30: 0x2820d0, 31: 0x2820ec,
 }
 # In addition to the regions checked by the build, cover the four ticket

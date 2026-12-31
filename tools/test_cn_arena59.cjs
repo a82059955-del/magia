@@ -204,8 +204,11 @@ async function run(){
     ctx.__mgEventResult50(app)
     ctx.__mgBeforeView47(app)
     assert.equal(app.questNativeResponse.userArenaBattleResultList[0].arenaBattleStatus,detail.arenaBattleStatus)
+    assert.equal(ctx.__mgArenaExit62(app.questNativeResponse),false)
     if(practice||!win){
       ctx.__mgShown47(app.questNativeResponse)
+      assert.equal(ctx.__mgArenaExit62(app.questNativeResponse),true)
+      assert.equal(ctx.__mgArenaExit62({userQuestBattleResultList:[{id:'wrong'}]}),false)
       if(g.saveReplay60){
         await assert.rejects(ctx.__mgSaveReplay60({...app.questNativeResponse,userArenaBattleResultList:[]}))
         const replayId=row.replayId,bytes=Buffer.from(id).toString('base64')
@@ -221,7 +224,7 @@ async function run(){
               assert.equal(sent.at(-1),'game:272')
               assert.equal(events.filter(x=>x.kind==='questSession').at(-1).replay60,true)
               return ++pops%2===0
-            case 'show': case 'cancel': return 1
+            case 'cancel': return 1
             case 'state':
               assert.equal(await ctx.__mgBattleAPI(native+'get',key,true,{}),reads[0])
               if(state==='write'||state==='foreign'){
@@ -239,6 +242,10 @@ async function run(){
         assert.equal(saves[0].expiresAt,saves[1].expiresAt)
         assert.equal((await g.loadReplay60(replayId)).replayData,bytes)
         assert(ctx.nativeQuest32('game:272'))
+        const sentOnce=sent.length
+        assert(ctx.nativeQuest32('game:272'))
+        assert.equal(sent.length,sentOnce)
+        assert.equal(ctx.__mgArenaExit62(app.questNativeResponse),false)
         await g.flush()
         assert(!g.readResult48())
         ctx.location.hash='#/ArenaHistory/replay'
@@ -304,6 +311,7 @@ async function run(){
   cold.__mgBeforeView47(app)
   assert.equal(app.questNativeResponse.userArenaBattleResultList[0].replayId,promoted.userArenaBattleResultList[0].replayId)
   cold.__mgShown47(app.questNativeResponse)
+  assert.equal(cold.__mgArenaExit62(app.questNativeResponse),true)
   assert(cold.nativeQuest32('game:272'))
   await recovered.flush()
   assert(!(await reopen()).readResult48())

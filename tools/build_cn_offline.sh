@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-61.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-62.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -60,7 +60,7 @@ done
 # MagiaResScan only installs a file observer and performs diagnostic scans.
 # The real import, resource lookup, integrity and indexing paths are always built.
 if [[ "$MG_DIAGNOSTICS56" == 1 ]]; then sources+=(../../original/cn-offline/MagiaResScan.m); fi
-for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done
@@ -69,7 +69,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v61.py "$GAME" "$tmp/MagiaCN53"
+"$PY" ../../tools/cn_battle_v62.py "$GAME" "$tmp/MagiaCN53"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, os, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -95,7 +95,7 @@ for source in "${sources[@]}"; do
   objects+=("$object")
 done
 xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobjc-arc \
-  -weak_framework UniformTypeIdentifiers -framework UIKit -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
+  -weak_framework UniformTypeIdentifiers -framework UIKit -framework CoreFoundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
@@ -150,6 +150,8 @@ with zipfile.ZipFile(ipa) as z:
         b"__mgTrace17('popup'" not in z.read(prefix+"js/_common/ajaxControl.js")):
         sys.exit("Missing V17 home callback or popup trace")
     sys.path.insert(0, str(pathlib.Path("../../tools").resolve()))
+    from cn_replay_assets62 import verify_replay_assets62
+    verify_replay_assets62(z, app+"/")
     from cn_story31 import verify_story
     # repack_cn_ipa verifies the staged resources, manifest and pack together.
     try:
@@ -180,11 +182,21 @@ with zipfile.ZipFile(ipa) as z:
     if (b"async function saveReplay60(" not in engine or b"async function loadReplay60(" not in engine or
         b"__mgSaveReplay60" not in z.read(prefix+"js/view/arena/ArenaResultView.js") or
         b"__mgPlayReplay60" not in z.read(prefix+"js/view/arena/ArenaHistoryView.js") or
-        any(m not in data for m in (b"__mgSaveReplay60", b"__mgPlayReplay60", b"MagiaReplayCover60"))):
+        any(m not in data for m in (b"__mgSaveReplay60", b"__mgPlayReplay60", b"menu62"))):
         sys.exit("Missing V60 Mirrors replay storage, controls or native bridge")
     if (b"mgBattleText61" not in z.read(prefix+"js/libs/jquery-3.7.1.min.js") or
         b"mgBattleText61" not in data or b"win_tap61" not in data):
         sys.exit("Missing V61 native battle text or Battle Clear tap")
+    ui62=z.read(prefix+"js/libs/jquery-3.7.1.min.js")
+    if (b"__mgMotion62" not in ui62 or b"localizeFields62" not in ui62 or
+        b"mgCostume62" not in entry or b"__mgReady62" not in z.read(prefix+"js/_common/backboneCommon.js") or
+        b"afterResult62" not in z.read(prefix+"js/view/quest/QuestResultView.js") or
+        b"afterResult62" not in z.read(prefix+"js/regularEvent/groupBattle/view/ResultPageView.js") or
+        b"__mgArenaExit62" not in z.read(prefix+"js/view/arena/ArenaResultView.js") or
+        b"__mgArenaExit62" not in data or b"questShown62" not in data or
+        b"ui_replaybattle.ExportJson" not in data or b"replaytxt" not in data or
+        "结束回放".encode() not in data or "回放中　长按结束".encode() not in data):
+        sys.exit("Missing V62 result transitions, native menu or localized labels")
     if os.environ["MG_RESOURCE_AUDIT24"]=="1" and not z.read(prefix.split("www/magica/")[0]+"required24.tsv"):
         sys.exit("Missing V31 reference index")
     if (b"mgSpeech30" in entry or b"patrolSerial29" not in entry or b"MG28_NATIVE" not in entry or b"portrait99" in entry or b"caption27" in entry or b"sectionVoice28(" in entry or b"voiceCallback261" not in entry or b"MG26_NATIVE" not in entry or b"section25(" in entry or b"shopCommand(" in entry or b"mountMini25" in entry or b"MG25_DISPLAY" not in entry or b"MG24_DISPLAY" not in entry or b"MG22_RECOVERY" not in entry or b"MG33_SLOTS" not in engine or b"drawTime21" in engine or b"ios-probe-menu" in engine or
