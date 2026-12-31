@@ -6,7 +6,7 @@ BIN="${1:?expected extracted directory under build/cn-offline}"
 GAME="${2:?expected prepared main executable under build/cn-offline}"
 OUT="${3:-MagiaCN-V31}"
 REV=$(git rev-parse --short=12 HEAD 2>/dev/null || echo local)
-BUILD="boot-diag-49.5-$REV-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-49.6-$REV-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -28,7 +28,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v31-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v495.py "$GAME" "$tmp/MagiaCN495"
+"$PY" ../../tools/cn_battle_v496.py "$GAME" "$tmp/MagiaCN496"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -54,8 +54,8 @@ xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobj
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
-"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN495" "$lib" "$tmp/new.ipa" offline-web --web-v31
-"$PY" - "$tmp/new.ipa" "$lib" "$BUILD" "$tmp/MagiaCN495" <<'PY'
+"$PY" ../../tools/repack_cn_ipa.py "$BIN" "$tmp/MagiaCN496" "$lib" "$tmp/new.ipa" offline-web --web-v31
+"$PY" - "$tmp/new.ipa" "$lib" "$BUILD" "$tmp/MagiaCN496" <<'PY'
 import sys, zipfile, pathlib, re, os
 import plistlib
 ipa, library, build, staged = sys.argv[1:]

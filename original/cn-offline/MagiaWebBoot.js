@@ -452,11 +452,13 @@
           if(seen.has(key)||!Array.isArray(m.artList)||!m.artList.length){
             trace('skipSkill38',id);return false;
           }
+          // Keep the first two valid active references in equipment order.
+          // Never mutate saved equipment or remove a shared definition.
+          if(seen.size>=2){trace('overflow496',id);return false}
           seen.add(key);
           return true;
         });
-        // The staged CN layout holds three actions. Preserve the full roster.
-        if(seen.size>3)trace('extraSkills38',seen.size);
+        trace('slots496',seen.size);
         return {...u,memoriaList};
       });
     }
