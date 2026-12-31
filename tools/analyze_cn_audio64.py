@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""提取国服 V64 音频日志。可传多个文件，默认从标准输入读取。"""
+"""提取国服 V64 音频日志和 V65 回复、镜头记录。可传多个文件，默认从标准输入读取。"""
 import argparse
 from collections import defaultdict
 import fileinput
@@ -68,6 +68,20 @@ def battle_report(battle, rows, released):
         prefix += '，拒绝明细不全'
     yield prefix
 
+    for r in select('heal65'):
+        yield ('  回合末自动回复 HP {hp} 条、MP {mp} 条，音效 77 请求 {requested} 次，'
+               '送出 {emitted} 次，合并 {merged} 次。其他上层音效 77 另计 {otherUpper} 次。'
+               ).format_map(defaultdict(lambda: '?', r))
+        if num(r, 'maxGroup') > 0:
+            yield ('    {peakAt}ms 最大批次共 {maxGroup} 条结果、{targets} 个目标，'
+                   'HP {peakHp}、MP {peakMp}，两处都请求播放的结果有 {paired} 条。'
+                   ).format_map(defaultdict(lambda: '?', r))
+    for r in select('camera65'):
+        cast = num(r, 'cast')
+        name = next((c.get('action', '?') for c in casts if num(c, 'cast') == cast), '?') if cast else '普通动作'
+        points = [r.get(f'p{i+1}', '?') for i in range(min(12, num(r, 'samples')))]
+        yield f"  {name} 同帧更新骨骼后派发 {r.get('deferred', '?')} 批，镜头定位点 {' → '.join(points) or '未采到'}"
+
     snapshots = defaultdict(dict)
     for row in select('audio_id64'):
         key = identity(row)
@@ -121,11 +135,12 @@ def battle_report(battle, rows, released):
 def report(lines):
     runs, seen = {}, set()
     for line in lines:
-        if 'stage=audio' not in line:
+        if 'stage=audio' not in line and 'event=camera65' not in line:
             continue
         row = dict(re.findall(r'\b(\w+)=([^\s]+)', line))
         event = row.get('event', '')
-        if not event.startswith('audio') or not event.endswith('64') or 'run' not in row:
+        if 'run' not in row or not (event in ('heal65', 'camera65') or
+                                    (event.startswith('audio') and event.endswith('64'))):
             continue
         signature = tuple(sorted((k, v) for k, v in row.items() if k != 't_ms'))
         if signature not in seen:

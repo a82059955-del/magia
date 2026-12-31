@@ -32,6 +32,19 @@ def snapshot(point, at):
 
 
 class Report(unittest.TestCase):
+    def test_v65(self):
+        lines = [
+            'run=AAA stage=audio event=heal65 battle=2 hp=5 mp=0 upper=5 results=5 requested=10 '
+            'emitted=1 merged=9 peakAt=60472 maxGroup=5 targets=5 paired=5 peakHp=5 peakMp=0 otherUpper=2',
+            'run=AAA stage=battle event=camera65 battle=2 cast=1 deferred=3 samples=2 p1=1973,1130 p2=0,150',
+            event('_cast', 'at=500 cast=1 action=mini_150200_m_r point=begin'),
+        ]
+        output = '\n'.join(report(lines+lines))
+        self.assertEqual(output.count('请求 10 次，送出 1 次，合并 9 次'), 1)
+        self.assertIn('5 个目标', output)
+        self.assertIn('mini_150200_m_r 同帧更新骨骼后派发 3 批', output)
+        self.assertIn('1973,1130 → 0,150', output)
+
     def test_time_and_scope(self):
         lines = [
             pressure(1092, requests=16), pressure(),

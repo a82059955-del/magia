@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
 #include "MagiaFrames63.hpp"
+#include "MagiaTiming65.hpp"
 #include "MagiaAttack63.hpp"
 #include "MagiaVisibility63.hpp"
 #include "MagiaMovie63.hpp"
@@ -9,11 +10,39 @@
 extern "C" void magiaStage(NSString *,NSString *,BOOL,NSString *);
 extern "C" bool magiaBattlePath63(const char *,char *,size_t);
 
+extern "C" uint64_t magiaElapsed64(void);
 extern "C" void magiaAudioCast64(unsigned,const std::string *);
 
 namespace mg63::frames {
 static Session state;
 static Bindings binding;
+static mg65::Heals heals;
+static mg65::Camera camera,ordinary;
+static unsigned battleNumber=0,castNumber=0;
+
+static void reportCamera(mg65::Camera& trace,unsigned number) {
+    if(trace.deferred||trace.samples){
+        NSMutableString *detail=[NSMutableString stringWithFormat:
+            @"battle=%u cast=%u deferred=%u samples=%u",battleNumber,number,trace.deferred,trace.samples];
+        for(unsigned i=0;i<trace.samples;++i){
+            const auto& p=trace.positions[i];
+            [detail appendFormat:@" p%u=%.2f,%.2f",i+1,p.x,p.y];
+        }
+        magiaStage(@"battle",@"camera65",YES,detail);
+    }
+    trace={};
+}
+
+static void reportHeals() {
+    const auto& p=heals.peak;
+    magiaStage(@"audio",@"heal65",heals.groups<=heals.results,[NSString stringWithFormat:
+        @"battle=%u hp=%u mp=%u results=%u upper=%u otherUpper=%u requested=%u emitted=%u merged=%u peakAt=%llu maxGroup=%u targets=%u paired=%u peakHp=%u peakMp=%u",
+        battleNumber,heals.hp,heals.mp,heals.results,heals.upper,heals.otherUpper,heals.results+heals.upper,
+        heals.groups,heals.results+heals.upper-heals.groups,(unsigned long long)p.at,
+        p.results,p.targets,p.paired,p.hp,p.mp]);
+    heals={};
+}
+
 struct Engine {
     Address base;
     bool hit(Obj frame,bool backslash)const { return mg63::attack(base,frame,backslash); }
@@ -44,13 +73,30 @@ struct Engine {
 
 static bool dispatch(Obj object,unsigned point) {
     if(!binding.base)return false;
+    if(point==mg65::CameraQueue){
+        // Ordinary attacks can move the same named bone on the zoom tick.
+        if(!mg65::hasZoom(object))return false;
+        ++(state.owner?camera:ordinary).deferred;
+        return true;
+    }
+    if(point==mg65::Anchor){
+        (state.owner?camera:ordinary).sample(object);
+        return false;
+    }
+    if(point>=mg65::Upper&&point<=mg65::OtherUpper)
+        return heals.observe(object,point,point==mg65::First?magiaElapsed64():0);
     Engine api{binding.base};
     bool end=point==3&&state.owner&&state.owner==reinterpret_cast<Address>(object);
     const bool handled=state.invoke(object,point,api);
     if(handled&&(point==1||point==2)){
+        reportCamera(camera,castNumber);
+        ++castNumber;
         const auto *file=reinterpret_cast<const std::string *>(state.frameId+24);
         magiaAudioCast64(state.magia?1:2,file);
-    }else if(end)magiaAudioCast64(0,nullptr);
+    }else if(end){
+        magiaAudioCast64(0,nullptr);
+        reportCamera(camera,castNumber);
+    }
     return handled;
 }
 
@@ -62,6 +108,10 @@ static void close() {
     Engine api{binding.base};
     binding.unbind(dispatch,unit,field);
     state.finish(api);
+    reportHeals();
+    reportCamera(camera,castNumber);
+    reportCamera(ordinary,0);
+    castNumber=0;
     auto *seen=state.seen;
     auto& stats=movie::movies.stats;
     magiaStage(@"battle",@"frame_events63",!state.failed&&!stats.errors,[NSString stringWithFormat:
@@ -76,6 +126,7 @@ static void session(int phase) {
     // Gameplay and read-only replay use the same rendering path. Submission,
     // abandonment, navigation and replacement all release the current cast.
     if(phase!=2)close();
+    if(phase==1)++battleNumber;
     if((phase==1||phase==2)&&!binding.base) {
         Address image=reinterpret_cast<Address>(_dyld_get_image_header(0));
         if(!binding.bind(image,dispatch,unit,field))
