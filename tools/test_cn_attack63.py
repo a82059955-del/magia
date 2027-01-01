@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Test diagonal animation frames, optionally with CN92 and one or more Android APKs."""
 from hashlib import sha256
+import gzip
+import json
 import os
 from pathlib import Path
 import struct
@@ -36,7 +38,8 @@ def check_android(image):
     words = frame_words(image, 0x1cf6178, 0, 41)
     assert words[16:18] == ['attackS', 'attackB']
     assert image[0x16a7e00:0x16a7e16] == b'hvwrfnpsb\0hvwrfncpdsb\0'
-    slots = {0x1d063c8: 0xa6e178, 0x1d063d8: 0xa6e434, 0x1d065c8: 0xa713b8,
+    slots = {0x1c45340+336: 0xabdb28, 0x1c45340+352: 0xabdb38,
+             0x1d063c8: 0xa6e178, 0x1d063d8: 0xa6e434, 0x1d065c8: 0xa713b8,
              0x1d065d8: 0xa71560, 0x1d06678: 0xa71f20, 0x1d06688: 0xa72004}
     for addr, info, addend in struct.iter_unpack('<QQq', image[0x528960:0x528960+0x28a9e8]):
         if addr in slots:
@@ -45,8 +48,34 @@ def check_android(image):
     assert not slots
 
 
+def rabi_events(folder):
+    # Feed the observed command pairs to the host, preserving their order.
+    files = sorted(folder.glob('mini_113300_r*.ExportJson.gz'))
+    if not files:
+        return []
+    doc = json.loads(gzip.decompress(files[0].read_bytes()).rstrip(b'\0'))
+    moves = {m['name']: m for a in doc['animation_data'] for m in a['mov_data']}
+    assert not {'attackh_in', 'attackh_out', 'attackv_in', 'attackv_out'}.intersection(moves)
+    commands = []
+    for axis, length, hits in [('s', 86, [16, 22, 28]), ('b', 91, [29, 33, 37])]:
+        enter, strike = [moves['attack' + axis + suffix] for suffix in ('_in', '_out')]
+        assert not enter['lp'] and not strike['lp']
+        assert (enter['dr'], strike['dr']) == (length, 71)
+        frames = sorted((f['fi'], f['evt'].split(',')) for b in strike['mov_bone_data']
+                        for f in b['frame_data'] if 'attack' + axis.upper() + '_' in f.get('evt', ''))
+        assert [frame for frame, _ in frames] == hits
+        for step, (_, pair) in enumerate(frames):
+            assert pair[0].startswith(f'playUnit_arm1_{axis}{step}_') and pair[0].split('_')[3] in moves
+            assert pair[1:] == [f'attack{axis.upper()}_{step}']
+            commands.extend(pair)
+    print('V67 113300: both entrance/strike pairs, six attack markers and paired effects verified')
+    return commands
+
+
 DRIVER = r"""
 #include "MagiaAttack63.hpp"
+#include "MagiaFrames63.hpp"
+#include <sstream>
 #include <cassert>
 #include <climits>
 #include <stdexcept>
@@ -57,7 +86,7 @@ struct Ticket {
     unsigned char prefix[144]{};
     void *prev=this, *next=this;
     std::size_t size=0;
-    Unit *target=nullptr, *provoke=nullptr, *protect=nullptr;
+    Unit *target=nullptr, *provoke=nullptr, *protect=nullptr, *protectedUnit=nullptr;
     bool attack=false;
 };
 struct Frame {
@@ -80,21 +109,22 @@ static mg63::Attack63 cn{
         return static_cast<Ticket*>(p)->attack?p:nullptr;
     }, nullptr, nullptr,
     [](void *p)->void* { return static_cast<Ticket*>(p)->target; },
-    [](void *p)->void* { return static_cast<Ticket*>(p)->provoke; },
     [](void *p)->void* { return static_cast<Ticket*>(p)->protect; },
+    [](void *p)->void* { return static_cast<Ticket*>(p)->protectedUnit; },
     [](void *p)->void* { return static_cast<Unit*>(p)->x<0 ? nullptr : p; },
     [](void *p)->void* { return static_cast<Frame*>(p)->ticket->target; },
     [](void *p){ return static_cast<Unit*>(p)->x; },
     [](void *p){ return static_cast<Unit*>(p)->y; },
     [](void *p){
         auto f=static_cast<Frame*>(p);
-        assert(f->args[2]=="efOnDaOff" && f->aux==404);
+        assert((f->args.size()==2||f->args.at(2)=="efOnDaOff") && f->aux==404);
         hits.push_back(f->step);
         if(throwing) throw std::runtime_error("test");
     },
     [](void *p){
         const auto &a=static_cast<Frame*>(p)->args;
-        assert(a[1]=="arm10" && a[3]=="OUT00" && a[4]=="F");
+        if(a.size()==4)assert(a[1]=="arm1" && (a[3]=="hitv"||a[3]=="hith"));
+        else assert(a[1]=="arm10" && a[3]=="OUT00" && a[4]=="F");
         plays.push_back("unit:"+a[2]);
         if(throwing) throw std::runtime_error("test");
     },
@@ -102,12 +132,12 @@ static mg63::Attack63 cn{
     [](void*,int offset){assert(offset==2); ++param;}
 };
 
-int main(){
+int main(int argc,char **argv){
     auto native=mg63::Attack63::native(0x100000000);
     auto offset=[](auto f){return reinterpret_cast<std::uintptr_t>(f)-0x100000000;};
     assert(offset(native.cast)==0xce5228 && offset(native.ticketType)==0xf88dd8 &&
            offset(native.attackType)==0xf61ec0 && offset(native.target)==0x23d2c);
-    assert(offset(native.provoke)==0x71eec && offset(native.protect)==0x71efc &&
+    assert(offset(native.protect)==0x71efc && offset(native.protectedUnit)==0x71f0c &&
            offset(native.resultUnit)==0x1bbd8c && offset(native.frameTarget)==0x11225c);
     assert(offset(native.gridX)==0xbcec0 && offset(native.gridY)==0xbcec8);
     assert(offset(native.fixed)==0x10eba0 && offset(native.setParam)==0x112f1c &&
@@ -123,6 +153,31 @@ int main(){
     Frame f;
     f.ticket=&ticket;
     f.actor=f.view=f.field=&center;
+    if(argc>1){
+        assert(argc==13);
+        ticket.attack=true;
+        for(int i=1;i<argc;i++){
+            std::istringstream data(argv[i]);
+            f.args.clear();
+            for(std::string part;std::getline(data,part,'_');)f.args.push_back(part);
+            auto args=f.args;
+            if(i%2){
+                assert(args[0]=="playUnit");
+                cn.play(&f,cn.unit);
+            }else{
+                auto event=mg63::frames::token(args[0]);
+                assert(event==mg63::frames::Slash||event==mg63::frames::Backslash);
+                f.step=std::stoi(args[1]);
+                assert(cn.hit(&f,event==mg63::frames::Backslash));
+                assert(f.step==std::stoi(args[1]));
+            }
+            assert(f.args==args);
+        }
+        assert((hits==std::vector<int>{2,4,6,0,4,8}));
+        assert(plays.size()==hits.size());
+        for(size_t i=0;i<hits.size();++i)assert(plays[i]=="unit:f"+std::to_string(hits[i]));
+        hits.clear();plays.clear();ticket.attack=false;
+    }
     auto hit=[&](bool backslash,int step){
         f.args={backslash?"attackB":"attackS",std::to_string(step),"efOnDaOff"};
         f.step=step;
@@ -141,7 +196,9 @@ int main(){
     ticket.attack=true;
     hit(false,1);assert(hits.back()==4);
     b.unit=&se;hit(true,1);assert(hits.back()==4);
-    ticket.provoke=&nw;ticket.protect=&ne;
+    ticket.provoke=&nw;
+    hit(true,1);assert(hits.back()==4);
+    ticket.provoke=&center;ticket.protect=&nw;ticket.protectedUnit=&ne;
     hit(false,1);assert(hits.back()==0);
     hit(true,1);assert(hits.back()==4);
     auto play=[&](bool unit,const std::string &which){
@@ -172,9 +229,13 @@ int main(){
 
 
 if __name__ == '__main__':
+    commands = []
     if len(sys.argv) >= 2:
         check_ios(Path(sys.argv[1]).read_bytes())
         for apk in sys.argv[2:]:
+            if Path(apk).is_dir():
+                commands = rabi_events(Path(apk)) or commands
+                continue
             with ZipFile(apk) as z:
                 check_android(z.read('lib/arm64-v8a/libmadomagi_native.so'))
     include = Path(__file__).resolve().parents[1] / 'original/cn-offline'
@@ -182,5 +243,5 @@ if __name__ == '__main__':
         output = Path(tmp)/'attack'
         subprocess.run([os.getenv('CXX', 'c++'), '-std=c++17', '-Wall', '-Wextra', '-Werror',
                         '-I', include, '-x', 'c++', '-', '-o', output], input=DRIVER, text=True, check=True)
-        subprocess.run([output], check=True)
+        subprocess.run([output, *commands], check=True)
     print('V63 Slash, Backslash, ordered results, provoke, protect, fixed-cell playback and restoration passed')

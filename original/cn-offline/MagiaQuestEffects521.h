@@ -10,15 +10,20 @@ typedef struct {
     MG494Stamp source,side,output;
     uint64_t format;
 } MG521Proof;
-enum { MG621_FORMAT=660 };
+enum { MG621_FORMAT=670 };
 
 static inline void mg66report(const char *file,MG66ParticleAudit audit){
 #ifdef __OBJC__
+    extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
+    if(audit.dynamic[0]||audit.dynamic[1]||audit.dynamic[2]||audit.dynamic[3]){
+        magiaStage(@"resource",@"spfx_dynamic67",YES,[NSString stringWithFormat:
+            @"file=%s constant=%u easing=%u curve=%u loop=%u distance=%u",
+            file,audit.dynamic[0],audit.dynamic[1],audit.dynamic[2],audit.dynamic[3],audit.distance]);
+    }
     if(audit.flipbook||audit.fluid||audit.unknown||audit.variable){
-        extern void magiaStage(NSString *,NSString *,BOOL,NSString *);
         magiaStage(@"resource",@"spfx_pending66",NO,[NSString stringWithFormat:
-            @"file=%s flipbook=%u fluid=%u unknown=%u variable=%u",
-            file,audit.flipbook,audit.fluid,audit.unknown,audit.variable]);
+            @"file=%s flipbook=%u fluid=%u unknown=%u variable=%u lastType=%u lastBytes=%u",
+            file,audit.flipbook,audit.fluid,audit.unknown,audit.variable,audit.unhandledType,audit.unhandledBytes]);
     }
 #else
     (void)file;(void)audit;

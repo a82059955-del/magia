@@ -79,6 +79,7 @@ static inline int mg621mesh(MG261Buffer *b,MG251Span fields,int model){
 
 typedef struct {
     unsigned flipbook,fluid,unknown,variable;
+    unsigned dynamic[4],distance,unhandledType,unhandledBytes;
 } MG66ParticleAudit;
 
 static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit){
@@ -145,7 +146,8 @@ static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudi
 }
 
 // A standalone CN file may contain unrelated Tbl and List data. Only
-// consider a standalone for migration on an explicit Pack/Unit/Ptcl/PrV2.
+// consider a standalone for migration on an explicit Pack/Unit/Ptcl/PrV2
+// or Pack/Unit/Emit/GeTI/GCnt.
 static inline int mg66modern(MG251Span fields,unsigned depth){
     static const char *const path[]={"kcaP","tinU","lctP","2VrP"};
     if(depth>=4)return 0;
@@ -153,6 +155,17 @@ static inline int mg66modern(MG251Span fields,unsigned depth){
         MG251Span key=fields,body;
         if(!mg251next(&fields,&body))return 0;
         if(mg251tag(key,path[depth])&&(depth==3||mg66modern(body,depth+1)))return 1;
+        if(depth==2&&mg251tag(key,"timE")){
+            while(body.n){
+                MG251Span item=body,record,v;
+                if(!mg251next(&body,&record))break;
+                if(!mg251tag(item,"ITeG"))continue;
+                while(record.n){
+                    if(mg251tag(record,"tnCG"))return 1;
+                    if(!mg251next(&record,&v))break;
+                }
+            }
+        }
     }
     return 0;
 }
@@ -202,21 +215,9 @@ static inline int mg621count(MG251Span value,uint32_t *count){
            !mg66float(body,"lVoC",&n)||!mg66float(body,"SRoC",&a)||
            !mg66float(body,"GRoC",&b)||
            !mg66field(body,"TRoC",&v)||v.n!=4||mg251u(v.p)>1)return 0;
-        if(!mg251u(v.p)){
-            if(a!=0||b!=0)return 0;
-        }else{
-            // CoRT=1 samples a 20-bit integer. The affine expression
-            // is monotone. Evaluate the two extremes with Android's
-            // float constants and fold only if the rounded counts agree.
-            uint32_t high;
-            float start=n+a,step=(b-a)*0x1.00001p-20f;
-#if defined(__aarch64__) || defined(__ARM_FEATURE_FMA)
-            float finish=__builtin_fmaf(step,1048575.0f,start);
-#else
-            float finish=(float)((double)step*1048575.0+(double)start);
-#endif
-            return mg66round(start,count)&&mg66round(finish,&high)&&high==*count;
-        }
+        // Even an interval whose endpoints round to the same integer
+        // must advance the SPFX random generator for subsequent samples.
+        if(mg251u(v.p)||a!=0||b!=0)return 0;
         break;
     case 1: // Easing with equal endpoints and no random displacement
         if(!mg66field(value,"isaE",&body)||!mg66float(body,"SVaE",&n)||
@@ -241,37 +242,114 @@ static inline int mg621count(MG251Span value,uint32_t *count){
     return mg66round(n,count);
 }
 
+// The CN ValueParameter loader dispatches by the initial PrVT byte.  Its
+// child loaders assume correctly sized scalar fields, and its Easing and
+// FCurve readers index fixed tables.  Check those preconditions before
+// marking an Android value as loadable by the native reader.
+static inline int mg67index(MG251Span body,const char *tag,unsigned limit){
+    MG251Span v;
+    return mg66field(body,tag,&v)&&v.n==4&&mg251u(v.p)<limit;
+}
+
+static inline int mg67curve(MG251Span body,int random){
+    MG251Span keys={0};
+    if(!mg67index(body,"erPB",3)||!mg67index(body,"soPB",3)||
+       !mg67index(body,"pyTR",8)||!mg67index(body,"PLEb",2))return 0;
+    if(body.n==48)return random; // no random curve
+    if(!mg66field(body,"yeK\0",&keys)||body.n!=56+keys.n||
+       keys.n%20||keys.n/20>4095||(!random&&!keys.n))return 0;
+    for(size_t off=0;off<keys.n;off+=20){
+        if(mg251u(keys.p+off)>2)return 0;
+        for(size_t j=4;j<20;j+=4)
+            if((mg251u(keys.p+off+j)&0x7f800000)==0x7f800000)return 0;
+    }
+    return 1;
+}
+
+static inline int mg67parameter(MG251Span value,unsigned *type){
+    MG251Span v,body,random;
+    *type=UINT32_MAX;
+    if(!mg251tag(value,"TVrP")||!mg251next(&value,&v)||v.n!=4)return 0;
+    *type=mg251u(v.p);
+    float n,a,b;
+    switch(*type){
+    case 0:
+        return value.n==56&&mg66field(value,"snoC",&body)&&body.n==48&&
+            mg66float(body,"lVoC",&n)&&mg66float(body,"SRoC",&a)&&
+            mg66float(body,"GRoC",&b)&&mg67index(body,"TRoC",2);
+    case 1:
+        return value.n==116&&mg66field(value,"isaE",&body)&&body.n==108&&
+            mg67index(body,"CsaE",23)&&mg67index(body,"rPaE",4)&&mg67index(body,"oPaE",4)&&
+            mg66float(body,"OTaE",&n)&&mg66float(body,"LTaE",&n)&&n>0&&
+            mg66float(body,"SVaE",&n)&&mg66float(body,"EVaE",&n)&&
+            mg66float(body,"SRaE",&a)&&mg66float(body,"ERaE",&b);
+    case 2:
+        return mg66field(value,"VuCF",&body)&&mg66field(value,"RuCF",&random)&&
+            value.n==16+body.n+random.n&&mg67curve(body,0)&&mg67curve(random,1);
+    case 3:
+        return value.n==80&&mg66field(value,"pooL",&body)&&body.n==72&&
+            mg66float(body,"BVpL",&n)&&mg66float(body,"VVpL",&n)&&
+            mg66float(body,"niMV",&a)&&mg66float(body,"xaMV",&b)&&a<=b&&
+            mg66float(body,"SRpL",&n)&&mg66float(body,"ERpL",&n);
+    default:return 0;
+    }
+}
+
 static inline int mg621emitter(MG261Buffer *b,MG251Span fields,int timeline,MG66ParticleAudit *audit){
     // A hybrid stream may already supply the CN count. Do not generate
     // a second copy or let a later parameter override it.
+    uint32_t count=0;
     if(timeline){
-        MG251Span check=fields,value;
-        int supplied=0,parameters=0;
+        MG251Span check=fields,value,parameter={0};
+        int supplied=0,parameters=0,distance=0;
         while(check.n){
-            if(mg251tag(check,"nCnG"))supplied=1;
-            if(mg251tag(check,"tnCG"))parameters++;
+            MG251Span key=check;
             if(!mg251next(&check,&value))return 0;
+            if(mg251tag(key,"nCnG"))supplied=1;
+            if(mg251tag(key,"tnCG")){parameters++;parameter=value;}
+            if(mg251tag(key,"IDnG")&&value.n==4&&mg251u(value.p))distance=1;
         }
         if(supplied||parameters!=1){
             if(!supplied&&parameters&&audit)audit->variable++;
             return mg261copy(b,fields.p,fields.n);
         }
+        if(distance||!mg621count(parameter,&count)){
+            unsigned type;
+            if(!mg67parameter(parameter,&type)){
+                if(audit){
+                    audit->variable++;
+                    audit->unhandledType=type;
+                    audit->unhandledBytes=(unsigned)parameter.n;
+                }
+                return mg261copy(b,fields.p,fields.n);
+            }
+            // MC67 stays the same size as GCnt. Put it first so both
+            // native passes can find it without changing the GeTI reader
+            // or interpreting unrelated fields as ValueParameters.
+            if(!mg261head(b,"MC67",(uint32_t)parameter.n)||
+               !mg261copy(b,parameter.p,parameter.n))return 0;
+            if(audit){audit->dynamic[type]++;audit->distance+=distance;}
+            while(fields.n){
+                MG251Span key=fields;
+                if(!mg251next(&fields,&value))return 0;
+                if(!mg251tag(key,"tnCG")&&!mg261copy(b,key.p,key.n-fields.n))return 0;
+            }
+            return 1;
+        }
     }
     while(fields.n){
         MG251Span key=fields,value;
         size_t start=b->n;
-        uint32_t count;
         if(!mg251next(&fields,&value))return 0;
         if(!timeline&&mg251tag(key,"ITeG")){
             if(!mg261copy(b,key.p,8)||!mg621emitter(b,value,1,audit))return 0;
             mg261put(b->p+start+4,(uint32_t)(b->n-start-8));
-        }else if(timeline&&mg251tag(key,"tnCG")&&mg621count(value,&count)){
+        }else if(timeline&&mg251tag(key,"tnCG")){
             if(!mg261head(b,"nCnG",4))return 0;
             uint8_t *dest=mg261grow(b,4);
             if(!dest)return 0;
             mg261put(dest,count);
         }else{
-            if(timeline&&mg251tag(key,"tnCG")&&audit)audit->variable++;
             if(!mg261copy(b,key.p,key.n-fields.n))return 0;
         }
     }

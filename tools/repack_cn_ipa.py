@@ -149,6 +149,8 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             from cn_resources43 import stage43
             stage43(extra_dst, snapshot=native)
             stage_pages(Path(extra_dst)/'www/magica')
+            from cn_disc_assets67 import stage_icons67, verify_icons67
+            icons67 = stage_icons67(app)
         elif any(flag.startswith("--web-v") for flag in sys.argv[6:]):
             raise ValueError("Use --web-v31 or check out the matching historical release")
         print(f'已放入离线网页: {extra} -> offline-web/')
@@ -225,6 +227,7 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
                     proof,proof.get('pack',folder/'MagiaDelta51.mgpack'),(folder/'resources51.json').read_bytes()))
                 if 'reuse' in proof:
                     (folder/'reuse55.json').write_bytes(dump(proof['reuse']))
+            verify_icons67(staged,app_prefix,icons67,slim)
             verify43(staged,prefix)
         if publish:
             if '--defer-cache53' in sys.argv[6:]:

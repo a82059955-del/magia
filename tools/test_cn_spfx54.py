@@ -51,21 +51,24 @@ int main(int argc,char **argv){
         close(dst);close(src);close(bundle);
         return 0;
     }
-    if(!strcmp(argv[2],"v65")){
+    if(!strcmp(argv[2],"v65")||!strcmp(argv[2],"v66")){
         MG521Proof proof={0};
         assert(mg54proof(dst,argv[1],&proof,0));
-        proof.format=621;
+        proof.format=!strcmp(argv[2],"v66")?660:621;
         assert(mg54proof(dst,argv[1],&proof,1));
         assert(!mg54inputs(src,argv[1],&proof));
     }
-    if(!strcmp(argv[2],"audit")){
+    if(!strcmp(argv[2],"audit")||!strcmp(argv[2],"dynamic")){
         MG494Stamp stamp={0};
         assert(mg494stamp(src,argv[1],&stamp)==1);
         uint8_t *raw=mg521read(src,argv[1],stamp);
         size_t size=stamp.bytes;
         MG66ParticleAudit audit={0};
         assert(mg66particles(raw,&size,&audit)==2);
-        printf("%u %u %u %u\n",audit.flipbook,audit.fluid,audit.unknown,audit.variable);
+        if(!strcmp(argv[2],"dynamic")){
+            printf("%u %u %u %u %u %u\n",audit.dynamic[0],audit.dynamic[1],audit.dynamic[2],
+                audit.dynamic[3],audit.distance,audit.variable);
+        }else printf("%u %u %u %u\n",audit.flipbook,audit.fluid,audit.unknown,audit.variable);
         free(raw);
         close(dst);close(src);close(bundle);
         return 0;
@@ -260,19 +263,66 @@ class Effects54(unittest.TestCase):
         def loop(a,b):
             return param(3,chunk(b'pooL',f(b'niMV',a)+f(b'xaMV',b)))
         folds=[(constant(0.49999997),0),(constant(0.5),1),(constant(2.5),3),
-               (constant(32767.25),32767),(constant(2,-0.3,0.3,1),2),
+               (constant(32767.25),32767),
                (easing(2,2),2),(loop(4,4),4),(curve(5,0),5)]
-        keep=[constant(32767.5),constant(float('nan')),constant(-1),constant(2,0,1,1),
-              constant(1,1,1,0),easing(2,4),loop(3,6),curve(5,1),curve(3,0,2),
+        # Signed/large counts and random constants go to the full-width
+        # native reader. Incomplete variants must remain unmarked.
+        dynamic=[constant(32767.5),constant(-1),constant(2,0,1,1),constant(1,1,1,0),
+                 constant(2,-0.3,0.3,1)]
+        keep=[constant(float('nan')),easing(2,4),loop(3,6),curve(5,1),curve(3,0,2),
               param(3,chunk(b'pooL',f(b'niMV',4)*2+f(b'xaMV',4)))]
         def make(values):
             timeline=b''.join(chunk(b'ITeG',value) for value in values+keep)
             return self.embedded(extra=chunk(b'tinU',chunk(b'timE',timeline)))
-        (self.src/MODEL).write_bytes(make([v for v,_ in folds]))
+        (self.src/MODEL).write_bytes(make([v for v,_ in folds]+dynamic))
         self.stage(f'0 0 0 {len(keep)}','audit')
         self.stage('written')
-        self.assertEqual(self.output.read_bytes(),make([chunk(b'nCnG',word(n)) for _,n in folds]))
+        self.assertEqual(self.output.read_bytes(),make([chunk(b'nCnG',word(n)) for _,n in folds]+
+                                                      [b'MC67'+v[4:] for v in dynamic]))
         self.stage('cached')
+
+    def test_native_timeline_parameters(self):
+        def p(kind,*children):
+            return chunk(b'tnCG',chunk(b'TVrP',word(kind))+b''.join(children))
+        def f(tag,x):
+            return chunk(tag,struct.pack('<f',x))
+        def curve(tag,values,random=0):
+            hdr=chunk(b'erPB',word(1))+chunk(b'soPB',word(2))
+            hdr+=chunk(b'pyTR',word(random))+chunk(b'PLEb',word(1))
+            keys=b''.join(struct.pack('<Iffff',1,t,n,0,0) for t,n in enumerate(values))
+            return chunk(tag,hdr+(chunk(b'yeK\0',keys) if keys else b''))
+        def easing(kind):
+            hdr=chunk(b'CsaE',word(kind))+chunk(b'rPaE',word(1))+chunk(b'oPaE',word(2))
+            hdr+=f(b'OTaE',0)+f(b'LTaE',15)+f(b'SVaE',1)+f(b'EVaE',5)
+            return p(1,chunk(b'isaE',hdr+f(b'SRaE',0)+f(b'ERaE',0)))
+        fixed=p(0,chunk(b'snoC',f(b'lVoC',5)+f(b'SRoC',0)+f(b'GRoC',0)+chunk(b'TRoC',word(0))))
+        loop=p(3,chunk(b'pooL',f(b'BVpL',0)+f(b'VVpL',0.1)+f(b'niMV',1)+
+                      f(b'xaMV',8)+f(b'SRpL',0)+f(b'ERpL',0)))
+        items=[fixed,easing(22),p(2,curve(b'VuCF',[1,3,9]),curve(b'RuCF',[])),
+               p(2,curve(b'VuCF',[1,2]),curve(b'RuCF',[0.1,0.9],3)),loop]
+        invalid=[easing(23),p(2,curve(b'VuCF',[1,2]),curve(b'RuCF',[1],8)),
+                 p(2,curve(b'VuCF',[float('inf')]),curve(b'RuCF',[1])),fixed+loop,
+                 p(2,curve(b'VuCF',[3]*4096),curve(b'RuCF',[]))]
+        def make(marked=False):
+            timeline=b''
+            for i,value in enumerate(items):
+                prefix=chunk(b'rFtS',word(i))+chunk(b'IDnG',word(0) if i else struct.pack('<f',3))
+                suffix=chunk(b'rFdE',word(60))
+                record=b'MC67'+value[4:]+prefix if marked else prefix+value
+                timeline+=chunk(b'ITeG',record+suffix)
+            timeline+=b''.join(chunk(b'ITeG',v) for v in invalid)
+            return self.embedded(chunk(b'2VrP' if not marked else b'1VrP',word(3)),
+                                 extra=chunk(b'tinU',chunk(b'timE',timeline)))
+        before,after=make(),make(True)
+        self.assertEqual(len(before),len(after))
+        (self.src/MODEL).write_bytes(before)
+        self.stage('1 1 2 1 1 5','dynamic')
+        self.stage('written')
+        self.assertEqual(self.output.read_bytes(),after)
+        self.stage('cached')
+        self.stage('written','v66')
+        self.assertEqual(self.output.read_bytes(),after)
+        self.assertEqual((self.src/MODEL).read_bytes(),before)
 
     def test_mesh_and_invalid_input_rollback(self):
         def mesh(tag, uv, index=0):

@@ -12,9 +12,11 @@ struct Unit {
     Unit *body=nullptr;
 };
 struct Ticket {
-    unsigned char pad[24]{};
-    Unit *actor=nullptr,*target=nullptr,*donor=nullptr;
-    unsigned char gap[24]{};
+    unsigned char pad[8]{};
+    int kind=1,flags=0;
+    void *camp=nullptr;
+    Unit *actor=nullptr,*target=nullptr,*donor=nullptr,*connected=nullptr;
+    unsigned char gap[16]{};
     int type=2;
     Unit *owner=nullptr;
     int index=-1;
@@ -51,7 +53,7 @@ int main(){
     Node nodes[9]{};
     Logic logic{};
     Ticket t;
-    t.owner=t.donor=&owner;t.actor=&actor;
+    t.owner=&owner;t.actor=&actor;
     for(unsigned type:{2,3}){
         const std::string stock=type==2?"ui_command_tx_01.png":"ui_command_tx_02.png";
         const std::string expected=type==2?"ui_command_tx_08.png":"ui_command_tx_07.png";
@@ -112,9 +114,26 @@ int main(){
         t.type=disc;
         assert(!mg66::diagonal66::select(frame,api));
     }
-    t.type=3;owner.id=1001;actor.id=1033;
-    assert(!mg66::diagonal66::select(frame,api)); // donor decides, not actor
-    t.owner=nullptr;
+    // Compare both directions of Connect to the Android conversion table.
+    for(int src:{1001,1033,1042,1133})for(int dst:{1001,1033,1042,1133})
+        for(int axis:{2,3}){
+            owner.id=src;actor.id=dst;t.type=axis;t.donor=&owner;t.connected=&actor;
+            logic.result.clear();
+            assert(mg67::direction(api.base,&t)==(dst==1001?0:axis));
+            assert(mg66::diagonal66::select(frame,api)==(dst!=1001));
+            if(dst!=1001)assert(logic.result==(axis==2?
+                std::vector<void*>{team+4,team+6,team+2}:std::vector<void*>{team+4,team+8,team}));
+            else assert(logic.result.empty());
+            assert(t.type==axis&&t.owner==&owner&&t.actor==&actor);
+            t.donor=t.connected=nullptr;
+            assert(mg67::direction(api.base,&t)==(src==1001?0:axis));
+        }
+    logic.result.clear();
+    t.kind=2;
+    assert(!mg66::diagonal66::select(frame,api));
+    t.kind=1;t.owner=nullptr;
+    assert(mg67::direction(api.base,&t)==3); // missing owner uses acting unit
+    t.actor=nullptr;
     assert(!mg66::diagonal66::select(frame,api));
     t.owner=&actor;
     logic.size=8;

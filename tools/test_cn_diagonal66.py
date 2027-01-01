@@ -17,6 +17,12 @@ def word(image, pc):
 
 
 def check(original, android):
+    # Connect: constructor, QbUtility::convertDiagonalDisc and H/V <-> S/B table.
+    assert sha256(android[0xabd5fc:0xabd63c]).hexdigest() == (
+        '785e4d5fa13b7c8a570cf3d1e0c45d8815bd0cd26538e8e9ab853bf400328a7e')
+    assert sha256(android[0xa79a4c:0xa79b20]).hexdigest() == (
+        'ece1a828b6b1f8ef6c4b028fb7634697a881c286682825474b990f747a2a66d6')
+    assert unpack_from('<8i', android, 0x16a8780) == (0, 1, 4, 5, 2, 3, 6, 7)
     # Android resolveAttackNormal maps S/B (4,5) to attack types 3,4.
     # Both handlers add the primary first, filter the camp list via
     # isAttackedTarget, then compare x+y or x-y respectively.

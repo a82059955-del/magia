@@ -6,7 +6,8 @@
 #include "MagiaStats66.hpp"
 #include "MagiaDiagonal66.hpp"
 #include "MagiaLines66.hpp"
-#include "MagiaAttack63.hpp"
+#include "MagiaMotion67.hpp"
+#include "MagiaIcons67.hpp"
 #include "MagiaVisibility63.hpp"
 #include "MagiaMovie63.hpp"
 
@@ -84,13 +85,33 @@ struct Engine {
 
 static bool dispatch(Obj object,unsigned point) {
     if(!binding.base)return false;
-    if(point==mg66::DiscLabel){
-        const auto result=mg66::cachedLabel(binding.base,object);
-        if(result==mg66::LabelResult::Missing)++battle66.missing;
+    if(point>=71&&point<=76)
+        return mg67::motion(binding.base,object,point,[](unsigned phase,int axis,const char *name,bool found){
+            magiaStage(@"battle",@"motion67",found,[NSString stringWithFormat:
+                @"battle=%u phase=%u axis=%d clip=%s attackS=%u attackB=%u failed=%u",
+                battleNumber,phase,axis,name,state.seen[Slash],state.seen[Backslash],state.failed]);
+        });
+    if(point==mg66::DiscLabel||point==mg67::ChainLabel||point==mg67::StatusLabel){
+        const auto result=mg67::icon(binding.base,object,point);
+        if(result==mg66::LabelResult::Missing&&++battle66.missing==1)
+            magiaStage(@"battle",@"icon67",NO,[NSString stringWithFormat:
+                @"battle=%u point=%u",battleNumber,point]);
         return battle66.count(result==mg66::LabelResult::Replaced,battle66.labels);
     }
     if(point==mg66::Stats)return battle66.count(mg66::stats(binding.base,object),battle66.filtered);
-    if(point==mg66::Diagonal)return battle66.count(mg66::diagonal(binding.base,object),battle66.diagonal);
+    if(point==mg66::Diagonal){
+        if(!object)return false;
+        mg66::diagonal66::Frame frame;
+        std::memcpy(&frame,object,sizeof frame);
+        if(frame.caller!=binding.base+0x2bc71c)return false;
+        const auto dir=mg67::inspectDirection(binding.base,frame.ticket);
+        const bool handled=mg66::diagonal66::select(frame,mg66::diagonal66::Native{binding.base});
+        if(dir.resolved()||mg67::diagonalCharacter(dir.owner))
+            magiaStage(@"battle",@"direction67",handled==bool(dir.resolved()),[NSString stringWithFormat:
+                @"battle=%u owner=%d receiver=%d axis=%d diagonal=%d selected=%d",
+                battleNumber,dir.owner,dir.receiver,dir.axis,dir.resolved(),handled]);
+        return battle66.count(handled,battle66.diagonal);
+    }
     if(point==mg66::PrepareLines)return battle66.count(
         mg66::prepareLines(binding.base,object,mg66::diagonalOwner),battle66.prepared);
     if(point==mg66::PickLine)return battle66.count(mg66::pickLine(object,

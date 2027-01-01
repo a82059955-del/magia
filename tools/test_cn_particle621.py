@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Compare real mini effects. Supply any of android.apk, update.zip, and Mitama or Historia Yachiyo upload folders."""
+"""Compare mini effects from android.apk, update.zip or character upload folders."""
 import argparse
 from collections import Counter
 import ctypes as c
@@ -17,6 +17,7 @@ from zipfile import ZipFile
 INCLUDE = Path(__file__).resolve().parents[1] / 'original/cn-offline'
 MITAMA = 'mini_121700_m_r'
 HISTORIA = 'mini_150200_m_r'
+SHII = 'mini_390200_m_r'
 TYPES = {1: 10, 2: 5, 3: 3, 4: 9, 5: 8, 6: 7, 7: 6, 8: 12, 11: 2, 12: 4, 13: 13}
 DRIVER = r"""
 #include "MagiaQuestEffects521.h"
@@ -29,11 +30,11 @@ void release(uint8_t *p) { free(p); }
 """
 
 
-def build(tmp):
+def build(tmp, extra=''):
     path = Path(tmp) / 'particle.so'
     link = ['-dynamiclib', '-lcompression'] if sys.platform == 'darwin' else ['-shared', '-l:liblz4.so.1']
     subprocess.run([os.getenv('CC', 'cc'), '-Wall', '-Wextra', '-Werror', '-fPIC', '-I', INCLUDE,
-                    '-x', 'c', '-', '-o', path, *link, '-lz'], input=DRIVER, text=True, check=True)
+                    '-x', 'c', '-', '-o', path, *link, '-lz'], input=DRIVER+extra, text=True, check=True)
     lib = c.CDLL(str(path))
     lib.assemble.argtypes = [c.c_int, c.c_char_p, c.c_size_t, c.c_char_p, c.c_size_t,
                              c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
@@ -87,6 +88,11 @@ def check_vertices(before, after):
 
 def compare(before, after, stats, parent='file', kind=None):
     old, new = list(chunks(before)), list(chunks(after))
+    if parent == 'GeTI' and new and new[0][0] == '76CM':
+        assert new[0][1] == one(old, 'GCnt')
+        assert new[1:] == [(k, v) for k, v in old if k != 'GCnt']
+        stats['dynamic'] += 1
+        return
     if parent == 'Ptcl':
         kind = next((integer(v) for k, v in old if k == 'PrV2'), None)
         if kind == 4:
@@ -158,6 +164,23 @@ def read_upload(folder, prefix):
 
 
 def check_uploads(lib, folder):
+    shii = read_upload(folder, SHII)
+    if shii:
+        stem = SHII + '_ef00'
+        pack, stats = check_pair(lib, stem, shii[stem + '.vfxb'], shii[stem + '.mobile.vfxt'])
+        assert stats['GeTI'] == stats['dynamic'] == 2
+        items = [list(chunks(item)) for tag, unit in pack if tag == 'Unit'
+                 for k, emit in chunks(unit) if k == 'Emit'
+                 for field, item in chunks(emit) if field == 'GeTI']
+        assert [integer(one(item, 'TgtI')) for item in items] == [0, 1]
+        for item in items:
+            assert [integer(one(item, k)) for k in ('StFr', 'EdFr', 'GnIv', 'GnDI')] == [0, 15, 3, 0]
+            value = list(chunks(one(item, '76CM')))
+            assert integer(one(value, 'PrVT')) == 1
+            curve = list(chunks(one(value, 'Easi')))
+            assert [integer(one(curve, k)) for k in ('EasC', 'EaPr', 'EaPo')] == [0, 0, 0]
+            assert [struct.unpack('<f', one(curve, k))[0] for k in
+                    ('EaTO', 'EaTL', 'EaVS', 'EaVE', 'EaRS', 'EaRE')] == [0, 40, .5, 10, 0, 0]
     historia = read_upload(folder, HISTORIA)
     if historia:
         stem = HISTORIA + '_ef00'
@@ -167,7 +190,9 @@ def check_uploads(lib, folder):
         assert stats['GCnt'] == 21
     files = read_upload(folder, MITAMA)
     if not files:
-        assert historia, f'No supported character pair in {folder}'
+        # The suite also accepts a separate movement-only folder for test_cn_attack63.
+        assert historia or shii or any(p.is_file() for p in folder.glob('mini_113300_r*.ExportJson.gz')), \
+            f'No supported character pair or Rabi movement in {folder}'
         return
     stem = MITAMA + '_ef00'
     pack, stats = check_pair(lib, stem, files[stem + '.vfxb'], files[stem + '.mobile.vfxt'])

@@ -3,8 +3,8 @@
 REGIONS = (
     # QbTicket::getUnitTarget
     (0x23d2c, 0x23d34, 'f289023bfc90be5c90aa1a98a40c5b356af639e69af0399f5914b2202364955c'),
-    # QbTicketAttack::getUnitProvoke and getUnitProtect
-    (0x71eec, 0x71f04, 'd5f4832f816de725e4a35a5c012b83c3442ae750ead48c1feacf4c6b9483f1db'),
+    # QbTicketAttack::getUnitProtect and getUnitProtected
+    (0x71efc, 0x71f14, '910635776d90a69978fb839503b0c1004d371cd4058e272ab5735a817c3b32a3'),
     # QbUnit::getGridX and getGridY
     (0xbcec0, 0xbced0, '0a1de907725c876499271a4d207dca8127aebe0912756cb6470d056ad27da08a'),
     # QbFrameEvent::onAttackFixed and result list layout

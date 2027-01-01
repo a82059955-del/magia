@@ -143,7 +143,22 @@ int magiaResourceOpen(const char *path) {
 // it the verified full path to the same file, including split installs.
 bool magiaBattlePath63(const char *relative,char *path,size_t size){
     static const char prefix[]="resource/image_native/mini/movie/movie_";
-    if(!relative||!path||size<MAXPATHLEN||strncmp(relative,prefix,sizeof prefix-1)||
+    if(!relative||!path||size<MAXPATHLEN)return false;
+    // Resolve the two supplemental Cocos files by exact name. In full
+    // comparison builds they live at the same path in the application.
+    if(!strcmp(relative,"resource/image_native/bg/quest/quest_diagonal67.plist")||
+       !strcmp(relative,"resource/image_native/bg/quest/quest_diagonal67.png")){
+        NSString *docs=[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject
+            stringByAppendingPathComponent:@"madomagi"];
+        int fd=mgResourceAt(basePath().fileSystemRepresentation,relative);
+        if(fd<0)fd=mgResourceAt(docs.fileSystemRepresentation,relative);
+        if(fd<0)fd=mgResourceAt(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,relative);
+        if(fd<0)return false;
+        bool ok=fcntl(fd,F_GETPATH,path)==0&&path[0]=='/';
+        close(fd);
+        return ok;
+    }
+    if(strncmp(relative,prefix,sizeof prefix-1)||
        strchr(relative+sizeof prefix-1,'/')||!mg221suffix(relative,".usm"))return false;
     int fd=magiaResourceOpen(relative);
     if(fd<0)return false;

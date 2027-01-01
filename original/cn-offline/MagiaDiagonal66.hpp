@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include "MagiaDirection67.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -8,15 +9,6 @@
 
 namespace mg66 {
 constexpr unsigned Diagonal=67, DiscLabel=70;
-
-// In the 1.8.5 catalogue these owners have S/B and no H/V, including
-// enemy forms. Ask for the original disc owner, not the Connect recipient.
-inline bool diagonalOwner(std::uintptr_t base,void *unit){
-    if(!base||!unit)return false;
-    int id;
-    std::memcpy(&id,static_cast<unsigned char*>(unit)+16,sizeof id); // QbUnit::getIdChar
-    return id==1033||id==1042||id==1133;
-}
 
 // CN has already generated an ordinary disc name. Only use an S/B
 // label when the quest atlas loaded by the client actually contains it.
@@ -36,16 +28,6 @@ inline LabelResult label(std::uintptr_t base,const LabelFrame& f,Available avail
     *f.name=name;
     return LabelResult::Replaced;
 }
-inline LabelResult cachedLabel(std::uintptr_t base,const void* raw){
-    if(!base||!raw)return LabelResult::Native;
-    LabelFrame f;
-    std::memcpy(&f,raw,sizeof f);
-    return label(base,f,[base](const std::string& name){
-        auto cache=reinterpret_cast<void*(*)()>(base+0x9be948)();
-        return cache&&reinterpret_cast<void*(*)(void*,const std::string&)>(base+0x9c119c)(cache,name);
-    });
-}
-
 namespace diagonal66 {
 struct Frame {
     void *logic,*primary,*ticket;
@@ -70,8 +52,8 @@ struct Native {
 
 template<class API> inline bool select(const Frame& frame,const API& api){
     if(frame.caller!=api.base+0x2bc71c||!frame.logic||!frame.primary||!frame.ticket)return false;
-    const int disc=field<int>(frame.ticket,72);
-    if((disc!=2&&disc!=3)||!diagonalOwner(api.base,field<void*>(frame.ticket,80)))return false;
+    const int disc=mg67::direction(api.base,frame.ticket);
+    if(!disc)return false;
     // CN has already validated/reselected the target, applied provoke,
     // cleared the output vector and called setCamp on the opposing side.
     // Keep Android's primary-first order, then the actual camp list order.
@@ -103,12 +85,5 @@ template<class API> inline bool select(const Frame& frame,const API& api){
     result.assign(hits,hits+n);
     return true;
 }
-}
-
-inline bool diagonal(std::uintptr_t base,void *raw){
-    if(!base||!raw)return false;
-    diagonal66::Frame frame;
-    std::memcpy(&frame,raw,sizeof frame);
-    return diagonal66::select(frame,diagonal66::Native{base});
 }
 }

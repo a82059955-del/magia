@@ -71,6 +71,9 @@ for (const row of discRows66) {
   const discs = Array.from({length:5},(_,i)=>row[source+(i+1)])
   const diagonal = discs.some(x=>x==='RANGE_S'||x==='RANGE_B')
   if (diagonal) diagonalOwners.add(charId)
+  // Connect conversion may use the recipient's family only if every
+  // row for the same id has the same family, including no-Blast decks.
+  if (charId) assert.equal(diagonal, [1033,1042,1133].includes(charId), 'unexpected disc family for '+charId)
   if ([1033,1042,1133].includes(charId))
     assert(!discs.some(x=>x==='RANGE_H'||x==='RANGE_V'),'ambiguous direction for '+charId)
   if (!diagonal) continue

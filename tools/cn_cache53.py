@@ -15,7 +15,7 @@ from cn_split51 import (BASIC, ENTRY, HEADER, LIMIT, MAGIC, SPLIT, UP, WEB, dump
 PACK = 'MagiaDelta51.mgpack'
 MANIFEST = 'resources51.json'
 RULES = ('cn_cache53.py', 'cn_incremental55.py', 'cn_base51.py', 'cn_native51.py', 'cn_split51.py',
-         'cn_sd44.py', 'cn_resources43.py', 'cn_general50.py')
+         'cn_sd44.py', 'cn_resources43.py', 'cn_general50.py', 'cn_disc_assets67.py')
 CHUNK = 1 << 20
 
 
@@ -78,6 +78,17 @@ def split_key(app, base_id, checked=None, native=None):
         if native:
             native.seal(checked, base_id, native_id)
     digest.update(native_id.encode())
+    # Generated after NativeInputs takes its source snapshot. Bind these
+    # two files even on a code-only hit, with no walk of the native tree.
+    from cn_disc_assets67 import FILES
+    for name in FILES:
+        path = app / name
+        if path.is_file():
+            data = path.read_bytes()
+            identity = sha(data)
+            digest.update(name.encode() + identity.encode())
+            if checked is not None:
+                checked[path] = identity, len(data)
     _resources(app / WEB / 'resource/image_web', digest, checked)
     return digest.hexdigest()
 

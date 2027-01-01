@@ -20,7 +20,7 @@ struct Attack63 {
     using Words = std::vector<std::string>;
     Cast cast;
     const void *ticketType, *attackType;
-    Getter target, provoke, protect, resultUnit, frameTarget;
+    Getter target, protect, protectedUnit, resultUnit, frameTarget;
     Coordinate gridX, gridY;
     FrameFn fixed, unit, field;
     void (*setParam)(void *, int);
@@ -31,8 +31,8 @@ struct Attack63 {
             reinterpret_cast<const void *>(base + 0xf88dd8),
             reinterpret_cast<const void *>(base + 0xf61ec0),
             reinterpret_cast<Getter>(base + 0x23d2c),
-            reinterpret_cast<Getter>(base + 0x71eec),
             reinterpret_cast<Getter>(base + 0x71efc),
+            reinterpret_cast<Getter>(base + 0x71f0c),
             reinterpret_cast<Getter>(base + 0x1bbd8c),
             reinterpret_cast<Getter>(base + 0x11225c),
             reinterpret_cast<Coordinate>(base + 0xbcec0),
@@ -75,16 +75,18 @@ struct Attack63 {
 
     Cell origin(void *ticket, bool backslash, bool motion) const {
         auto attack = cast(ticket, ticketType, attackType, 0);
-        auto provoker = attack ? provoke(attack) : nullptr;
-        if (motion && provoker) return grid(provoker, true, backslash);
+        // Android ticket slots +336/+352 are protector/protected.
+        // Provoke has already changed the selected target before this point.
+        auto protector = attack ? protect(attack) : nullptr;
+        if (motion && protector) return grid(protector, true, backslash);
         // QbTicket::getAttackGrid uses the explicit target when there
         // are no results. Otherwise it visits the results in order.
         const auto *head = static_cast<unsigned char *>(ticket) + 144;
         auto count = read<std::size_t>(head, 16);
         if (!count) return grid(target(ticket), false, backslash);
-        if (provoker) {
-            auto guard = protect(attack);
-            return grid(guard ? guard : provoker, true, backslash);
+        if (protector) {
+            auto guarded = protectedUnit(attack);
+            return grid(guarded ? guarded : protector, true, backslash);
         }
         Cell c{1, 1};
         auto node = read<void *>(head, 8);
