@@ -26,6 +26,11 @@ MISSING = {
         'bg_quest_battle', 'bg_title_a', 'bg_title_header', 'point_frame_pink',
         'icon_area_mission_clear_a', 'icon_area_mission_clear_text_a', 'icon_area_mission_notclear_a')),
 }
+# Missing in the V71.6 log and in a historical 1191 web session.
+GACHA = {'banner/gacha/gachabanner_%04d_m.png' % i for i in
+         (*range(883, 890), 892, 899, 1418, 1426, 1427, 1530, 1531, 1540, 1541,
+          *range(1554, 1560), 1569, 1570)}
+NEWS = {'banner/announce/banner_%04d_m.png' % i for i in (661, 667, 669)}
 IMAGE = 'resource/image_web/'
 
 
@@ -37,7 +42,7 @@ def http(root, web, expected):
     serve.argtypes = [c.c_int, c.c_int, c.c_char_p, c.POINTER(c.c_char_p)]
     fd = os.open(web.parent, os.O_RDONLY)
     try:
-        for key in sorted(MISSING):
+        for key in sorted(MISSING | ((GACHA | NEWS) & set(expected))):
             client, server = socket.socketpair()
             with client, server:
                 request = ('GET /magica/' + IMAGE + key + '?v=715 HTTP/1.1\r\n'
@@ -60,6 +65,8 @@ def check(root, source, update):
     assert len(rows['editor_event']) == 177
     assert all(k.startswith('item/event/event_') for k in rows['editor_event'])
     assert len(art._pack17(rows['pack17'])) == 817
+    banners = art.banners717()
+    assert len(banners) == 771 and len(GACHA) == 24 and (GACHA | NEWS) <= set(banners)
     if update:
         with ZipFile(update) as z:
             for key, h in expected.items():
@@ -82,12 +89,14 @@ def check(root, source, update):
             stage_editor711(web)
             assert get.call_count == 1
         assert art._cache(cache).is_file()
-        with patch.object(art, '_download', side_effect=AssertionError('unexpected download')):
+        with patch.object(art, '_download', side_effect=AssertionError('unexpected download')), \
+                patch.object(art, '_find', return_value=None):
             if update:
                 with patch.dict(os.environ, {'MG_CN_UPDATE715': str(update), 'MG_ASSETS715_CACHE': str(root / 'update.zip')}):
                     assert art.shared_source715(root, cache) is None
                     with ZipFile(art._frontend()) as z:
-                        assert set(z.namelist()) == set(rows['source'])
+                        extras = set(z.namelist()) - set(rows['source'])
+                        assert len(extras) == 515 and GACHA <= extras <= set(banners)
             # One newer base image and one embedded original both take priority.
             base_key, own_key = [k for k in rows['pack17'] if k not in MISSING][:2]
             existing = web / IMAGE / own_key
@@ -97,7 +106,19 @@ def check(root, source, update):
             out = root / 'split'
             omitted = stage51(app, index, out)
             staged = art.stage_assets715(web)
-            assert len(art.RERUN) == 13 and len(staged) == 2250
+            assert len(art.RERUN) == 13 and len(staged) == 2250 + 257
+            assert {IMAGE + k for k in NEWS} <= set(staged)
+            if update:
+                # The old input cache must not mask a newly supplied update.
+                with patch.dict(os.environ, {'MG_CN_UPDATE715': str(update)}):
+                    more = art.stage_assets715(web)
+                    assert len(more) == 514 and {IMAGE + k for k in GACHA} <= set(more)
+                    assert not art.stage_assets715(web)
+                    staged.update(more)
+            for key, h in banners.items():
+                if IMAGE + key in staged:
+                    assert staged[IMAGE + key] == h
+                    expected[key] = h
             for key, donor in art.RERUN.items():
                 assert staged[IMAGE + key] == expected[donor]
             assert not (web / IMAGE / base_key).exists() and existing.read_bytes() == b'pre-existing'
@@ -112,7 +133,7 @@ def check(root, source, update):
             with ZipFile(root / 'slim.ipa') as z:
                 verify51(z, prefix + WEB, out, index)
                 art.verify_assets715(z, prefix + WEB, staged)
-    print('V71.5 source cache, V51 readback and 20 loopback PNGs passed')
+    print('V71.7 source cache, V51 readback and loopback PNGs passed')
 
 
 if __name__ == '__main__':

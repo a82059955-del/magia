@@ -56,18 +56,30 @@ static inline int mg22stream(int dir,const char *gz,int out,int compare,int requ
     int status=gzclose(in);
     return !n&&total&&status==Z_OK&&(!compare||st.st_size==total);
 }
-static inline int mg22json(int dir,const char *name) {
+static inline int mgPublishExport717(int dir,const char *name,int story) {
     if(mg22file(dir,name))return 1;
     char gz[160],temp[64];
     snprintf(gz,sizeof gz,"%s.gz",name);
     if(!mg22file(dir,gz))return 0;
     snprintf(temp,sizeof temp,".mg22-%08x",arc4random());
-    int out=openat(dir,temp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    int out=openat(dir,temp,(story?O_RDWR:O_WRONLY)|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
     if(out<0)return 0;
-    int ok=mg22stream(dir,gz,out,0,0);
+    int ok=mg22stream(dir,gz,out,0,story);
+    // All 294 story exports in CN base 06 include a C-string terminator
+    // inside gzip. The separate plain JSON copies omit it. Preserve every
+    // frame and remove just that byte before publishing the new file.
+    if(ok&&story){
+        off_t size=lseek(out,0,SEEK_END);
+        char last;
+        ok=size>1&&pread(out,&last,1,size-1)==1;
+        if(ok&&!last)ok=!ftruncate(out,size-1);
+    }
     if(!close(out)&&ok)linkat(dir,temp,dir,name,0);
     unlinkat(dir,temp,0);
     return mg22file(dir,name);
+}
+static inline int mg22json(int dir,const char *name) {
+    return mgPublishExport717(dir,name,0);
 }
 // Base animations also reference these shared effects by bare filename.
 static inline int mg621siblingName(const char *file){

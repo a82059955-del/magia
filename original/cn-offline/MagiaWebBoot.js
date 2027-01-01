@@ -110,7 +110,10 @@
     'EventBranchTop','EventStoryRaidTop','EventPuellaRaidTop','EventWalpurgisRaidTop','EventWitchTopPage',
     'EventAprilFoolTop','QuestBackground','QuestResult','ShopTop','MissionTop'];
   const sources715=files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js','QuestBattleSelect.js','QuestListPartsView.js','QuestUtil.js','CreateModel.js','backboneCommon.js','GachaAnimation.js'],
-    screens715.slice(1).map(page=>page+'.js'),['GlobalMenuView.js','ItemImgPartsView.js','QuestResultView.js']);
+    screens715.slice(1).map(page=>page+'.js'),['GlobalMenuView.js','ItemImgPartsView.js','QuestResultView.js',
+      'commonEvent.js','StoryCollection.js','MirrorPartsView.js','CommonStoryBtnView.js']);
+  // Append after generating file ids so older log mappings stay valid.
+  screens715.push('PuellaHistoriaTop','StoryCollection');
   function fileId(path) {
     const name=String(path || '').split(/[?#]/)[0].split('/').pop();
     return sources715.indexOf(name)+1;

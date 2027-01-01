@@ -4,7 +4,30 @@
 // means the requested event is present in the returned model.
 'use strict'
 const assert=require('node:assert/strict')
-const {r,cc:c,profile,now,cut,src}=require('./test_cn_special50.cjs')
+const {r,cc:c,profile,now,cut,src,path:web}=require('./test_cn_special50.cjs')
+const _=require(web+'/js/libs/underscore-min.js')
+const template=file=>_.template(require('node:fs').readFileSync(web+'/template/'+file+'.html','utf8'))
+const templates=new Map()
+for(const [route,folder] of [['EventDailyTowerTop','dailytower'],['EventTrainingTop','training'],['EventTowerTop','tower']])
+ templates.set(route,template('event/'+folder+'/'+route))
+templates.set('RegularEventAccomplishTop',template('regularEvent/accomplish/RegularEventAccomplishTop'))
+function checkMissionLink(row,body,mission){
+ // The page itself can return 200 with groups only for a different event.
+ const render=templates.get(row.route)
+ if(!render)return
+ const museum=row.route==='RegularEventAccomplishTop'
+ const key=museum?'regularEventId':'eventId'
+ const eventMaster=(museum?body.regularEventList:body.eventList).find(e=>e[key]===row.id)
+ assert(eventMaster,row.id+' event master')
+ const model={...body,eventMaster,window:{},displayCardIdList:[],questConsumeType:'NORMAL',
+   puellaHistoriaClass:eventMaster.parameterMap?.PUELLAHISTORIA_NUM?'puellaHistoria':''}
+ const html=render(museum||row.route==='EventTrainingTop'?model:{model})
+ const group=mission.limitedChallengeGroupList.find(g=>g[key]===row.id&&g.viewType!=='PANEL'&&
+   g.startAt<=mission.currentTime&&(g.closeAt||g.endAt)>=mission.currentTime)
+ const links=Array.from(html.matchAll(/data-href="#\/MissionTop\/(\d+)"/g),match=>Number(match[1]))
+ assert.deepEqual(links,group?[row.id]:[],row.id+' mission link at '+mission.currentTime)
+ return group?.id||null
+}
 const P=r('./profiles'),S=r('./session')
 const periods=Function('require',cut(src,'function periods71(','async function activity71(')+'return periods71')(r)(c)
 const names={'剧情活动':'EventDailyTowerTop','特训':'EventTrainingTop','分支':'EventBranchTop',
@@ -56,13 +79,16 @@ for(const row of periods){
      bonus:Object.keys((c.dailyTowerEvents[id]||c.eventTower.events[id])?.equipmentBonuses||{}).length,
      groups:missions?.groups?.length||0})
 }
-function visit(row,time){
+function pagesAt(time){
  const p=structuredClone(profile),data=new Map()
  p.contentClock={version:1,mode:'historical',anchor:time,selectedAt:now}
  const store=P.createStore({get:k=>data.get(k)??null,set(k,v){data.set(k,v);return true},list:()=>JSON.stringify([...data.keys()])})
  store.save('progress',p,0);store.select('progress')
  const session=S.create({store,catalogs:{progress:c},now:()=>now})
- const page=route=>session.dispatch('GET','/magica/api/page/'+route,'{}')
+ return {store,page:route=>session.dispatch('GET','/magica/api/page/'+route,'{}')}
+}
+function visit(row,time){
+ const {store,page}=pagesAt(time)
  const home=page('MyPage'),top=page(row.route),mission=page('MissionTop')
  if(row.id===1027){
    // Cover public page projections as well as cold full reads.
@@ -86,6 +112,7 @@ function visit(row,time){
  const shops=row.shops.length?page('ShopTop'):null
  return {home:home.status===200&&event(home.body),page:top.status,code:top.body.errorCode,
    detail:event(top.body),mission:mission.status,missionCode:mission.body.errorCode,
+   missionGroup:checkMissionLink(row,top.body,mission.body),
    shop:shops?.status,visible:row.shops.filter(id=>shops?.body.shopList?.some(s=>s.shopId===id))}
 }
 assert.equal(ids.size,168)
@@ -94,6 +121,16 @@ assert.equal(rows.reduce((n,r)=>n+r.slots,0),4634)
 assert.equal(rows.reduce((n,r)=>n+r.native-r.slots,0),415)
 const failures=[]
 const filter=process.env.MG_EVENTS714
+// The four historical museums share the 2037 master but not its 2024 missions.
+if(!filter||filter.split(',').includes('2037')){
+ const row={route:'RegularEventAccomplishTop',id:2037}
+ for(const period of [...c.museum.events,...Object.values(c.museum.historicalPeriods)]){
+   const {page}=pagesAt(r('./content-clock').parse(period.startAt)+3600000)
+   const group=checkMissionLink(row,page(row.route+'?value=gameUser').body,
+     page('MissionTop?value=userLimitedChallengeList').body)
+   assert.equal(group,period.regularEventId===2037?251:null,period.startAt)
+ }
+}
 for(const row of rows.sort((a,b)=>Number(b.id===1027)-Number(a.id===1027))){
  if(filter&&!filter.split(',').includes(String(row.id)))continue
  for(const at of ['first','last']){

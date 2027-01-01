@@ -26,7 +26,8 @@ _EDITS = (
 )
 
 # Only these seven text-header editions have neither an event_pop nor a
-# verified rerun equivalent. Their original story title art is installed.
+# verified rerun equivalent. The Puella Historia page and the regular
+# menu both supply date badges, independent of individual event logos.
 _TEXT_IDS = (1166, 1183, 1186, 1190, 1191, 1194, 1196)
 
 
@@ -48,10 +49,24 @@ def _template(source, web):
     names = {row['itemCode']: row['name'] for row in items}
     labels = {str(i): names['EVENT_DAILYTOWER_%d_EXCHANGE_1' % i] for i in _TEXT_IDS}
     logo = '<img src="/magica/resource/image_web/event/dailytower/<%= eventId %>/logo.png" alt="">'
+    # The original Puella button is a Japanese wordmark baked into a PNG.
+    # Use the same small gold control as Help/Archive with the CN title
+    # from itemList. Keep the native tapPuellaHistoriaTopBtn handler.
     title = """<% if(model.eventMaster.cnOfflineTextHeader){ %>
-        <div class="cnOfflineEventTitle" style="max-width:310px;padding:14px 16px 28px;color:#694638;font-size:22px;line-height:30px;background:#fffd;border-radius:12px"><%- model.eventMaster.name %></div>
+        <div class="cnOfflineEventTitle"><span class="ts_brown"><%- model.eventMaster.name.replace(/^Puella Historia +/, '') %></span></div>
         <% }else{ %>""" + logo + '<% } %>'
     source = once(source, logo, title)
+    source = once(source, "<div id='puellaHistoriaTopBtn' class='puellaHistoriaTopBtn TE se_decide'></div>",
+                  """<% if(model.puellaHistoriaClass === "puellaHistoria"){ %>
+        <div id="puellaHistoriaTopBtn" class="sb_gold_02 TE se_decide">魔法少女史记</div>
+        <% } %>""")
+    source = once(source, "<div id='eventLogo'>", """<style type='text/css'>
+        #EventDailyTower #eventLogo .cnOfflineEventTitle {
+            margin:6px 0 4px 18px;max-width:300px;font-size:20px;line-height:26px;
+        }
+        #EventDailyTower.puellaHistoria #eventLogo .cnOfflineEventTitle {margin-top:26px}
+        #EventDailyTower #puellaHistoriaTopBtn {margin-left:18px}
+    </style><div id='eventLogo'>""")
     image = '<img class="shopItemImg" src="/magica/resource/image_web/item/event/event_dailytower_<%= eventId %>_exchange_1.png">'
     coin = ('<% var coin715=' + json.dumps(labels, ensure_ascii=False) + '[eventId];'
             'if(coin715 && model.eventMaster.cnOfflineTextHeader){ %>'
@@ -62,22 +77,23 @@ def _template(source, web):
 
 
 def _menus(source):
-    # A story strip has a different aspect ratio from a menu badge. Display
-    # the same event portrait, name and countdown within the existing target.
+    # The usable space between Patrol and Quest is 51 px. A full-height
+    # rectangular story image intercepted both buttons. Keep the original
+    # badge view, date and routing, and confine the hit target to that gap.
     original = 'this.model.set({imagePath:a})},render:function(){this.$el.html(this.template({model:this.model.toJSON()}));'
     fallback = """var dailyId=Number(this.model.get('eventId'));
 this.storyBadge715=this.eventType==='DAILYTOWER'&&this.model.get('cnOfflineTextHeader')!==false&&IDS715.includes(dailyId);
-if(this.storyBadge715)a='/magica/resource/image_web/event/dailytower/'+dailyId+'/story_collection_title.png';
+if(this.storyBadge715)a='/magica/resource/image_web/'+(dailyId===1166?'common/global/event_pop.png':'page/quest/puellaHistoria/top/event_pop.png');
 """.replace('IDS715', str(list(_TEXT_IDS)))
     style = """if(this.storyBadge715){
- var badge=this.el, img=badge.querySelector('img'), title=document.createElement('div');
- title.textContent=this.model.get('name')||this.model.get('shortName')||'剧情活动';
- title.style.cssText='padding:4px 6px;font-size:13px;line-height:16px;text-align:center;color:#684754';
- badge.style.cssText+=';height:150px;background:#fffcf3;border:2px solid #c6a672;border-radius:12px;box-shadow:0 2px 5px #4224';
- img.style.cssText='width:100%;height:54px;display:block;object-fit:cover;object-position:87% center;border-radius:10px 10px 0 0';
- badge.appendChild(title);
- badge.querySelector('.endAtText').style.bottom='4px';
- badge.setAttribute('aria-label',title.textContent);
+ var badge=this.el, date=badge.querySelector('.endAtText'), image=badge.querySelector('img'),
+     puella=Number(this.model.get('eventId'))!==1166, name=this.model.get('name')||this.model.get('shortName')||'剧情活动';
+ badge.setAttribute('aria-label',name.replace(/^Puella Historia /,'魔法少女史记 ')+' '+date.textContent);
+ badge.style.cssText+=';top:calc(100% - 240px);right:94px;width:120px;height:51px';
+ image.style.cssText='pointer-events:none;position:absolute;'+(puella?'left:-4px;top:-6px':'left:-1px;top:0');
+ date.style.cssText='left:5px;width:110px;height:28px;font-size:13px;line-height:14px;pointer-events:none;'+
+     (puella?'bottom:11px;color:#fff':'bottom:6px');
+ date.prepend(document.createTextNode(puella?'魔法少女史记':name.split('～')[0]),document.createElement('br'));
 }"""
     return once(source, original, fallback + original + style)
 

@@ -18,6 +18,7 @@ from cn_split51 import safe
 
 ROOT = Path(__file__).resolve().parents[1] / 'original/cn-offline/Events715'
 INDEX_SHA = 'ef85e26aa9b58632c9e188e9f73b8f8f13db9c3809ceb1515e5a1b8d1c4aaa41'
+BANNER_SHA = 'ec6928fe877bf4160e97b003785ab73d1a40b377f6346cf24b4949c53fe495da'
 SOURCE_SHA = '8f3b2a74bae588be31378cceb7e7ee6eeee2b293b89a3cf9493569208daeab76'
 SOURCE_URL = URL.rsplit('/', 1)[0] + '/' + SOURCE
 UPDATE = 'cn_offline_update.zip'
@@ -46,6 +47,16 @@ def index715():
     raw = (ROOT / 'index.json').read_bytes()
     if sha256(raw).hexdigest() != INDEX_SHA:
         raise ValueError('Unexpected event image index')
+    return json.loads(raw)
+
+
+def banners717():
+    # 1.8.9 event-banner-history, showMypage or showAnnounce, distinct
+    # imagePath + "_m.png", minus the 313 entries in cn_magica_resource.
+    # 257 occur in the source supplement, 515 in update 17, one in both.
+    raw = (ROOT / 'banners717.json').read_bytes()
+    if sha256(raw).hexdigest() != BANNER_SHA:
+        raise ValueError('Unexpected event banner index')
     return json.loads(raw)
 
 
@@ -97,6 +108,11 @@ def _fill(cache, src, prefix):
         with ZipFile(src) as z, ZipFile(target, 'w', ZIP_STORED) as out:
             for key, expected in index715()['source'].items():
                 out.writestr(key, _read(z, prefix + key, expected))
+            # Preserve banners when the temporary source archive goes away.
+            members = set(z.namelist())
+            for key, expected in banners717().items():
+                if prefix + key in members:
+                    out.writestr(key, _read(z, prefix + key, expected))
         target.replace(cache)
 
 
@@ -147,6 +163,32 @@ def _pack17(rows):
     if set(rows.values()) != set(seen):
         raise ValueError('Incomplete pack 17 event images')
     return seen
+
+
+def _banners717(images, existing, install):
+    # Existing installations can have either a 71.5 cache with no banners
+    # or a newer one built from just one of the two archives. Accept the
+    # other local input at any time without forcing a cache rebuild, a
+    # network request, or a change to the original carousel's tap guard.
+    pending = {k: h for k, h in banners717().items()
+               if k not in existing and not (images / k).exists()}
+    need = len(pending)
+    supplied = os.environ.get('MG_EDITOR711_SOURCE')
+    src = Path(supplied).expanduser() if supplied else None
+    if not src or src.suffix.lower() == '.apk':
+        src = _find(SOURCE)
+    for archive, prefix in ((_cache(editor_cache711()), ''), (src, SOURCE_PREFIX), (_update(), UPDATE_PREFIX)):
+        if not pending or not archive or not archive.is_file():
+            continue
+        with ZipFile(archive) as z:
+            members = set(z.namelist())
+            for key in list(pending):
+                if prefix + key in members:
+                    install(key, pending.pop(key), lambda name, h: _read(z, prefix + name, h))
+    print('V71.7 event banners staged', need - len(pending), 'unresolved', len(pending))
+    if pending:
+        print('Optional originals: MG_CN_UPDATE715=cn_offline_update.zip and '
+              'MG_EDITOR711_SOURCE=the Android 1.8.9 source ZIP')
 
 
 def _base(web):
@@ -210,6 +252,7 @@ def stage_assets715(web):
                 install(key, expected, lambda name, h: _read(z, name, h))
     print('V71.5 original PNGs staged', len(staged), 'already available',
           sum(map(len, rows.values())) - len(staged))
+    _banners717(images, existing, install)
     return staged
 
 

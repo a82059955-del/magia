@@ -18,6 +18,7 @@ const draw=event=>render({model:{eventMaster:event,questConsumeType:'NORMAL',
  puellaHistoriaClass:event.parameterMap.PUELLAHISTORIA_NUM?'puellaHistoria':''}})
 const intro=Function('d','var v,w;'+cut(runtime,'w=null;v=','e={questLeng:3')+'return v')
 const badge=Function('a',cut(globalView,'var dailyId=Number(this.model.get','this.model.set({imagePath:a})')+'return a')
+const paintBadge=Function('document',cut(globalView,'if(this.storyBadge715){','this.eventType&&(this.eventType.toLowerCase()'))
 const help=Function('b','d','v','return '+cut(runtime,'helpPopup:function(a){',',schedulePopup:').slice(10))
 const schedule=Function('b','d','return '+cut(runtime,'schedulePopup:function(a){',',modelSend:').slice(14))
 assert(runtime.includes('a&&v.length?b.eventFirstNavi('))
@@ -25,7 +26,7 @@ assert(quest.includes('[1117,1127,1166,1183,1190,1191].indexOf(Number(d.eventId)
 const pop=[],shows=[]
 const ui={isScrolled:()=>false,PopupClass:function(args){pop.push(args)},eventFirstNavi:v=>shows.push(v)}
 const gesture={preventDefault(){}}
-const stripped=[],portraits=[]
+const stripped=[],badges=[],historia=[]
 for(const row of towers){
  const d=c.dailyTowerEvents[row.id].event,nav=intro(d),html=draw(d)
  assert.equal(d.eventId,row.id)
@@ -33,19 +34,35 @@ for(const row of towers){
   assert.deepEqual(nav,d.cnOfflineNaviList)
   assert.notEqual(nav,d.cnOfflineNaviList)
  }
- const path=badge.call({eventType:d.eventType,model:{get:key=>d[key]}},'original')
+ const view={eventType:d.eventType,model:{get:key=>d[key]}}
+ const path=badge.call(view,'original')
  if(d.cnOfflineTextHeader){
   stripped.push(row.id)
   assert(!html.includes('/'+row.id+'/logo.png'))
-  assert(html.includes(_.escape(d.name)))
+  assert(html.includes(_.escape(d.name.replace(/^Puella Historia +/,''))))
+  assert(!html.includes('background:#fffd'))
   assert.equal(nav.length,0)
  }else{
   assert(html.includes('/'+row.id+'/logo.png'))
   assert(nav.length>0)
  }
+ if(d.parameterMap.PUELLAHISTORIA_NUM){
+  historia.push(row.id)
+  assert(html.includes('id="puellaHistoriaTopBtn" class="sb_gold_02 TE se_decide">魔法少女史记</div>'))
+  assert(!html.includes('Puella Historia'))
+ }else assert(!html.includes('id="puellaHistoriaTopBtn"'))
  if(path!=='original'){
-  portraits.push(row.id)
-  assert.equal(path,'/magica/resource/image_web/event/dailytower/'+row.id+'/story_collection_title.png')
+  badges.push(row.id)
+  const puella=!!d.parameterMap.PUELLAHISTORIA_NUM
+  assert.equal(path,'/magica/resource/image_web/'+(puella?'page/quest/puellaHistoria/top':'common/global')+'/event_pop.png')
+  const img={style:{}},date={style:{},textContent:'5/29为止',prepend(...nodes){this.extra=nodes}}
+  view.el={style:{cssText:''},querySelector:q=>q==='img'?img:date,setAttribute(k,v){this[k]=v}}
+  paintBadge.call(view,{createTextNode:s=>s,createElement:s=>s})
+  assert.deepEqual(date.extra,[puella?'魔法少女史记':'暗夜童话','br'])
+  assert.equal(date.textContent,'5/29为止')
+  assert.equal(view.el['aria-label'],d.name.replace(/^Puella Historia /,'魔法少女史记 ')+' 5/29为止')
+  assert.match(img.style.cssText,/pointer-events:none/)
+  assert.match(view.el.style.cssText,/top:calc\(100% - 240px\).*height:51px/)
   assert(!html.includes('event_dailytower_'+row.id+'_exchange_1.png'))
  }else assert(html.includes('event_dailytower_'+row.id+'_exchange_1.png'))
  if(d.shopId)assert(html.includes('#/ShopTop/'+d.shopId))
@@ -60,7 +77,8 @@ for(const row of towers){
 }
 assert.equal(towers.length,100)
 assert.deepEqual(stripped.sort(),[1117,1127,1166,1183,1186,1190,1191,1194,1196])
-assert.deepEqual(portraits.sort(),[1166,1183,1186,1190,1191,1194,1196])
+assert.deepEqual(badges.sort(),[1166,1183,1186,1190,1191,1194,1196])
+assert.deepEqual(historia.sort(),[1183,1186,1190,1191,1194,1196])
 // Exercise actual historical clocks, including stores bound at response time.
 for(const id of [1033,1120,1184,1186,1218]){
  const p=structuredClone(profile),state=new Map()
@@ -80,4 +98,4 @@ for(const id of [1033,1120,1184,1186,1218]){
   assert(html.includes('#/ShopTop/'+d.shopId))
  }
 }
-console.log('Daily Tower V71.5 passed: 100 event templates and intro lists, 9 text headers, 7 portraits, 5 live page models')
+console.log('Daily Tower V71.7 passed: 100 event templates and intro lists, 9 text headers, 7 date badges, 6 CN Historia buttons, 5 live page models')

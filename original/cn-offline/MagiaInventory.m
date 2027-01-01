@@ -1,9 +1,11 @@
 #include <sys/param.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include "MagiaDiagnostics56.h"
 // V22.1. Prepare non-overwriting aliases after import, outside the UI thread.
 #import <Foundation/Foundation.h>
 #import "MagiaResources.h"
+#import "MagiaNative22.h"
 #import "MagiaVoice23.h"
 #import "MagiaQuestEffects521.h"
 #import "MagiaMovieFrames54.h"
@@ -504,26 +506,36 @@ static BOOL questChanged54(NSString *base,NSString *state){
 }
 // A mini or gacha request can materialize files in a legacy directory.
 // Keep both sides of each mapping in the receipt so lost aliases still heal.
-enum { MGMovies52=1u<<MG221_COUNT, MGAll52=(MGMovies52<<1)-1 };
+enum { MGMovies52=1u<<MG221_COUNT, MGStory717=MGMovies52<<1, MGAll52=(MGStory717<<1)-1 };
+static const char *const storyDirs717[]={
+    MG221_ROOT "effect/story", MG221_ROOT "effect/story/general",
+    "magica/" MG221_ROOT "effect/story", "magica/" MG221_ROOT "effect/story/general"
+};
+enum { MGStoryDirCount717=sizeof storyDirs717/sizeof *storyDirs717 };
 // Bump only when the rules for publishing aliases change. The verified51
 // receipt already changes for modified plan/base/external/bundle inputs.
-enum { MGAliasRules551=1 };
+enum { MGAliasRules551=2 };
 typedef uint64_t MGIdentity52[5];
 typedef struct {
     uint64_t rules;
     MGIdentity52 common[3],source[MG221_COUNT][2],legacy[MG221_COUNT][2],movies[12];
+    MGIdentity52 story[MGStoryDirCount717];
 } MGAliases52;
 
-static int aliasIdentity52(const char *path,MGIdentity52 id52,int file,int required){
-    struct stat st;
-    if(lstat(path,&st))return !required&&errno==ENOENT;
-    if(file?!S_ISREG(st.st_mode):!S_ISDIR(st.st_mode))return 0;
+static void aliasStat52(struct stat st,MGIdentity52 id52){
     id52[0]=st.st_dev;id52[1]=st.st_ino;id52[2]=st.st_mtime;id52[3]=st.st_size;
 #ifdef __APPLE__
     id52[4]=st.st_mtimespec.tv_nsec;
 #else
     id52[4]=st.st_mtim.tv_nsec;
 #endif
+}
+
+static int aliasIdentity52(const char *path,MGIdentity52 id52,int file,int required){
+    struct stat st;
+    if(lstat(path,&st))return !required&&errno==ENOENT;
+    if(file?!S_ISREG(st.st_mode):!S_ISDIR(st.st_mode))return 0;
+    aliasStat52(st,id52);
     return 1;
 }
 
@@ -552,12 +564,30 @@ static int aliasStamp52(const char *base,const char *state,MGAliases52 *out){
             if(!aliasIdentity52(path,out->movies[6*p+i],0,0))return 0;
         }
     }
+    // Open each component without following links. An inaccessible optional
+    // story folder must not invalidate the other families' receipt.
+    for(int i=0;i<MGStoryDirCount717;i++){
+        int dir=mgOpen(base,storyDirs717[i],1);
+        if(dir<0){
+            if(errno!=ENOENT)out->story[i][0]=UINT64_MAX;
+            continue;
+        }
+        struct stat st;
+        if(fstat(dir,&st))out->story[i][0]=UINT64_MAX;
+        else aliasStat52(st,out->story[i]);
+        close(dir);
+    }
     return 1;
 }
 
 static unsigned aliasMask52(const MGAliases52 *old,const MGAliases52 *now){
-    if(!old||old->rules!=now->rules||memcmp(old->common,now->common,sizeof old->common))return MGAll52;
+    if(!old||memcmp(old->common,now->common,sizeof old->common))return MGAll52;
+    // V71.6 stored the same prefix through movies. Reuse the verified
+    // families on upgrade while always visiting the new story directories.
+    int upgrade=old->rules==1&&now->rules==2;
+    if(!upgrade&&old->rules!=now->rules)return MGAll52;
     unsigned mask=memcmp(old->movies,now->movies,sizeof old->movies)?MGMovies52:0;
+    if(upgrade||memcmp(old->story,now->story,sizeof old->story))mask|=MGStory717;
     for(int i=0;i<(int)MG221_COUNT;i++)
         if(memcmp(old->source[i],now->source[i],sizeof old->source[i])||
            memcmp(old->legacy[i],now->legacy[i],sizeof old->legacy[i]))mask|=1u<<i;
@@ -579,11 +609,63 @@ static int aliasStable52(const MGAliases52 *before,const MGAliases52 *after,unsi
            !memcmp(before->common,after->common,sizeof before->common)&&
            !memcmp(before->source,after->source,sizeof before->source)&&
            aliasDirsStable52(before->movies,after->movies,12)&&
+           aliasDirsStable52(before->story,after->story,MGStoryDirCount717)&&
            !(aliasMask52(before,after)&~writes);
+}
+
+// The story player requests a literal .ExportJson next to its atlas.
+// Only expand the two animation directories, never arbitrary pack entries.
+typedef struct { unsigned made,kept,failed; char first[160]; } MGStoryStats717;
+static void storyFailure717(MGStoryStats717 *s,const char *name){
+    if(!s->failed++)snprintf(s->first,sizeof s->first,"%s",name);
+}
+static void storyExports717(const char *base,const char *bundle,MGStoryStats717 *s){
+    for(int i=0;i<MGStoryDirCount717;i++){
+        int dir=mgOpen(base,storyDirs717[i],1);
+        if(dir<0){if(errno!=ENOENT)storyFailure717(s,storyDirs717[i]);continue;}
+        DIR *entries=fdopendir(dir);
+        if(!entries){close(dir);storyFailure717(s,storyDirs717[i]);continue;}
+        int orig=mgOpen(bundle,storyDirs717[i%2],1);
+        int peer=mgOpen(base,storyDirs717[i^2],1);
+        for(;;){
+            errno=0;
+            struct dirent *entry=readdir(entries);
+            if(!entry){if(errno)storyFailure717(s,storyDirs717[i]);break;}
+            const char *gz=entry->d_name;
+            if(!mg221suffix(gz,".ExportJson.gz"))continue;
+            char name[160];
+            size_t n=strlen(gz);
+            if(!mg221safe(gz)||n>=sizeof name){storyFailure717(s,"invalid_name");continue;}
+            memcpy(name,gz,n-3);
+            name[n-3]=0;
+            struct stat st;
+            if(!fstatat(dir,name,&st,AT_SYMLINK_NOFOLLOW)){
+                if(S_ISREG(st.st_mode)&&st.st_size>0)s->kept++;
+                else storyFailure717(s,name);
+                continue;
+            }
+            if(errno!=ENOENT){storyFailure717(s,name);continue;}
+            if(mg221has(orig,name)||mg221has(peer,name)){s->kept++;continue;}
+            if(mgPublishExport717(dir,name,1))s->made++;
+            else storyFailure717(s,gz);
+        }
+        if(peer>=0)close(peer);
+        if(orig>=0)close(orig);
+        closedir(entries);
+    }
 }
 
 // Run the path publication pass on the import worker for split installs.
 // Inventory, DB inspection and the optional image index stay off that path.
+static BOOL publishStory717(unsigned *writes){
+    MGStoryStats717 stats={0};
+    storyExports717(basePath().fileSystemRepresentation,NSBundle.mainBundle.resourcePath.fileSystemRepresentation,&stats);
+    if(stats.made)*writes|=MGStory717;
+    magiaStage(@"resource",@"story_exports717",!stats.failed,[NSString stringWithFormat:
+        @"made=%u kept=%u failed=%u first=%s",stats.made,stats.kept,stats.failed,stats.failed?stats.first:"none"]);
+    return stats.failed!=0;
+}
+
 static BOOL publishPaths51(unsigned *writes,unsigned mask,BOOL *retryQuest) {
     NSString *base=basePath();
     NSString *bundle=NSBundle.mainBundle.resourcePath;
@@ -668,6 +750,7 @@ static void scheduleInventory51(BOOL changed,BOOL slim,BOOL indexed) {
             if(unlink(receipt.fileSystemRepresentation)&&errno!=ENOENT)
                 magiaStage(@"resource",@"aliases52_invalidate",NO,@"full");
             publishPaths51(&writes,MGAll52,NULL);
+            publishStory717(&writes);
         }
         // On a warm split launch the image reader already walks the same
         // safe locations on demand. No reason to enumerate the entire tree.
@@ -692,15 +775,21 @@ BOOL magiaPublish51(BOOL changed) {
     BOOL valid=aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&before);
     NSData *data=receipt[@"ids52"];
     unsigned mask=MGAll52;
-    if(valid&&[data isKindOfClass:NSData.class]&&
-       data.length==sizeof old&&[receipt[@"crc"] isEqual:@(crc32(0,data.bytes,sizeof old))]){
-        [data getBytes:&old length:sizeof old];
-        mask=aliasMask52(&old,&before);
+    if(valid&&[data isKindOfClass:NSData.class]){
+        BOOL current=data.length==sizeof old&&[receipt[@"crc"] isEqual:@(crc32(0,data.bytes,sizeof old))];
+        BOOL prior=data.length==offsetof(MGAliases52,story)&&
+            [receipt[@"crc"] isEqual:@(crc32(0,data.bytes,(uInt)data.length))];
+        if(current||prior){
+            memset(&old,0,sizeof old);
+            [data getBytes:&old length:data.length];
+            if(!prior||old.rules==1)mask=aliasMask52(&old,&before);
+        }
         // Retry transient publication failures without rescanning unrelated
         // families or preventing the user from opening the game.
         // Previously skipped standalone effects have no quest521 proof.
         if(![receipt[@"particleFormat"] isEqual:@(MG621_FORMAT)])mask|=1u<<1;
         if([receipt[@"retryQuest521"] isEqual:@YES])mask|=1u<<1;
+        if([receipt[@"retryStory717"] isEqual:@YES])mask|=MGStory717;
         if(!(mask&(1u<<1))&&questChanged54(base,state))mask|=1u<<1;
     }
     BOOL cached=!mask;
@@ -712,12 +801,13 @@ BOOL magiaPublish51(BOOL changed) {
         unsigned writes=0;
         BOOL retryQuest=NO;
         if(!publishPaths51(&writes,mask,&retryQuest))return NO;
+        BOOL retryStory=(mask&MGStory717)&&publishStory717(&writes);
         if(writes)changed=YES;
         BOOL saved=NO;
         if(valid&&aliasStamp52(base.fileSystemRepresentation,state.fileSystemRepresentation,&after)&&
-           aliasStable52(&before,&after,writes)){
+           aliasStable52(&before,&after,writes|(retryStory?MGStory717:0))){
             NSData *ids=[NSData dataWithBytes:&after length:sizeof after];
-            NSDictionary *next=@{@"ids52":ids,@"retryQuest521":@(retryQuest),
+            NSDictionary *next=@{@"ids52":ids,@"retryQuest521":@(retryQuest),@"retryStory717":@(retryStory),
                                  @"particleFormat":@(MG621_FORMAT),@"crc":@(crc32(0,ids.bytes,sizeof after))};
             saved=[next writeToFile:path atomically:YES];
         }
@@ -726,6 +816,6 @@ BOOL magiaPublish51(BOOL changed) {
     magiaStage(@"resource",@"aliases51_ready",YES,cached?@"cached=1":@"cached=0");
     // Gacha/mini materialization can dirty an alias directory without any
     // imported files or alias writes. The web image roots are unrelated.
-    scheduleInventory51(changed,YES,cached||(!changed&&mask!=MGAll52));
+    scheduleInventory51(changed,YES,cached||mask==MGStory717||(!changed&&mask!=MGAll52));
     return YES;
 }

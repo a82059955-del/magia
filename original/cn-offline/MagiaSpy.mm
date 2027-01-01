@@ -624,7 +624,7 @@ static void changeVisibility(WKWebView *view, MagiaWebObserver *watch, BOOL show
         magiaStage(@"web",@"web_exception21",NO,[NSString stringWithFormat:
             @"file=%d line=%d col=%d type=%d quest_step=%d screen=%d",[d[@"file"] intValue],
             [d[@"line"] intValue],[d[@"col"] intValue],[d[@"type"] intValue],[d[@"step"] intValue],
-            (screen >= 1 && screen <= 19) ? screen : 0]);
+            (screen >= 1 && screen <= 21) ? screen : 0]);
         return;
     }
     if ([d[@"kind"] isEqual:@"display"]) {
