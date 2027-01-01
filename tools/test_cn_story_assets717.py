@@ -14,7 +14,7 @@ import tempfile
 from zipfile import ZipFile
 import zlib
 
-from test_cn_alias52 import HARNESS, SRC
+from test_cn_alias52 import HARNESS, LIBS, SRC
 
 STORY = 'resource/image_native/effect/story/'
 ROOT = 'madomagi/' + STORY
@@ -40,13 +40,23 @@ def references(scenario):
     return actions
 
 
+INTRO = STORY + 'adv_eve_1164.ExportJson'
+FOG = STORY + 'general/3008_captured0.plist'
+
+
+def atlas_inputs(base, tmp):
+    for key in [FOG, FOG[:-6] + '.png'] + [
+            INTRO.split('.')[0] + suffix for suffix in ('0.plist', '0.png', '1.plist', '1.png')]:
+        (tmp / 'data' / key).write_bytes(base.read('madomagi/' + key))
+
+
 def publish(base, tmp):
     # Compile the same implementation and stamp checks as test_cn_alias52.
     source = (SRC / 'MagiaInventory.m').read_text()
     logic = source[source.index('enum { MGMovies52='):source.index('// Run the path publication pass')]
     runner = tmp / 'check'
     subprocess.run([os.environ.get('CC', 'cc'), '-Wall', '-Wextra', '-Werror', '-I', str(SRC),
-                    '-x', 'c', '-', '-o', str(runner), '-lz'], check=True, text=True,
+                    '-x', 'c', '-', '-o', str(runner), *LIBS], check=True, text=True,
                    input='#include "MagiaNative22.h"\n' + logic + HARNESS)
     (tmp / 'state').mkdir()
     (tmp / 'bundle').mkdir()
@@ -64,6 +74,7 @@ def publish(base, tmp):
         if key.endswith('.gz'):
             exports[key[:-3]] = gzip.decompress(body).removesuffix(b'\0')
     originals = {k for k in exports if (tmp / 'data' / k).exists()}
+    atlas_inputs(base, tmp)
     for expected in (len(exports)-len(originals), 0):
         result = subprocess.check_output([runner, 'story'], cwd=tmp, text=True).strip()
         print('Import made, kept, failed:', result)
@@ -75,15 +86,23 @@ def publish(base, tmp):
             assert final == base.read('madomagi/' + key)
             if json.loads(decoded) != json.loads(final):
                 distinct.append(key)
+        elif key == INTRO:
+            # Only remove the two redundant entries. Compare every other field.
+            old = json.loads(decoded)
+            for ext in ('plist', 'png'):
+                field = 'config_file_path' if ext == 'plist' else 'config_png_path'
+                assert old[field].pop() == 'adv_eve_11642.' + ext
+            assert json.loads(final) == old
         else:
             assert final == decoded
     print('Preserved differing original exports:', sorted(distinct))
     return originals
 
 
-def atlas(base, directory, name, checked):
+def atlas(base, directory, name, checked, tmp):
     key = str(directory / name)
-    data = plistlib.loads(base.read(key))
+    local = tmp / 'data' / key.removeprefix('madomagi/')
+    data = plistlib.loads(local.read_bytes() if local.is_file() else base.read(key))
     encoded = data.get('textureImageData')
     if encoded:
         raw = base64.b64decode(encoded) if isinstance(encoded, str) else encoded
@@ -101,7 +120,7 @@ def atlas(base, directory, name, checked):
     return set(data.get('frames', {}))
 
 
-def audit(base, scenario, tmp):
+def audit(base, scenario, tmp, pixels=False):
     actions = references(scenario)
     originals = publish(base, tmp)
     checked, plists = set(), set()
@@ -117,7 +136,7 @@ def audit(base, scenario, tmp):
             if str(directory / name) not in base.NameToInfo:
                 absent.append(name)
                 continue
-            frames.update(atlas(base, directory, name, checked))
+            frames.update(atlas(base, directory, name, checked, tmp))
             plists.add(str(directory / name))
         # In three legacy exports an unused alternative is listed on a
         # bone. Only require displays addressed by a motion's dI keyframes.
@@ -136,30 +155,110 @@ def audit(base, scenario, tmp):
                         wanted.add(sprite['name'])
         if absent or wanted - frames:
             warnings.append((key, absent, sorted(wanted - frames)))
-        if re.search(r'adv_eve_(1159|1191|1199)\.ExportJson$', key):
+        if re.search(r'adv_eve_(1159|1164|1191|1199)\.ExportJson$', key):
             print(key, motions, len(obj['config_file_path']), 'plists,', len(wanted), 'display names')
     print('Verified', len(plists), 'plists and', len(checked), 'image sources')
     print('Atlas exceptions:', len(warnings))
     for key, missing, frames in warnings:
         print(key, 'missing plists', missing, 'unmatched sprites', frames[:3])
     assert len(actions) == 202
-    # Known declarations in base 06. Record them without masking new gaps.
-    for key, missing, frames in warnings:
-        if key == STORY + 'adv_eve_1164.ExportJson':
-            assert not frames and missing == ['adv_eve_11642.plist']
-        else:
-            assert key == STORY + 'general/3008_captured.ExportJson' and not missing
-            assert set(frames) <= {'3008_captured_bk.png', '3008_captured_texture00.png',
-                                   '3008_captured_texture01.png', '3008_captured_texture02.png'}
+    assert not warnings, warnings
+    if pixels:
+        verify_fog_pixels(base, tmp)
+    check_upgrade(base, tmp)
+
+
+def verify_fog_pixels(base, tmp):
+    """Check the atlas coordinates independently against two named, related sets."""
+    from io import BytesIO
+    from PIL import Image, ImageChops, ImageStat
+
+    def sheet(name):
+        return Image.open(BytesIO(base.read(ROOT + name))).convert('RGBA').getchannel('A')
+
+    def cut(image, row):
+        x, y = row['x'], row['y']
+        return image.crop((x, y, x + row['width'], y + row['height']))
+
+    alpha = sheet('general/3008_captured0.png')
+    frames = plistlib.loads((tmp / 'data' / FOG).read_bytes())['frames']
+    assert alpha.size == (2048, 2048) and cut(alpha, frames['3008_captured_bk.png']).getextrema() == (255, 255)
+    covered = sum(ImageStat.Stat(cut(alpha, r)).sum[0] for r in frames.values())
+    assert covered == ImageStat.Stat(alpha).sum[0]
+    parts = [cut(alpha, frames[f'3008_captured_texture0{i}.png']) for i in range(3)]
+    for path, stem in [('general/4000_darkmist0', '4000_darkmist'), ('ef_adv_040', 'ef_adv_04')]:
+        names = plistlib.loads(base.read(ROOT + path + '.plist'))['frames']
+        ref = sheet(path + '.png')
+        for i in range(3):
+            original = cut(ref, names[f'{stem}_texture0{i}.png'])
+            error = [ImageStat.Stat(ImageChops.difference(part, original)).mean[0] for part in parts]
+            assert error[i] < 3 and all(v > 36 for j, v in enumerate(error) if j != i), error
+    print('3008 alpha coverage and both independent texture orders passed')
+
+
+def check_upgrade(base, tmp):
+    root = tmp / 'data'
+    intro, fog = root / INTRO, root / FOG
+    old = gzip.decompress(base.read('madomagi/' + INTRO + '.gz')).removesuffix(b'\0')
+    raw = base.read('madomagi/' + FOG)
+    corrected = (intro.read_bytes(), fog.read_bytes())
+    assert (intro.parent / '.mg718-1164.original').read_bytes() == old
+    assert (fog.parent / '.mg718-3008.original').read_bytes() == raw
+    table = plistlib.loads(corrected[1])
+    assert table['metadata'] == plistlib.loads(raw)['metadata']
+    frames = table['frames']
+    assert len(frames) == 4
+    for name, expected in [('bk', (0, 0, 32, 32)), ('texture00', (0, 794, 1014, 758)),
+                           ('texture01', (1016, 0, 1014, 758)), ('texture02', (0, 34, 1014, 758))]:
+        row = frames['3008_captured_' + name + '.png']
+        assert tuple(row[k] for k in ('x', 'y', 'width', 'height')) == expected
+        assert (row['originalWidth'], row['originalHeight']) == expected[2:]
+        assert not row['offsetX'] and not row['offsetY']
+    def run():
+        out = subprocess.check_output([tmp / 'check', 'story'], cwd=tmp, text=True)
+        assert out.strip() == '0 294 0', out
+        return intro.read_bytes(), fog.read_bytes()
+    def stamps():
+        return [(p.stat().st_ino, p.stat().st_mtime_ns) for p in (intro, fog)]
+    stable = stamps()
+    assert run() == corrected and stable == stamps()
+    # Future pack adds the third atlas or changes the fog sheet. Restore
+    # exactly the two originals. Leave scenario/img's other animation alone.
+    other = root / 'resource/scenario/img/3008_captured' / fog.name
+    other.parent.mkdir(parents=True)
+    other.write_bytes(raw)
+    third = intro.parent / 'adv_eve_11642.plist'
+    third.write_bytes(b'present')
+    png = fog.with_suffix('.png')
+    sheet = png.read_bytes()
+    png.write_bytes(sheet[:-1] + bytes([sheet[-1] ^ 1]))
+    assert run() == (old, raw)
+    # V71.7 installations already have the untrimmed export.
+    third.unlink()
+    png.write_bytes(sheet)
+    assert run() == corrected and other.read_bytes() == raw
+    assert not list((root / STORY).rglob('.mg718-????????-????????'))
+    # Same-size user replacements and links must survive subsequent passes.
+    custom = (old[:-1] + b' ', raw[:-1] + b' ')
+    intro.write_bytes(custom[0])
+    fog.write_bytes(custom[1])
+    assert run() == custom
+    fog.unlink()
+    fog.symlink_to(other)
+    assert run() == (custom[0], raw) and fog.is_symlink()
+    assert (intro.parent / '.mg718-1164.original').read_bytes() == old
+    assert (fog.parent / '.mg718-3008.original').read_bytes() == raw
+    print('V71.8 atlas upgrade, idempotence, restoration and custom inputs passed')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('base06', type=Path)
     parser.add_argument('scenario', type=Path)
+    parser.add_argument('--pixels', action='store_true', help='Also compare fog alpha planes with Pillow')
     args = parser.parse_args()
     with ZipFile(args.base06) as base, ZipFile(args.scenario) as scenario, tempfile.TemporaryDirectory() as tmp:
-        audit(base, scenario, Path(tmp))
+        audit(base, scenario, Path(tmp), args.pixels)
 
 
 if __name__ == '__main__':

@@ -3,9 +3,11 @@ import gzip
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 SRC = Path(__file__).resolve().parents[1] / 'original/cn-offline'
+LIBS = ['-lz'] + ([] if sys.platform == 'darwin' else ['-lcrypto'])
 HARNESS = r"""
 #include <assert.h>
 #include <stddef.h>
@@ -43,6 +45,8 @@ int main(int argc,char **argv){
     MGAliases52 upgrade={0};
     memcpy(&upgrade,&now,offsetof(MGAliases52,story));
     upgrade.rules=1;
+    assert(aliasMask52(&upgrade,&now)==MGStory717);
+    upgrade.rules=2;
     assert(aliasMask52(&upgrade,&now)==MGStory717);
     upgrade.movies[0][2]++;
     assert(aliasMask52(&upgrade,&now)==(MGStory717|MGMovies52));
@@ -86,7 +90,7 @@ def main():
         root = Path(tmp)
         runner = root / 'check'
         subprocess.run([os.environ.get('CC', 'cc'), '-Wall', '-Wextra', '-Werror', '-I', str(SRC),
-                        '-x', 'c', '-', '-o', str(runner), '-lz'], check=True, text=True,
+                        '-x', 'c', '-', '-o', str(runner), *LIBS], check=True, text=True,
                        input='#include "MagiaNative22.h"\n' + logic + HARNESS)
 
         def run(op='check'):
@@ -217,7 +221,7 @@ def main():
     assert 'data.length==offsetof(MGAliases52,story)' in boot
     full = code.split('static void scheduleInventory51(')[1].split('void magiaInventoryStart(')[0]
     assert full.index('if(!slim)') < full.index('unlink(receipt.fileSystemRepresentation)') < full.index('publishPaths51(')
-    print('V52 aliases, V71.7 migration, both story roots, gzip errors, links and concurrent changes passed')
+    print('V52 aliases, V71.7 and V71.8 migration, both story roots, gzip errors, links and concurrent changes passed')
 
 
 if __name__ == '__main__':

@@ -50,6 +50,12 @@ def test_movie_path():
     source = (SRC / 'MagiaInventory.m').read_text()
     start = source.index('bool magiaBattlePath63(')
     resolver = source[start:source.index('\n}', start) + 2]
+    # Since V67 the same function also resolves two atlas files. Substitute
+    # only Foundation's three iOS root paths for this portable C fixture.
+    begin = resolver.index('        NSString *docs=')
+    roots = resolver[begin:resolver.index('        if(fd<0)return false;', begin)]
+    assert roots.count('mgResourceAt(') == 3
+    resolver = resolver.replace(roots, '        int fd=magiaResourceOpen(relative);\n')
     with TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         binary = root / 'resolver'
@@ -59,6 +65,16 @@ def test_movie_path():
 
         def check(name, *expected):
             subprocess.run([binary, name, *expected], cwd=root, check=True)
+
+        for ext, blob in [('plist', b'<plist/>'), ('png', b'\x89PNG\r\n\x1a\n')]:
+            leaf = Path('resource/image_native/bg/quest/quest_diagonal67.' + ext)
+            (root / leaf).parent.mkdir(parents=True, exist_ok=True)
+            check(leaf)
+            (root / leaf).write_bytes(blob)
+            check(leaf, root / leaf)
+            other = leaf.with_name('other.' + ext)
+            (root / other).write_bytes(blob)
+            check(other)
 
         data = b'CRID' + bytes(40)
         folder = Path('resource/image_native/mini/movie')

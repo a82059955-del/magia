@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-71.7-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-71.8-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -62,7 +62,7 @@ done
 # MagiaResScan only installs a file observer and performs diagnostic scans.
 # The real import, resource lookup, integrity and indexing paths are always built.
 if [[ "$MG_DIAGNOSTICS56" == 1 ]]; then sources+=(../../original/cn-offline/MagiaResScan.m); fi
-for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp,Attack63.hpp,Visibility63.hpp,Movie63.hpp,Frames63.hpp,Timing65.hpp,ActiveSkills.hpp,BattleEffects.hpp,HitSkills.hpp,Resume532.hpp,Stats66.hpp,Auto66.hpp,Diagonal66.hpp,Lines66.hpp,Direction67.hpp,Motion67.hpp,Icons67.hpp,Audio64.hpp,AudioBinding64.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaParticle621,MagiaFlipbook68,MagiaTexture68,MagiaStretch68,MagiaRamp68,MagiaReferences68,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
+for path in ../../original/cn-offline/Magia{Diagnostics56.h,Samples56.hpp,ReplayTape60.hpp,Mirror60.hpp,Draws60.hpp,Win61.hpp,ReplayDialog62.hpp,ReplayWindow62.hpp,ReplayLabel62.hpp,Attack63.hpp,Visibility63.hpp,Movie63.hpp,Frames63.hpp,Timing65.hpp,ActiveSkills.hpp,BattleEffects.hpp,HitSkills.hpp,Resume532.hpp,Stats66.hpp,Auto66.hpp,Diagonal66.hpp,Lines66.hpp,Direction67.hpp,Motion67.hpp,Icons67.hpp,Audio64.hpp,AudioBinding64.hpp} ../../original/cn-offline/MagiaSlots.js ../../original/cn-offline/MagiaSlotZip.hpp ../../original/cn-offline/MagiaProbe49.hpp ../../original/cn-offline/Magia{Character38,Quest52}.js ../../original/cn-offline/{MagiaResources,MagiaExternal55,MagiaSplit51,MagiaVerify57,MagiaReadiness51,MagiaUpdates43,MagiaPack51,MagiaPaths221,MagiaNative22,MagiaStoryAtlas718,MagiaVoice23,MagiaMedia24,MagiaSPFX251,MagiaParticle621,MagiaFlipbook68,MagiaTexture68,MagiaStretch68,MagiaRamp68,MagiaReferences68,MagiaAlias261,MagiaSplit261,MagiaETC261,MagiaEffects251,MagiaEffectCache494,MagiaQuestEffects521,MagiaEffectSource54,MagiaBattleForms54,MagiaMovieFrames54,MagiaAudit24,MagiaAuditRun24,MagiaPackIO,MagiaVisibility,MagiaWebHTTP,MagiaMaintenance,MagiaHostRoute,MagiaTlsServer,MagiaTransport,MagiaH2Wire}.h ../../original/cn-offline/MagiaWebBoot.js "${sources[@]}" "$GAME" nghttp2-1.72.0/lib/.libs/libnghttp2.a \
     offline-web/www/magica/{index.html,engine.js,entry.js,master.bin}; do
   [[ -s "$path" ]] || { echo "Missing or empty: $path" >&2; exit 1; }
 done

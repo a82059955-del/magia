@@ -514,7 +514,7 @@ static const char *const storyDirs717[]={
 enum { MGStoryDirCount717=sizeof storyDirs717/sizeof *storyDirs717 };
 // Bump only when the rules for publishing aliases change. The verified51
 // receipt already changes for modified plan/base/external/bundle inputs.
-enum { MGAliasRules551=2 };
+enum { MGAliasRules551=3 };
 typedef uint64_t MGIdentity52[5];
 typedef struct {
     uint64_t rules;
@@ -584,7 +584,7 @@ static unsigned aliasMask52(const MGAliases52 *old,const MGAliases52 *now){
     if(!old||memcmp(old->common,now->common,sizeof old->common))return MGAll52;
     // V71.6 stored the same prefix through movies. Reuse the verified
     // families on upgrade while always visiting the new story directories.
-    int upgrade=old->rules==1&&now->rules==2;
+    int upgrade=(old->rules==1||old->rules==2)&&now->rules==3;
     if(!upgrade&&old->rules!=now->rules)return MGAll52;
     unsigned mask=memcmp(old->movies,now->movies,sizeof old->movies)?MGMovies52:0;
     if(upgrade||memcmp(old->story,now->story,sizeof old->story))mask|=MGStory717;
@@ -615,7 +615,8 @@ static int aliasStable52(const MGAliases52 *before,const MGAliases52 *after,unsi
 
 // The story player requests a literal .ExportJson next to its atlas.
 // Only expand the two animation directories, never arbitrary pack entries.
-typedef struct { unsigned made,kept,failed; char first[160]; } MGStoryStats717;
+#include "MagiaStoryAtlas718.h"
+typedef struct { unsigned made,kept,failed,atlas; char first[160]; } MGStoryStats717;
 static void storyFailure717(MGStoryStats717 *s,const char *name){
     if(!s->failed++)snprintf(s->first,sizeof s->first,"%s",name);
 }
@@ -649,6 +650,9 @@ static void storyExports717(const char *base,const char *bundle,MGStoryStats717 
             if(mgPublishExport717(dir,name,1))s->made++;
             else storyFailure717(s,gz);
         }
+        int atlas=mgStoryAtlas718(dir,peer,orig,i%2);
+        if(atlas<0)storyFailure717(s,i%2?"3008_captured0.plist":"adv_eve_1164.ExportJson");
+        if(atlas>0)s->atlas++;
         if(peer>=0)close(peer);
         if(orig>=0)close(orig);
         closedir(entries);
@@ -660,9 +664,9 @@ static void storyExports717(const char *base,const char *bundle,MGStoryStats717 
 static BOOL publishStory717(unsigned *writes){
     MGStoryStats717 stats={0};
     storyExports717(basePath().fileSystemRepresentation,NSBundle.mainBundle.resourcePath.fileSystemRepresentation,&stats);
-    if(stats.made)*writes|=MGStory717;
+    if(stats.made||stats.atlas)*writes|=MGStory717;
     magiaStage(@"resource",@"story_exports717",!stats.failed,[NSString stringWithFormat:
-        @"made=%u kept=%u failed=%u first=%s",stats.made,stats.kept,stats.failed,stats.failed?stats.first:"none"]);
+        @"made=%u kept=%u failed=%u first=%s atlas718=%u",stats.made,stats.kept,stats.failed,stats.failed?stats.first:"none",stats.atlas]);
     return stats.failed!=0;
 }
 
