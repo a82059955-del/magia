@@ -139,6 +139,7 @@ struct Runtime {
              "try{const pack=mgStoryMeshes719(a),c=a.model.canvasinfo;"
              "return {pages:1+Math.max.apply(null,a.model.drawables.textureIndices),"
              "aspect:c.CanvasWidth/c.CanvasHeight,release:a.release,"
+             "frameHeight:c.CanvasHeight*a.frame.scale,frameTop:a.frame.top,"
              "tick:function(dt,cmd){a.step(dt,cmd);return pack()}}"
              "}catch(e){a.release();throw e}}"];
         return !js.exception;
@@ -153,7 +154,7 @@ struct Actor {
     void *sprite=nullptr;
     GLuint target=0;
     int width=0,height=0;
-    float aspect=0,elapsed=0;
+    float aspect=0,elapsed=0,frameHeight=0,frameTop=0;
     unsigned serial=0;
     bool failed=false,visibleFrame=false;
     NSString *phase=@"descriptor";
@@ -209,6 +210,9 @@ struct Actor {
         model=obj;
         unsigned count=[model[@"pages"] toUInt32];
         aspect=(float)[model[@"aspect"] toDouble];
+        frameHeight=(float)[model[@"frameHeight"] toDouble];
+        frameTop=(float)[model[@"frameTop"] toDouble];
+        if(!std::isfinite(frameHeight)||!std::isfinite(frameTop)||frameHeight<=0)return false;
         if(!count||count>pages.count||!(aspect>=.2f&&aspect<=3))return false;
         Active use(runtime->gl);
         if(!use.ok)return false;
@@ -278,9 +282,10 @@ struct Actor {
         void *director=native<void *(*)()>(0x9513d4)();
         float scale=field<float>(director,0x1a0);
         if(!(scale>=0.5f&&scale<=4.f))return false;
-        constexpr float storyHeight=576.f;
-        float h=storyHeight*1.76f;
-        int lines=std::lround(h/std::max(scale,1.f));
+        // Keep logical framing independent of the texture resolution.
+        const float h=frameHeight;
+        const float limit=std::min(2048.f,4096.f/aspect);
+        int lines=std::lround(std::min(h,limit)/std::max(scale,1.f));
         int columns=std::lround(lines*aspect);
         void *rt=native<void *(*)(int,int)>(0x9ad0b4)(columns,lines);
         if(!rt)return false;
@@ -302,7 +307,7 @@ struct Actor {
         native<void(*)(void *,bool)>(0x9ba990)(sprite,true);
         // StoryCharaLive2DSprite places the node at half stage height.
         // Retain that pivot for native entrance, exit and camera actions.
-        const Pair anchor{.5f,1.f-.565f/1.76f};
+        const Pair anchor{.5f,1.f+frameTop/h};
         native<void(*)(void *,const Pair&)>(0x960a6c)(sprite,anchor);
         native<void(*)(void *,float)>(0x9607a4)(sprite,h*scale/height);
         return draw(0);
@@ -343,6 +348,7 @@ static void tear(void *self,float value){if(auto a=find(self))a->cmd[@"tear"]=@(
 static void cheek(void *self,float value){if(auto a=find(self))a->cmd[@"cheek"]=@(value);}
 static void mouth(void *self,bool value){if(auto a=find(self))a->cmd[@"mouth"]=@(int(value));}
 static void gem(void *self,float value){if(auto a=find(self))a->cmd[@"soulGem"]=@(value);}
+static void lip(void *self,bool value){if(auto a=find(self))a->cmd[@"lipSynch"]=@(int(value));}
 static void eyes(void *self,bool value){if(auto a=find(self))a->cmd[@"eyeClose"]=@(int(value));}
 // CN92 routes voice cues nested under chara through the actor, separately
 // from top-level StorySoundUnit cues. The original actor calls LAppModel
@@ -412,7 +418,7 @@ static void bindStory(){
     base=reinterpret_cast<uintptr_t>(image);
     std::memcpy(methods,native<const void *>(0xf9a0a8),sizeof methods);
     auto slots=methods+2;
-    if(slots[14]!=base+0x22530c||slots[27]!=base+0x225ad0||
+    if(slots[14]!=base+0x22530c||slots[21]!=base+0x2258a4||slots[27]!=base+0x225ad0||
        slots[28]!=base+0x225b2c||slots[31]!=base+0x225900)return;
     slots[14]=(uintptr_t)motion;
     slots[15]=(uintptr_t)sequence;
@@ -421,6 +427,7 @@ static void bindStory(){
     slots[18]=(uintptr_t)cheek;
     slots[19]=(uintptr_t)mouth;
     slots[20]=(uintptr_t)gem;
+    slots[21]=(uintptr_t)lip;
     slots[25]=(uintptr_t)eyes;
     slots[27]=(uintptr_t)playVoice;
     slots[28]=(uintptr_t)stopVoice;

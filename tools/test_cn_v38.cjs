@@ -20,9 +20,9 @@ const api=ctx.mgPages38
 const total=Object.keys(ctx.mgLines).length
 let long=0
 for(const key of Object.keys(ctx.mgLines)){
- const text=api.line(key),pages=api.pages(text,18)
+ const text=api.line(key),{parts:pages,size}=api.caption7113(text?ctx.mgLines[key][0]:'',418,260)
  if(text.split('\n').length>3)long++
- assert(pages.every(p=>p.split('\n').length<=3))
+ assert(pages.every(p=>p.split('\n').length*1.4*size<=260))
  assert.equal(pages.join('').replaceAll('\n',''),text.replaceAll('\n',''))
 }
 assert(long>0)
@@ -36,6 +36,19 @@ while(nodes.size){
 }
 assert.equal(lines.replaceAll('\n',''),api.line(key).replaceAll('\n',''))
 assert.equal(api.native(cmd('idle')),cmd('idle'))
+// A short stock cue needs no Web text. Long and marked captions change
+// only txtVisible, and a disabled subtitle must cancel any previous one.
+const stock='vo_char_9999_00_01',extra='vo_char_9999_00_02'
+ctx.mgLines[stock]=['一@二@三','',0]
+ctx.mgLines[extra]=['一@二@三@[textRed:第四段]','',0]
+assert.equal(api.native(cmd(stock)),cmd(stock))
+assert.equal(nodes.size,0)
+assert.equal(api.native(cmd(extra)),cmd(extra).replace('"true"','"false"'))
+assert.equal([...nodes][0].textContent.replaceAll('\n',''),'一二三第四段')
+const off=cmd(extra).replace('"true"','false')
+assert.equal(api.native(off),off)
+assert.equal(nodes.size,0)
+delete ctx.mgLines[stock];delete ctx.mgLines[extra]
 ctx.mgTalk.attach({host:()=>doc.body,actor:()=>null,id:()=> '100103',layout(){}})
 ctx.mgLines.vo_char_1001_03_01=['另一套服装','',0]
 assert(ctx.mgTalk.fromGame(key,'direct'))

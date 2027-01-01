@@ -34,18 +34,7 @@ const mgQuest52=(()=>{
      else miss('motion')
    }
    // Apply explicit oneShot overrides after the normal motion and expression.
-   const core=model.coreModel,params=[]
-   function set(name,value){
-     const i=core?.getParameterIndex?.(name)
-     if(i>=0&&i<core.getParameterCount())params.push([i,value])
-   }
-   if(frame.eyeClose===1){set('ParamEyeLOpen',0);set('ParamEyeROpen',0)}
-   if(frame.tear===1)set('ParamTear',1)
-   if(frame.cheek>0)set('ParamCheek',frame.cheek>=100?frame.cheek/100:frame.cheek)
-   if(frame.soulGem===0||frame.soulGem===1)set('ParamSoulgem',frame.soulGem)
-   if(params.length)model.on('beforeModelUpdate',()=>{
-     for(const [i,value] of params)core.setParameterValueByIndex(i,value)
-   })
+   mgCharacter38.bindPose7113(model,()=>frame)
  }
  async function open(data,stock,native){
    const root=document.getElementById('QuestBattleSelect'),page=location.hash
@@ -89,7 +78,7 @@ const mgQuest52=(()=>{
    function fit(){
      if(!valid()||!app||!actor||!box.clientWidth||!box.clientHeight)return
      const x=Number.isFinite(data.x)?data.x:280
-     mgLayout45(box,app,actor,null,0,{shift:x*100/box.clientWidth-50})
+     mgLayout45(box,app,actor,null,{x,y:data.y})
      if(Number.isFinite(frame.posY))actor.position.y+=frame.posY
    }
    try{

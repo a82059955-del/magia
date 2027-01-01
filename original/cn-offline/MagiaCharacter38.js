@@ -123,8 +123,11 @@ const mgCharacter38=(()=>{
        const speaker=group[first].chara.find(c=>c?.voice===key)
        // Some duos share both a cue and a bank. Advance both actors on one
        // clock, even in later rows with no repeated voice field.
-       const actors=new Set(group[first].chara.filter(c=>c?.voice===key&&cast.includes(String(c.id))).map(c=>c.id))
-       if(!actors.size)actors.add(speaker.id)
+       const actors=new Set(cast.length?cast.map(String):[String(id)])
+       // A selected companion can share the first actor's bank. Never
+       // send the first actor's later poses to a solo companion. Only
+       // remap a base outfit if no displayed model appears in the cue.
+       if(!group[first].chara.some(c=>actors.has(String(c?.id))))actors.add(String(speaker.id))
        if(!line(key)&&window.mgLines)void findText()
        async function findText(){
          for(const source of new Set([model,cue[1]+cue[2],cue[1]+'00'])){
@@ -147,9 +150,9 @@ const mgCharacter38=(()=>{
        function step(){
          if(!valid()||at>=group.length)return
          const row=group[at++]
-         const matched=Array.isArray(row?.chara)?row.chara.filter(c=>actors.has(c?.id)):[]
+         const matched=Array.isArray(row?.chara)?row.chara.filter(c=>actors.has(String(c?.id))):[]
          if(matched.some(c=>c.voice&&c.voice!==key))return
-         for(const actor of matched)if(actor.face||Number.isInteger(actor.motion))apply(actor)
+         for(const actor of matched)apply({...actor,playback7113:ticket})
          due+=Math.min(60,Math.max(0,Number(row?.autoTurnFirst)||0))*1000
          if(at<group.length)stepTimer=setTimeout(step,Math.max(0,due-performance.now()))
        }
@@ -157,11 +160,53 @@ const mgCharacter38=(()=>{
      }
    }
  }
+ // The CN voice bridge doesn't expose PCM. Preserve the speaker's motion
+ // curves and close only the listener's mouth while lipSynch is disabled.
+ const cues7113=new WeakMap()
+ function bindPose7113(m,read){
+   const core=m?.coreModel
+   if(!core?.getParameterIndex||!m.on)return
+   // Cubism IDs are case-sensitive. Use names actually present in the
+   // MOC, e.g. ParamSoulgem and PARAM_SOUL_GEM. Avoid phantom indices.
+   const names=['ParamMouthOpenY','ParamEyeLOpen','ParamEyeROpen','ParamCheek','ParamTear','ParamSoulGem']
+   const key=name=>name.replace(/_/g,'').toLowerCase()
+   const ids=core.getModel?.()?.parameters?.ids
+   const indices=names.map(name=>ids?
+     (ids.includes(name)?ids.indexOf(name):ids.findIndex(id=>key(id)===key(name))):
+     core.getParameterIndex(name))
+   const put=(n,value)=>{
+     const i=indices[n]
+     if(i>=0&&i<core.getParameterCount())core.setParameterValueByIndex(i,value)
+   }
+   m.on('beforeModelUpdate',()=>{
+     const cue=read()
+     if(!cue)return
+     if(cue.lipSynch===0)put(0,0)
+     if(cue.eyeClose===1){put(1,0);put(2,0)}
+     if(Number.isFinite(cue.cheek))put(3,cue.cheek>=100?cue.cheek/100:cue.cheek)
+     if(cue.tear===0||cue.tear===1)put(4,cue.tear)
+     if(cue.soulGem===0||cue.soulGem===1)put(5,cue.soulGem)
+   })
+ }
+ function controls7113(actor,frame){
+   const m=actor?.internalModel
+   if(!m||frame.playback7113!==playback)return
+   let cue=cues7113.get(m)
+   if(!cue){
+     cue={};cues7113.set(m,cue)
+     bindPose7113(m,()=>cue.playback7113===playback?cue:null)
+   }
+   for(const key of ['lipSynch','eyeClose','cheek','tear','soulGem']){
+     if(cue.playback7113!==playback||frame[key]!==undefined)cue[key]=frame[key]
+   }
+   cue.playback7113=playback
+ }
  function homeMotion(key,main,id,sub,partner){
-   const other=partner?.outfit
+   const other=partner?.outfit&&String(partner.outfit)
    return animate(key,id,frame=>{
      const actor=other&&String(frame.id)===other?partner:main
      if(!actor||actor.destroyed||!actor.internalModel)return
+     controls7113(actor,frame)
      const refs=actor.internalModel.settings.json.FileReferences
      const face=frame.face?.split('/').pop().replace(/^mtn_ex_([0-9]{1,3})[.]?exp3?[.]json$/,
        (_,n)=>'mtn_ex_'+n.padStart(3,'0')+'.exp3.json')
@@ -173,21 +218,57 @@ const mgCharacter38=(()=>{
      }
    },sub,other?[String(id),other]:[])
  }
- function pages(text,width){
-   const rows=[]
-   for(const row of text.split('\n')){
-     const chars=Array.from(row)
-     do{rows.push(chars.splice(0,width).join(''))}while(chars.length)
+ // CN92 has three home label slots. Keep the original path for ordinary
+ // utterances. Extra segments and Web-only voices share one measured block.
+ const family7113='"MagiReco CN Medium",koruri,sans-serif'
+ let pen7113
+ function caption7113(raw,width,height){
+   if(!pen7113)pen7113=document.createElement('canvas').getContext?.('2d')
+   const source=raw.replace(/\[text\w+:(.*?)\]/g,'$1').replace(/\r\n?/g,'\n').replace(/^[@＠\s]+|[@＠\s]+$/g,'')
+   // Only game layout hints inside CJK words can flow. Preserve real LF.
+   const rows=source.replace(/([\u3040-\u9fff])[@＠](?=[\u3040-\u9fff])/g,'$1').split(/[@＠\n]/)
+   const close=/^[，。、？！；：…）】》」』”’.,?!:;)]/
+   const open=/[（【《「『“‘(]$/
+   let size=24, lines, nativeFits
+   for(;size>=16;size--){
+     if(pen7113)pen7113.font=size+'px '+family7113
+     const measure=s=>pen7113?pen7113.measureText(s).width:Array.from(s).length*size
+     if(size===24){
+       const original=source.split(/[@＠\n]/)
+       nativeFits=original.length<=3&&original.every(row=>measure(row)<=width)
+     }
+     lines=[]
+     for(const row of rows){
+       let rest=row
+       while(measure(rest)>width){
+         const chars=Array.from(rest)
+         if(chars.length<2)break
+         let lo=1,hi=chars.length
+         while(hi-lo>1){
+           const mid=(lo+hi)>>1
+           if(measure(chars.slice(0,mid).join(''))<=width)lo=mid
+           else hi=mid
+         }
+         // Avoid an orphan at the end and punctuation at the next line start.
+         let split=lo
+         if(chars.length-split<3&&split>4)split=chars.length-3
+         while(split>1&&(close.test(chars[split])||open.test(chars[split-1])))split--
+         lines.push(chars.slice(0,split).join(''))
+         rest=chars.slice(split).join('')
+       }
+       lines.push(rest)
+     }
+     if(lines.length*size*1.4<=height||size===16)break
    }
-   const out=[]
-   while(rows.length)out.push(rows.splice(0,3).join('\n'))
-   return out
+   const capacity=Math.max(1,Math.floor(height/(size*1.4))),parts=[]
+   while(lines.length)parts.push(lines.splice(0,capacity).join('\n'))
+   return {parts,size,nativeFits}
  }
  function rich44(raw,parts){
    const palette={textBlack:'#211b23',textRed:'#bd2038',textBlue:'#215bab',textYellow:'#946300'}
    const colors=[]
    const add=(s,c)=>{for(const ch of s)if(!/[@＠\n]/.test(ch))colors.push(c)}
-   raw=raw.trim()
+   raw=raw.replace(/\r\n?/g,'\n').replace(/^[@＠\s]+|[@＠\s]+$/g,'')
    let at=0
    for(const match of raw.matchAll(/\[(text\w+):(.*?)\]/g)){
      add(raw.slice(at,match.index),'')
@@ -212,16 +293,32 @@ const mgCharacter38=(()=>{
    const text=line(key),page=route()
    if(!text||!['MyPage','CharaCollection','CollectionTop','BackgroundSet'].includes(page)||!document.body)return false
    const full=document.getElementById('cardDetail')?.classList.contains('showLive2dFullscreen')
-   const width=Math.floor((document.documentElement.clientWidth||1024)*(full ? .82 : .44))
-   const size=Math.max(12,Math.min(21,Math.floor(width/22)))
-   const parts=pages(text,Math.max(8,Math.floor((width-28)/size)-1))
+   const gallery=page==='CharaCollection'||page==='CollectionTop'
+   const stage=document.documentElement.clientWidth||1024
+   // Match cnPanelCaption159. Hidden costume panels have zero-sized DOM
+   // rects. Voice-only commands can carry a tap coordinate instead of actor x.
+   let width=Math.min(stage,full?840:gallery?420:550)
+   let left=full?(stage-width)/2:gallery?16:Math.max(0,(stage-1024)/2)
+   if(gallery&&!full){
+     const selector=page==='CharaCollection'?'#cardDetail #charaVoice .commonFrame3':'#CollectionTop .collectionBtn'
+     let edge=stage
+     for(const panel of document.querySelectorAll?.(selector)||[]){
+       const r=panel.getBoundingClientRect()
+       if(r.width&&r.height&&r.left>=232)edge=Math.min(edge,r.left)
+     }
+     if(edge<stage){
+       width=Math.min(560,Math.floor(edge)-32)
+       left=Math.floor((edge-width)/2)
+     }
+   }
    const raw=window.mgLines[key][0]
-   if(!all&&parts.length===1&&!/\[text\w+:/.test(raw))return false
+   const {parts,size,nativeFits}=caption7113(raw,width-12,gallery&&!full?260:320)
+   if(!all&&nativeFits&&!/\[text\w+:/.test(raw))return false
    const styled=rich44(raw,parts)
    const el=document.createElement('div'),ticket=serial
    current=key;node=el
    el.id='mgDialogue38'
-   el.style.cssText='position:fixed;pointer-events:none;z-index:20002;white-space:pre;box-sizing:border-box;text-align:center;color:#562c49;text-shadow:0 0 3px white,1px 1px 2px white,-1px -1px 2px white;padding:6px 10px;bottom:8%;left:'+(full?'9%':'4%')+';width:'+width+'px;font:'+size+'px/1.4 system-ui'
+   el.style.cssText='position:fixed;pointer-events:none;z-index:20002;white-space:pre;box-sizing:border-box;text-align:center;color:#562c49;text-shadow:0 0 3px white,1px 1px 2px white,-1px -1px 2px white;padding:0 6px;bottom:32px;left:'+left+'px;width:'+width+'px;font:'+size+'px/1.4 '+family7113
    document.body.append(el)
    const start=performance.now()
    let duration=Math.max(5000,parts.length*2350,text.length*155)
@@ -265,7 +362,7 @@ const mgCharacter38=(()=>{
  window.addEventListener('pagehide',cancelMotion)
  window.addEventListener('hashchange',stop)
  window.addEventListener('pagehide',stop)
- return {hydrate,known,animate,homeMotion,cancelMotion,show,stop,line,pages,native,hide,command,resolve}
+ return {hydrate,known,animate,homeMotion,bindPose7113,controls7113,cancelMotion,show,stop,line,caption7113,native,hide,command,resolve}
 })()
 window.mgPages38=mgCharacter38
 
@@ -285,6 +382,9 @@ async function mgLoad44(src,options){
      const settings=typeof value==='string'
        ?new Cubism4ModelSettings({...await Live2DLoader.load({url:value,type:'json',target:actor}),url:value})
        :value
+     // params.json is a sibling of the model. It isn't a FileReference
+     // and isn't in the legacy collection/ranges.json motion index.
+     const framing=mgParams7113(settings.url)
      // The SDK attaches atlas error handlers only after loading the moc.
      // Settle the same cached textures first, even when a 404 beats the moc.
      const loads=await Promise.allSettled(settings.textures.map(async file=>{
@@ -299,6 +399,7 @@ async function mgLoad44(src,options){
      const failed=loads.find(item=>item.status==='rejected')
      if(failed)throw failed.reason
      await Live2DFactory.setupLive2DModel(actor,settings,config)
+     actor.params7113=await framing
      actor.autoUpdate=options?.autoUpdate!==false
      ready=true
      return actor
@@ -373,6 +474,19 @@ async function mgLoad44(src,options){
  }
 }
 const mgPending521=new WeakMap()
+async function mgParams7113(url){
+ const match=/\/(?:home|live2d_v4|live2d)\/(\d{6})\/model\.model3\.json$/.exec(url)
+ if(!match||typeof advLoad!=='function')return
+ for(const folder of ['live2d_v4','live2d']){
+   try{
+     const res=await advLoad('/magica/resource/image_native/'+folder+'/'+match[1]+'/params.json')
+     if(!res.ok)continue
+     const {height,modelScale}=await res.json()
+     if(Number.isFinite(height)&&Math.abs(height)<=576)
+       return {height,modelScale:Number.isFinite(modelScale)&&modelScale>=.2&&modelScale<=3?modelScale:1.3}
+   }catch{}
+ }
+}
 
 // Measure visible Cubism meshes once per actor. Reusing these bounds prevents
 // camera movement on each blink, breath or expression change.
@@ -398,7 +512,24 @@ function mgMeasure45(actor){
  mgBounds45.set(actor,bounds)
  return bounds
 }
-function mgLayout45(host,engine,actor,partner,offset,pref){
+// CN92 StoryCharaLive2DSprite::setPosNum uses 216/512/808. General
+// scripts put the first unit at pos 0 and the companion at pos 1, then
+// apply subX/subY to the latter. A lone actor uses pos 1.
+function mgPosition7113(info,pair,slot,defaultX,defaultY){
+ const value=(n,fallback)=>Number.isFinite(n)?n:fallback
+ const x=value(info?.x,defaultX),y=value(info?.y,defaultY)
+ if(!pair)return [x,y]
+ return slot===0?[x-296,y]:[x+value(info?.subX,-60),y+value(info?.subY,0)]
+}
+function mgPlace7113(actor,width,height,x,y,zoom=1){
+ const m=actor.internalModel,b=mgMeasure45(actor)
+ const frame=mgFrame7113(width,height,m.width,m.height,b,actor.params7113,
+                         m.settings?.json?.HitAreas?.length,zoom)
+ if(!frame)return
+ actor.scale.set(frame.scale)
+ actor.position.set(x,y+frame.top)
+}
+function mgLayout45(host,engine,actor,partner,info,pref={}){
  const w=host.clientWidth,h=host.clientHeight
  if(!w||!h)return
  const parent=host.offsetParent
@@ -411,22 +542,17 @@ function mgLayout45(host,engine,actor,partner,offset,pref){
    view.style.setProperty(key,value+'px','important')
  view.style.setProperty('max-width','none','important')
  view.style.setProperty('max-height','none','important')
- const center=left+w*(.5+(Number(pref.shift)||0)/100)
- const dx=partner?Math.sign(offset||-1)*Math.min(w*.23,h*.245):0
- function place(model,cx){
-   const b=mgMeasure45(model),pad=height*.025
-   const span=b.right-b.left,tall=b.bottom-b.top
-   const desired=h*1.76*(Number(pref.scale)||100)/100/model.internalModel.height
-   // Preserve the normal portrait framing of tall characters. Fit compact
-   // forms and extra-wide accessories without cutting off the head or sides.
-   const compact=tall/span<1.55
-   const scale=Math.min(desired,(width-2*pad)/span,compact?(height-2*pad)/tall:Infinity)
-   if(!(scale>0))return
-   model.scale.set(scale)
-   const x=Math.max(pad-b.left*scale,Math.min(cx,width-pad-b.right*scale))
-   const y=compact?(height-tall*scale)/2-b.top*scale:Math.max(top-h*.065,pad-b.top*scale)
-   model.position.set(x,y)
+ const zoom=(Number(pref.scale)||100)/100
+ const shift=w*(Number(pref.shift)||0)/100
+ const center=left+w*.5
+ if(host.classList?.contains('live2dArea')){
+   // Keep the original tap rectangle. An oversized canvas must paint
+   // behind #favoriteChara and #etcMenu (lowest control z-index 10).
+   host.style.setProperty('z-index','1','important')
  }
- place(actor,center-dx)
- if(partner)place(partner,center+dx)
+ for(const [i,model] of [actor,partner].entries()){
+   if(!model)continue
+   const [x,y]=mgPosition7113(info,!!partner,i,center+(partner?180:0),height/2)
+   mgPlace7113(model,width,height,x+shift,y,zoom)
+ }
 }

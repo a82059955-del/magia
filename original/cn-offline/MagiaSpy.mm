@@ -60,6 +60,14 @@ static BOOL localIndex(NSURL *url) {
 }
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)nav {
     [self note:@"finish" view:view error:nil];
+    if (localIndex(view.URL) && view.window) {
+        CGRect rect=[view convertRect:view.bounds toView:view.window];
+        CGSize screen=view.window.bounds.size;
+        magiaStage(@"web",@"viewport7113",YES,[NSString stringWithFormat:
+            @"window=%.1fx%.1f view=%.1f,%.1f,%.1fx%.1f bottom=%.1f inset=%.1f",
+            screen.width,screen.height,rect.origin.x,rect.origin.y,rect.size.width,rect.size.height,
+            screen.height-CGRectGetMaxY(rect),view.scrollView.adjustedContentInset.bottom]);
+    }
     if ([self.original respondsToSelector:_cmd]) [self.original webView:view didFinishNavigation:nav];
 }
 - (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
@@ -806,6 +814,8 @@ static WKNavigation *spyLoadRequest(id self, SEL sel, NSURLRequest *req) {
     mgwin61::configure(nullptr);
     @synchronized([MagiaVisibility15 class]) { ++questEpoch37; questID32=nil; slotsLive33=mirror60=viewing60=draining60=eventMenu64=NO; }
     session46(0);
+    // The local game is already inside CN's aspect-fitted GL view.
+    view.scrollView.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
     questView=view;
     installWebProbe(view);
     WKNavigation *navigation=realLoadRequest(self,sel,local);

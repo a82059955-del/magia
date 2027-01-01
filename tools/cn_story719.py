@@ -64,7 +64,9 @@ def apply(image):
 
 def stage(game):
     image = previous(game)
+    from cn_viewport7113 import apply_frame
     apply(image)
+    apply_frame(image)
     return image
 
 

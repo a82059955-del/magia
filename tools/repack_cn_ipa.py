@@ -105,6 +105,14 @@ def stage_pages(web):
     stage_gacha7110(web)
     from cn_announce7112 import stage_announce7112
     stage_announce7112(web)
+    from cn_viewport7113 import stage_viewport7113
+    from cn_actors7113 import stage_actors7113
+    from cn_movies7113 import stage_movies7113
+    from cn_locale7113 import stage_locale7113
+    stage_viewport7113(web)
+    stage_actors7113(web)
+    stage_movies7113(web)
+    stage_locale7113(web)
 
 
 def main():

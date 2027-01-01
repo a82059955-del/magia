@@ -71,8 +71,7 @@ OBSERVE = r"""
   }
   for(const name of ['animationend','webkitAnimationEnd','webkitanimationend'])addEventListener(name,end,true)
 
-  // Measure both rendered widths relative to the 1024px container so this also
-  // works on the iOS 1280px viewport with a scaled #baseContainer.
+  // Measure both rendered widths relative to the 1024px game container.
   function frame(){
     requestAnimationFrame(frame)
     const p=window.probe, root=document.querySelector('#PatrolCutin')
@@ -211,7 +210,7 @@ def run(web):
             page.wait_for_function("qa715.api.some(([p,s])=>p.endsWith('/read/announcement')&&s===200)")
             page.locator('.announceClose').tap(timeout=6000)
             page.wait_for_selector('.announcementPopup', state='detached')
-            assert page.evaluate("require('backboneCommon').ua.ios && innerWidth===1280")
+            assert page.evaluate("require('backboneCommon').ua.ios && innerWidth===1024")
             page.set_default_timeout(15000)
             page.evaluate(OBSERVE)
             exercise(page, 'leave')

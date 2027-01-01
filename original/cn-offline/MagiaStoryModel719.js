@@ -255,7 +255,8 @@
      }
      for(const i of eyes)params[i]*=o.eyeClose===1?0:blink
      for(const i of lips){
-       if(finite(o.mouth))params[i]=o.mouth
+       if(o.lipSynch===0)params[i]=0
+       else if(finite(o.mouth))params[i]=o.mouth
        else if(voice!==null)params[i]+=voice
      }
      set('ParamCheek',o.cheek)
@@ -267,6 +268,26 @@
      model.update()
      return model
    }
+ }
+ // Read the same logical extents as the Pixi renderer, once in the
+ // idle pose. Later facial expressions must not move the sprite pivot.
+ function frameForStory(model,spec,readJson){
+   let params
+   try{params=parse(readJson('params.json'))}catch(_){}
+   const d=model.drawables,c=model.canvasinfo
+   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+   for(let i=0;i<d.count;i++){
+     if(d.opacities[i]<=0)continue
+     const p=d.vertexPositions[i]
+     for(let j=0;j<p.length;j+=2){
+       const x=p[j]*c.PixelsPerUnit,y=c.CanvasOriginY-p[j+1]*c.PixelsPerUnit
+       left=Math.min(left,x);right=Math.max(right,x)
+       top=Math.min(top,y);bottom=Math.max(bottom,y)
+     }
+   }
+   const bounds=right>left&&bottom>top?{left,right,top,bottom}:
+     {left:0,right:c.CanvasWidth,top:0,bottom:c.CanvasHeight}
+   return mgFrame7113(1024,576,c.CanvasWidth,c.CanvasHeight,bounds,params,spec.HitAreas&&spec.HitAreas.length,1)
  }
  root.mgStoryModel719=function(core,bytes,json,readJson){
    const spec=parse(json)
@@ -290,7 +311,7 @@
      if(!model)throw Error('Cannot allocate story model')
      sample=prepare(core,model,spec,readJson)
      sample(0,{})
-     return {get model(){return model},step(dt,o){return sample?sample(dt,o):null},release}
+     return {frame:frameForStory(model,spec,readJson),get model(){return model},step(dt,o){return sample?sample(dt,o):null},release}
    }catch(error){
      // Even a rejected allocation can have grown the shared heap.
      heaps.delete(core)
@@ -365,3 +386,23 @@
    }
  }
 })(typeof globalThis==='object'?globalThis:this)
+
+// Shared with the Web renderer by stage_actors7113. CN92 LAppView::draw
+// and Android LAppViewCustom::onDraw call SetWidth on a two-unit canvas.
+// The result is relative to the scene node, never to its touch rectangle.
+function mgFrame7113(width,height,mw,mh,b,params,hitAreas,zoom){
+ const valid=params&&Number.isFinite(params.height)&&Math.abs(params.height)<=576
+ const factor=valid&&Number.isFinite(params.modelScale)&&params.modelScale>=.2&&params.modelScale<=3?
+     params.modelScale:1.3
+ const pad=height*.025,span=b.right-b.left,tall=b.bottom-b.top
+ let scale=width*factor*zoom/(2*mw)
+ // Incomplete old imports can lack the sidecar. Only fit a short
+ // stand-in with no hit areas. Never zoom out a portrait to fit wings.
+ const compact=!valid&&!hitAreas&&tall<=span
+ if(compact)scale=Math.min(scale,(height-pad*2)/tall,(width-pad*2)/span)
+ if(!Number.isFinite(scale)||scale<=0)return null
+ const top=compact?-(b.bottom+b.top)*scale/2:-(valid?params.height:-70)-mh*scale/2
+ // Authored positions can put a hat or wings above the view. Aligning
+ // those edges would erase height differences between the actors.
+ return {scale,top:valid?top:Math.max(top,pad-height/2-b.top*scale)}
+}

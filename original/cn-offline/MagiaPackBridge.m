@@ -228,6 +228,27 @@ static id packRequest(NSDictionary *body) {
             magiaStage(@"resource",@"native_art22",paths!=nil,[NSString stringWithFormat:@"mini=%d id=%@ effects=%lu",mini,ident?:@"-",(unsigned long)paths.count]);
         return @(paths!=nil);
     }
+    if ([key isEqual:@"21"] && [op isEqual:@"archiveMovie7113"]) {
+        // A cleared chapter unlocks the button even if the optional USM
+        // isn't installed. Only accept quality variants of this exact file.
+        NSString *name=body[@"name"];
+        NSArray *movies=@[@"op_movie.usm",@"102005_epilogue.usm",@"102005_epilogue_mn.usm",
+                          @"op_movie2.usm",@"103305_epilogue.usm"];
+        if (![name isKindOfClass:NSString.class] || ![movies containsObject:name]) return nil;
+        for (NSString *quality in @[@"",@"high/",@"low/"]) {
+            NSString *path=[NSString stringWithFormat:@"resource/movie/other/%@%@",quality,name];
+            int fd=magiaResourceOpen(path.UTF8String);
+            if (fd<0) continue;
+            BOOL valid=mg34usm(fd);
+            close(fd);
+            if (valid) {
+                if (MG_DIAGNOSTICS56) magiaStage(@"resource",@"archive_movie7113",YES,path);
+                return path;
+            }
+        }
+        magiaStage(@"resource",@"archive_movie7113",NO,name);
+        return @"";
+    }
     if ([key isEqual:@"21"] && [op isEqual:@"opening"]) {
         const char *file="resource/movie/other/op_movie3.usm";
         int fd=-1;

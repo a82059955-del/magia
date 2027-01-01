@@ -28,7 +28,7 @@ def check(path):
     assert code + 20 + (original & 0x03ffffff)*4 == story.SPRITE
     methods = unpack_from('<34Q', after, 0xf9a0b8)
     for index, offset in {14:0x22530c, 15:0x225374, 16:0x225644, 17:0x225728,
-                          18:0x225790, 19:0x2257f4, 20:0x225850,
+                          18:0x225790, 19:0x2257f4, 20:0x225850, 21:0x2258a4,
                           25:0x2259dc, 27:0x225ad0, 28:0x225b2c, 31:0x225900}.items():
         assert methods[index] == BASE+offset
     # Both nested voice variants dispatch through the actor's slot 27.

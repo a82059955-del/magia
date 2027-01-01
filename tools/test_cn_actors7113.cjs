@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// node tools/test_cn_actors7113.cjs <staged www/magica>
+'use strict'
+const assert=require('node:assert/strict'),vm=require('node:vm')
+const fs=require('node:fs'),path=require('node:path')
+const read=p=>fs.readFileSync(path.join(process.argv[2],p),'utf8')
+const source=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')
+const entry=read('entry.js'),ranges=JSON.parse(read('collection/ranges.json'))
+const until=(from,to)=>{
+ const a=entry.indexOf(from),b=entry.indexOf(to,a)
+ assert(a>=0&&b>a,from)
+ return entry.slice(a,b)
+}
+const noop=()=>{},style=()=>({setProperty(k,v){this[k]=v}})
+const stage={clientWidth:1024,clientHeight:576}
+const timers=new Map(),seen=[],actors=new Map()
+let serial=0,canvas,full=false
+const panel=()=>({...stage,style:style(),isConnected:true,remove(){this.isConnected=false},
+ querySelector:()=>({dataset:{},append:noop,querySelectorAll:()=>[]})})
+const host={...stage,classList:{contains:()=>full},prepend:noop}
+const c=vm.createContext({console,URL,devicePixelRatio:1,performance:{now:()=>0},
+ location:{hash:'#/CharaCollection',origin:'http://local'},route:()=> 'CharaCollection',
+ document:{getElementById:()=>host,createElement:panel},
+ addEventListener:noop,removeEventListener:noop,clearTimeout:n=>timers.delete(n),
+ setTimeout(fn,ms){timers.set(++serial,{fn,ms});return serial},
+ mgVoice:{play:noop,stop:noop},mgLines:{},mgLocalModels:new Set(),
+ mgPatchedModels43:new Set(['210400','210402','101152','130200','210300']),
+ async advLoad(url){
+   seen.push(url)
+   const id=/\/(\d{6})\/params.json$/.exec(url)?.[1]
+   // Deliberately distinct test values; the large imported pack is optional.
+   if(id)return {ok:id==='101152'||id==='130200'&&url.includes('/live2d/'),
+    json:()=>({modelScale:id==='101152'?1.2:1.3,height:-130})}
+   const key=/\/(\d{6})\.json$/.exec(url)?.[1]
+   return {ok:!!key,json:()=>JSON.parse(read('talk/general42/'+key+'.json'))}
+ },
+ PIXI:{live2d:{config:{}},Application:class{
+   constructor(){
+     canvas=this
+     this.stage={children:[],addChild(v){this.children.push(v)},
+       addChildAt(v,i){this.children.splice(i,0,v)}}
+     this.view={style:style()};this.renderer={resize:noop}
+   }
+   start(){} stop(){} destroy(){}
+ }}
+})
+c.window=c
+vm.runInContext(until('const mgCharacter38=', 'async function homeModel38'),c)
+vm.runInContext(until('function makeAdvStage(panel,card)', ';(function(){'),c)
+vm.runInContext(until(' let scene,serial=0',' function visible(rows,now,os)'),c)
+c.mgPages38.show=noop
+const params=id=>c.mgParams7113('http://local/magica/home/'+id+'/model.model3.json')
+function actor(id){
+ const refs=ranges[id][0],mouth=[]
+ const a={outfit:id,mouth,poses:[],anchor:{set:noop},position:{set(x,y){this.x=x;this.y=y}},
+   scale:{set(n){this.value=n}},destroy(){this.destroyed=true},expression:noop,
+   motion(group,i){this.poses.push(refs.FileReferences.Motions[group][i].File)},
+   internalModel:{width:2400,height:3100,settings:{json:refs},
+     on(name,fn){if(name==='beforeModelUpdate')a.tick=fn},
+     coreModel:{getParameterIndex:id=>id==='ParamMouthOpenY'?0:1,
+       getParameterCount:()=>1,setParameterValueByIndex:(i,n)=>mouth.push(n)}}}
+ actors.set(id,a);return a
+}
+c.mgLoad44=async url=>actor(url.split('/').at(-2))
+const cue='vo_char_2104_00_01'
+c.mgLines[cue]=['x','',0]
+const flush=()=>new Promise(resolve=>setImmediate(resolve))
+async function advance(ms){
+ for(const [key,timer] of [...timers])if(timer.ms===ms){timers.delete(key);timer.fn()}
+ await flush()
+}
+function checkRealMocs(){
+ const ctx=vm.createContext({globalThis:undefined,WebAssembly:undefined,console:undefined},
+                            {microtaskMode:'afterEvaluate'})
+ for(const file of ['original/cn-offline/MagiaStoryModel719.js','Vendor/core.js'])
+   vm.runInContext(source(file),ctx)
+ for(const id of ['100100','100102','100201','101405','101450','200100']){
+   const dir='home/'+id+'/',json=JSON.parse(read(dir+'model.model3.json'))
+   const bytes=fs.readFileSync(path.join(process.argv[2],dir,'model.moc3'))
+   const sidecar={height:-80,modelScale:1.3}
+   const native=ctx.mgStoryModel719(ctx.Live2DCubismCore,bytes,json,
+      file=>file==='params.json'?JSON.stringify(sidecar):read(dir+file))
+   const {drawables:d,canvasinfo:b}=native.model
+   const a=actor('101152')
+   a.params7113=sidecar
+   a.internalModel={width:b.CanvasWidth,height:b.CanvasHeight,settings:{json},
+     localTransform:{a:1,d:1,tx:0,ty:0},
+     coreModel:{getDrawableCount:()=>d.count,getDrawableOpacity:i=>d.opacities[i]},
+     getDrawableVertices:i=>Array.from(d.vertexPositions[i],(n,j)=>j%2?
+       b.CanvasOriginY-n*b.PixelsPerUnit:b.CanvasOriginX+n*b.PixelsPerUnit)}
+   c.mgPlace7113(a,1024,576,380,288)
+   assert.equal(a.scale.value,native.frame.scale)
+   assert(Math.abs(a.position.y-288-native.frame.top)<.0001)
+   assert.equal(a.position.y,288-sidecar.height-b.CanvasHeight*a.scale.value/2)
+   const ids=native.model.parameters.ids,values=new Map()
+   const model={coreModel:{getModel:()=>native.model,getParameterCount:()=>ids.length,
+     getParameterIndex:name=>ids.indexOf(name),setParameterValueByIndex:(i,v)=>values.set(ids[i],v)},
+     on(_key,fn){fn()}}
+   c.mgPages38.bindPose7113(model,()=>({cheek:-1,soulGem:1}))
+   assert.equal(values.get('ParamCheek'),-1)
+   if(ids.includes('ParamSoulgem'))assert.equal(values.get('ParamSoulgem'),1)
+   native.step(0,{mouth:1,lipSynch:0})
+   assert.equal(native.model.parameters.values[ids.indexOf('ParamMouthOpenY')],0)
+   native.release()
+ }
+}
+;(async()=>{
+ for(const id of ['101152','130200','210300','210400','210402']){
+   assert(ranges[id][0].FileReferences.Motions.Idle.length)
+   assert(source('docs/resource-catalog/ios-resource-call-list.txt').includes('/live2d_v4/'+id+'/params.json'))
+ }
+ // A solo companion uses a shared bank. Only its own motions survive,
+ // even when the final row in the real script contains just the lead.
+ const solo=[]
+ await c.mgPages38.animate('vo_char_1102_00_01','110202',frame=>{
+   assert.equal(String(frame.id),'110202')
+   if(Number.isInteger(frame.motion))solo.push(frame.motion)
+ },false)
+ for(let i=0;timers.size&&i<10;i++)await advance([...timers.values()][0].ms)
+ assert.deepEqual(solo,[1,100,300,0])
+ c.mgPages38.cancelMotion()
+ const kaede=actor('101152'),yachiyo=actor('130200')
+ kaede.params7113=await params('101152')
+ yachiyo.params7113=await params('130200')
+ assert.equal(await params('210300'),undefined)
+ const requests=seen.length
+ assert.equal(await params('../000'),undefined);assert.equal(seen.length,requests)
+ assert.equal(yachiyo.params7113.modelScale,1.3)
+ assert.equal(kaede.params7113.modelScale,1.2)
+ const tap={clientWidth:480,clientHeight:516,offsetLeft:110,offsetTop:60,
+   offsetParent:stage,style:style(),classList:{contains:s=>s==='live2dArea'}}
+ const app={view:{style:style()},renderer:{resize(w,h){app.size=[w,h]}}}
+ c.mgLayout45(tap,app,kaede,null,{x:380,y:288})
+ assert.deepEqual(app.size,[1024,576]);assert.equal(app.view.style.top,'-60px')
+ assert.equal(app.view.style.left,'-110px');assert.equal(tap.style['z-index'],'1')
+ assert.equal(kaede.position.x,380)
+ assert.equal(kaede.scale.value,1024*1.2/4800)
+ const size=kaede.scale.value
+ tap.clientHeight=420;tap.offsetTop=156
+ c.mgLayout45(tap,app,kaede,null,{x:380,y:288})
+ assert.equal(kaede.scale.value,size)
+ c.mgLayout45(tap,app,kaede,yachiyo,{x:540,y:288,subX:-60,subY:0})
+ assert.equal(kaede.position.x,244);assert.equal(yachiyo.position.x,480)
+ const earlier=yachiyo.position.y
+ c.mgLayout45(tap,app,kaede,yachiyo,{x:812,y:168,subX:-300,subY:240})
+ assert.equal(yachiyo.position.x,512);assert.equal(yachiyo.position.y,earlier+120)
+ for(const [fullscreen,x,subX,left,right] of [[false,400,-80,104,320],[true,692,-60,396,632]]){
+   full=fullscreen
+   const data={id:'210400',subId:210402,x,y:288,subX,subY:0,key:cue}
+   assert(c.command('game:311,'+JSON.stringify(data)))
+   await flush();await advance(95)
+   const [b,a]=canvas.stage.children
+   assert.equal(a.outfit,'210400');assert.equal(b.outfit,'210402')
+   assert.equal(a.position.x,left);assert.equal(b.position.x,right)
+   assert.equal(a.alpha,1);assert.equal(b.alpha,1)
+   a.tick();b.tick()
+   assert.deepEqual(a.mouth,[]);assert.deepEqual(b.mouth,[0])
+   assert.match(a.poses[0],/motion_100/)
+   await advance(4900)
+   a.tick();b.tick()
+   assert.deepEqual(a.mouth,[0]);assert.deepEqual(b.mouth,[0])
+   assert.match(b.poses.at(-1),/motion_200/)
+   c.mgPages38.cancelMotion()
+   a.tick();assert.deepEqual(a.mouth,[0])
+   c.command('game:312')
+   assert(a.destroyed&&b.destroyed)
+ }
+ const viewer=read('collection.js')
+ const scope={engine:app,actor:kaede,mgTalk:{pref:{}},$:()=>stage,full:false}
+ const js=viewer.slice(viewer.indexOf('const mgBounds45='),viewer.indexOf('function clear()'))
+ vm.runInNewContext(js+';layout()',scope)
+ assert.equal(kaede.scale.value,size)
+ scope.full=true
+ scope.layout()
+ assert.equal(kaede.scale.value,Math.min(1024/2400,576/3100)*.95)
+ checkRealMocs()
+ console.log('V71.13 actor checks passed: sidecars, CN positions, dual voices, fullscreen and 6 Web/story model frames')
+})().catch(error=>{console.error(error);process.exitCode=1})
