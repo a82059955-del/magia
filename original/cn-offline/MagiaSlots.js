@@ -209,6 +209,33 @@ async function slots33(P,catalog,send,legacy,now=Date.now){
      idle(p)
      if(obj.result48)fail('请先进入游戏处理上次结算')
    }
+   if(action==='editorOpen711'||action==='editorApply711'){
+     require('./ordinary-gacha').assertHistoryMaintenanceIdle(p)
+     if(Object.values(p.eventBranchState||{}).some(r=>r?.pending))fail('请先完成分支剧情')
+     if(action==='editorOpen711'){
+       const preset=item.template,files={'preferences.json':'{}'}
+       // Only account data is needed by the editor, not replays or preferences.
+       for(const [key,v] of translate(m,'progress',preset)){
+         if(key.startsWith('off3_'+preset+'_')||key==='off3_selected')
+           files['state/'+key+'.json']=v
+       }
+       return {slot:id,observed,revision,spec:{label:item.name,preset,files}}
+     }
+     if(id!==arg.slot||observed!==arg.observed||revision!==arg.revision)fail('存档已经变更，请重新打开编辑器')
+     const proposal=JSON.parse(arg.text)
+     validateEditor711(p,proposal,catalog)
+     idle(proposal)
+     require('./ordinary-gacha').assertHistoryMaintenanceIdle(proposal)
+     if(P.repairEditorChapters)P.repairEditorChapters(proposal,catalog)
+     store.save('progress',proposal,revision)
+     const updated=encode(m,obj)
+     const checked=read(updated)
+     if(checked.revision!==revision+1||kind(checked.p)!==item.template)fail('编辑结果无法读回')
+     values['auto_'+id]=updated
+     values['edit_'+id]=raw
+     await commit(values,next,observed,id)
+     return true
+   }
    if(action==='activity71')return activity71({arg,catalog,now,p,m,obj,store,revision,id,next,values,observed,commit,encode,read,date,fail})
    if(action==='mirror64'){
      const control=mirrorControl64(m,store,catalog,now)
@@ -530,6 +557,76 @@ async function targetPicker69(ask,rows){
    else return list[index]
  }
 }
+// Only the current account may be edited. The sidecars and outer iOS snapshot
+// never cross the editor boundary, and no application data is served over HTTP.
+function validateEditor711(p,q,c){
+ const before=p.state,s=q?.state,owner=before.gameUser.userId
+ if(!s||q.kind!==p.kind||q.formatVersion!==p.formatVersion||s.gameUser?.userId!==owner||
+    !s.user||s.user.id!==before.user.id||s.user.userId!==before.user.userId)throw Error('编辑结果不属于本档')
+ for(const key of ['contentClock','activityOverrideInitial','nativePrologue','battleSession','scene0Session']){
+   if(JSON.stringify(q[key])!==JSON.stringify(p[key]))throw Error('编辑器不能修改时间、活动选择或原生现场')
+ }
+ for(const key of ['userCardList','userCharaList','userPieceList','userDeckList','userItemList','userGiftList',
+                   'userChapterList','userSectionList','userQuestBattleList','userStatusList']){
+   if(before[key]&&!Array.isArray(s[key]))throw Error('缺少存档列表 '+key)
+   for(const r of s[key]||[])if(!r||r.userId!=null&&r.userId!==owner)throw Error('角色、编队或进度归属不一致')
+ }
+ // Four app-only item codes in the editor dictionary have no game master.
+ // Legacy imported wallets have a secondary Android balance. Editing
+ // the common balance cannot mint platform credit or leave a higher subtotal.
+ const wallet=a=>(a.userItemList||[]).find(v=>v.itemId==='MONEY')
+ const prior=wallet(before),money=wallet(s)
+ if(money&&prior&&money.environmentId===undefined&&prior.environmentId===undefined&&
+    money.iosQuantity===0&&prior.iosQuantity===0&&Number.isSafeInteger(prior.androidQuantity)&&
+    Number.isSafeInteger(money.quantity)&&money.quantity>=0&&prior.androidQuantity>=0&&prior.androidQuantity<=prior.quantity)
+   money.androidQuantity=Math.min(prior.androidQuantity,money.quantity)
+ const known=new Set((before.userItemList||[]).map(r=>r.itemId))
+ for(const r of s.userItemList||[])if(!known.has(r.itemId)&&!Object.prototype.hasOwnProperty.call(c.tables.item,r.itemId))
+   throw Error('当前版本没有此道具 '+r.itemId)
+}
+
+async function showEditor711(h,ask,send){
+ const {slot,revision,observed,spec}=await h.manage('editorOpen711')
+ const label=spec.label,frame=document.createElement('iframe')
+ frame.title='完整存档编辑器'
+ frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#161d2b;display:block'
+ let ended=false,taken=false,saving=false,accepted=false
+ await send('editorView711',{open:true})
+ try{
+   await new Promise((done,reject)=>{
+     const close=()=>{if(!saving){ended=true;done()}}
+     window.__mgEditor711=child=>{
+       if(taken||ended||child!==frame.contentWindow)return
+       taken=true
+       return {ask,close,take:()=>{
+         const data={label,preset:spec.preset,files:spec.files}
+         spec.files=null
+         return data
+       },commit:async text=>{
+         if(ended||saving||accepted)throw Error('编辑会话已结束或正在保存')
+         saving=true
+         try{
+           const v=await ask('保存完整编辑','写回「'+label+'」并替换上一次编辑前备份？手动备份保持不变。',['取消','保存'])
+           if(ended||v.index!==1)return false
+           accepted=await h.manage('editorApply711',{slot,observed,revision,text})
+           return accepted
+         }finally{saving=false}
+       }}
+     }
+     frame.onload=()=>{if(!taken&&!ended)reject(Error('编辑器载入失败，原档未修改'))}
+     frame.onerror=()=>reject(Error('无法读取编辑器，原档未修改'))
+     frame.src='/magica/editor711/index.html'
+     document.body.appendChild(frame)
+   })
+ }finally{
+   ended=true
+   delete window.__mgEditor711
+   frame.remove()
+   await send('editorView711',{open:false})
+ }
+ return accepted
+}
+
 async function editor69(h,ask,catalog,p){
  const actions=['name','comment','riche','item','gift','status','card','spirit','piece']
  const labels=['玩家名称','个人介绍','诅咒芯片 (CC)','道具和货币','强化素材','AP 和 BP','角色等级与基础属性','角色精神强化属性','记忆结晶养成与属性']
@@ -754,7 +851,14 @@ async function launchSlots33(P,catalog){
        }
        case 3:{
          const v=await ask('管理存档',intro,['新建独立存档','复制当前存档','重命名','重置当前档案','恢复重置前备份','手动备份','恢复手动备份','存档编辑器','清理抽卡记录','助战设置','删除当前存档','返回'])
-         if(v.index===7){await editor69(h,ask,catalog,p);break}
+         if(v.index===7){
+           const method=await ask('存档编辑器',cur.name+' · 保存前保留一次完整快照。',['完整编辑器','快速修改','恢复上次修改前的存档','返回'])
+           if(method.index===0)await showEditor711(h,ask,send)
+           if(method.index===1)await editor69(h,ask,catalog,p)
+           if(method.index===2&&(await ask('恢复编辑前备份','将交换整份进度，之后的游玩记录也会回退。',['取消','互换'])).index===1)
+             await h.manage('restoreEdit69')
+           break
+         }
          if(v.index===8){await cleanHistory69(h,ask,p);break}
          if(v.index===9){await supportMenu69(h,ask);break}
          if(v.index===10){

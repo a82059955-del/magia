@@ -1,5 +1,6 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import <WebKit/WebKit.h>
 #import <CommonCrypto/CommonDigest.h>
 #include <sqlite3.h>
@@ -281,6 +282,20 @@ static void menu33(WKWebView *view,NSDictionary *b,SlotReply reply,int retries){
 }
 extern "C" void magiaSlots33(WKWebView *view,NSDictionary *body,SlotReply reply){
     NSString *op=body[@"op"];
+    if([op isEqual:@"editorView711"]){
+        // The local launcher's normal game surface can still be hidden during
+        // the cold picker. Restore its exact visibility after the iframe closes.
+        static char savedVisibility;
+        NSNumber *hidden=objc_getAssociatedObject(view,&savedVisibility);
+        if([body[@"open"] isEqual:@YES]){
+            if(!hidden)objc_setAssociatedObject(view,&savedVisibility,@(view.hidden),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            view.hidden=NO;
+        }else if(hidden){
+            view.hidden=hidden.boolValue;
+            objc_setAssociatedObject(view,&savedVisibility,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        reply(@YES,nil);return;
+    }
     if([op isEqual:@"menu"]){menu33(view,body,reply,30);return;}
     if([op isEqual:@"import"]||[op isEqual:@"export"]){
         if(picker33){reply(nil,@"已有存档操作进行中");return;}

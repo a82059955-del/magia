@@ -73,6 +73,12 @@ def stage_pages(web):
     stage_slots69(web)
     stage_special70(web)
     stage_history71(web)
+    from cn_raids713 import stage_raids713
+    from cn_finale712 import stage_finale712
+    from cn_editor711 import stage_editor711
+    stage_raids713(web)
+    stage_finale712(web)
+    stage_editor711(web)
 
 
 def main():

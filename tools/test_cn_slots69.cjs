@@ -107,7 +107,7 @@ async function play(){
   assert.equal((await h.support()).peers().length,1)
   console.log('V69 self and peer support through the real session, per-slot mode switch passed')
   const manage=['本地游玩','管理存档']
-  await launch(manage,['管理存档','存档编辑器'],['存档编辑器','玩家名称'],['玩家名称','保存','新昵称'],['本地游玩','进入游戏'])
+  await launch(manage,['管理存档','存档编辑器'],['存档编辑器','快速修改'],['存档编辑器','玩家名称'],['玩家名称','保存','新昵称'],['本地游玩','进入游戏'])
   h=await boot()
   assert.equal((await h.profile()).state.user.loginName,'新昵称')
   const edit=arg=>h.manage('edit69',arg)

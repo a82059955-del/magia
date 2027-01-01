@@ -44,6 +44,26 @@ def stage_history71(web):
     script = once(script, "/* WINDOWS71 */{}", json.dumps(windows71(source), separators=(",", ":")))
     if source.count("await chooseHistory71(h,ask,catalog,p)") != 1 or "function activity71(" in source:
         raise ValueError("V71 needs the current unstaged launcher")
+    # After 1027 has created rows, normal quest pages refresh shared lists.
+    # A 1.8.9 full projection otherwise fails with missing_master_section_502703
+    # or missing_master_questBattle_5027011. Expose only the owned row's static
+    # display data. Do not attach a combat catalog or change admission or saves.
+    marker = "function hydrate(key, value, catalog, archivedOwner, formationRead, homeRow, missionProfile) {"
+    source = once(source, marker, """var displayTables714;
+  function displayMaster714(master,id){
+    if(!displayTables714){
+      var empty={tables:{section:{},questBattle:{}}};
+      var early=eventAccomplishSelection.story1027.bind(empty,false);
+      displayTables714=threeAccomplish.bind(early,null).tables;
+    }
+    return displayTables714[master][id];
+  }
+  """ + marker)
+    marker = "if (!definition) throw Error('missing_master_' + master + '_' + id);"
+    source = once(source, marker, """if(!definition && archivedOwner && row.userId===archivedOwner &&
+          (master==='questBattle'||master==='section') && Number.isSafeInteger(id))
+        definition=displayMaster714(master,id);
+      """ + marker)
     marker = "async function run(){"
     path.write_text(once(source, marker, script + "\n" + marker), encoding="utf8")
 
@@ -52,7 +72,10 @@ def verify_flow71(ipa, prefix):
     """Verify the actual files in the IPA, including incremental builds."""
     checks = {
         "engine.js": (
-            "function tutorial68(", "function register68(", "function editProfile69(",
+            "function displayMaster714(",
+            "function showEditor711(", "function validateEditor711(", "function playGlass712(",
+            "function projectRaid713(", "function bindRaid713(", "function tutorial68(",
+             "function register68(", "function editProfile69(",
             "function supportMenu69(", "window.__mgSupport69=await h.support()",
             "localQuestSupportPeers:local69.peers", "function survival70(",
             "function activity71(", "function chooseHistory71(", "await chooseHistory71(h,ask,catalog,p)",
@@ -62,8 +85,8 @@ def verify_flow71(ipa, prefix):
         "js/util/TutorialUtil.js": ("function saveStep68(",),
         "js/formation/FormationQuest.js": ("window.__mgFormation70?.(",),
         "js/formation/DeckFormationUtil.js": ("window.__mgFormation70?.(",),
-        "js/quest/secondPartLast/Router.js": ("当前国服引擎缺少前置镜战场景",),
-        "js/collection/StoryCollection.js": ("当前国服引擎缺少前置镜战场景",),
+        "js/quest/secondPartLast/Router.js": ("function route712(",),
+        "js/collection/StoryCollection.js": ("window.iosGame.glass712(true,h)",),
         "js/quest/puellaHistoria/MirrorPartsView.js": ("open70:function(",),
         "template/quest/puellaHistoria/MirrorParts.html": ("mgMirror70",),
     }
@@ -74,6 +97,8 @@ def verify_flow71(ipa, prefix):
         content = ipa.read(prefix + path).decode("utf8")
         if "/* WINDOWS71 */" in content or any(content.count(m) != 1 for m in markers):
             raise ValueError("Missing or duplicated V71 patch in " + path)
+    from cn_editor711 import verify_editor711
+    verify_editor711(ipa, prefix)
     opening = prefix.split("offline-web/")[0] + "resource/image_native/scene/quest/prologueBattle3.json"
     if opening in ipa.NameToInfo:
         from cn_tutorial68 import repair_opening68

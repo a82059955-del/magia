@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-71.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-71.4-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -33,6 +33,7 @@ fi
 base51="${4:-${MG_BASE51:-}}"
 if [[ -n "$base51" && "$base51" != /* ]]; then base51="$PWD/$base51"; fi
 if [[ -n "${MG_PREVIOUS51:-}" && "$MG_PREVIOUS51" != /* ]]; then export MG_PREVIOUS51="$PWD/$MG_PREVIOUS51"; fi
+if [[ -n "${MG_EDITOR711_SOURCE:-}" && "$MG_EDITOR711_SOURCE" != /* ]]; then export MG_EDITOR711_SOURCE="$PWD/$MG_EDITOR711_SOURCE"; fi
 cd build/cn-offline
 case "$mode" in
   full) ;;

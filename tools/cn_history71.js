@@ -114,6 +114,12 @@ async function chooseHistory71(h,ask,catalog,p){
    if(!row)return
    const gate=[1053,1198].includes(row.id)&&!require('./historical-raids').gate(p,catalog,row.id)
    const note=gate?'\n尚未满足主线前置条件。切换日期不会跳过前置关卡。':
+     row.id===1015?'\n本期仅可回顾地图和已有进度，不能出击。':
+     row.id===1019?'\n可回顾活动与已有进度，不能出击。完成教学的新号档首次进入时可看片头。':
+     [1008,1023,1061,1063,1065,1072,1101,1129].includes(row.id)?'\n本期仅收录首个区域的首战。其他区域可按存档进度回顾。':
+     row.id===1109?'\n本期收录前两个区域的首战。后续区域可按存档进度回顾。':
+     row.id===1096?'\n本期收录第 1 章区域 1、2 的首战和第 2 章区域 1 的三档难度。':
+     row.kind==='单人讨伐'?'\n请从主页活动横幅进入。关卡按档案时间、剧情和区域目标开放，部分仅供回顾。':
      row.archive?'\n历史关卡按已收录的地图和本档进度开放，部分仅供回顾。':''
    const dates=row.last>row.first?['first','last']:['first']
    const ok=await ask(row.name,row.kind+' · '+row.id+'\n将开启普通活动并修改本档时间。已有进度、镜界、特殊活动和指定商店保留。'+note,

@@ -110,8 +110,17 @@ enum {
     MG_WEB_NORMAL64=sizeof mgWebPrefixes27/sizeof *mgWebPrefixes27,
     MG_WEB_COUNT64=MG_WEB_NORMAL64+sizeof mgFrontendParents64/sizeof *mgFrontendParents64
 };
+// Read only the matching scene config and its three sprite sheets from
+// the user's imported base packs. Do not expose the rest of scene/quest.
+static inline int mgGlassRules712(const char *path){
+    return path&&!strcmp(path,"resource/image_native/scene/quest/chapter2_battle.json");
+}
 static inline int mgWebImage27(const char *path){
     if(!mgResourceAllowed(path))return 0;
+    if(mgGlassRules712(path)||
+       !strcmp(path,"resource/image_native/effect/story/bg_mirror_battle0.png")||
+       !strcmp(path,"resource/image_native/effect/story/boss_mirror_battle0.png")||
+       !strcmp(path,"resource/image_native/effect/story/marker_mirror_battle0.png"))return 1;
     if(!strncmp(path,"resource/image_web/",19))return 1;
     const char *ext=strrchr(path,'.');
     return !strncmp(path,"resource/image_native/bg/",25)&&ext&&
@@ -137,7 +146,12 @@ static inline int mgWebPath64(const char *root,unsigned slot,const char *path,in
         fd=mgOpenOwnedDir(pack,rel,directory);
     }
     off_t size=0;
-    if(fd>=0&&!directory&&!mgCheckFile(fd,NULL,&size)){close(fd);return -1;}
+    if(fd>=0&&!directory&&mgGlassRules712(path)){
+        struct stat st;
+        char start;
+        if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<2||st.st_size>16384||
+           pread(fd,&start,1,0)!=1||start!='{'){close(fd);return -1;}
+    }else if(fd>=0&&!directory&&!mgCheckFile(fd,NULL,&size)){close(fd);return -1;}
     return fd;
 }
 static inline int mgWebOpen27(const char *root,unsigned slot,const char *path){
