@@ -47,6 +47,10 @@ def files(archive, prefix=''):
         raise ValueError('Android editor data differs from 1.8.9')
 
 
+def editor_cache711():
+    return Path(os.environ.get('MG_EDITOR711_CACHE', HERE.parent / 'build/cn-offline' / ('.editor-' + VERSION + '.zip')))
+
+
 def prepare(cache):
     cache.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
@@ -55,8 +59,9 @@ def prepare(cache):
         if supplied:
             src = Path(supplied).expanduser()
         else:
-            src = next((d / n for d in (Path.cwd(), Path.home() / 'Downloads')
-                        for n in (APK, SOURCE) if (d / n).is_file()), None)
+            # A single verified release ZIP supplies both cold caches.
+            from cn_assets715 import shared_source715
+            src = shared_source715(root, cache)
             if not src:
                 src = root / APK
                 print('Fetching Android 1.8.9 editor once. Offline build: MG_EDITOR711_SOURCE=/path/to/APK-or-source.zip', flush=True)
@@ -89,7 +94,7 @@ def mobile_app(source):
 
 def stage_editor711(web):
     from editor_patch711 import adapt_session711
-    cache = Path(os.environ.get('MG_EDITOR711_CACHE', HERE.parent / 'build/cn-offline' / ('.editor-' + VERSION + '.zip')))
+    cache = editor_cache711()
     if not cache.exists():
         prepare(cache)
     dest = Path(web) / 'editor711'

@@ -103,9 +103,17 @@
   const s = {open:0,loaded:0,failed:0,errors:0,rejections:0,line:0,col:0,file:0,
     amd:0,module:0,wrapped:0,commands:0,show:0,hide:0,last:0,dom:0,alias:0};
   const bit = name => 1 << modules.indexOf(name);
+  // Preserve file IDs 1..16. WebKit may report an empty source for a
+  // template. Record the active screen separately, never a URL or query.
+  const screens715=['MyPage','EventAccomplishTop','EventAccomplishEnemyDetail','EventAccomplishDeck',
+    'EventSingleRaidTop','EventDailyTowerTop','EventTowerTop','EventTrainingTop','EventTrainingCharaSelect',
+    'EventBranchTop','EventStoryRaidTop','EventPuellaRaidTop','EventWalpurgisRaidTop','EventWitchTopPage',
+    'EventAprilFoolTop','QuestBackground','QuestResult','ShopTop','MissionTop'];
+  const sources715=files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js','QuestBattleSelect.js','QuestListPartsView.js','QuestUtil.js','CreateModel.js','backboneCommon.js','GachaAnimation.js'],
+    screens715.slice(1).map(page=>page+'.js'),['GlobalMenuView.js','ItemImgPartsView.js','QuestResultView.js']);
   function fileId(path) {
     const name=String(path || '').split(/[?#]/)[0].split('/').pop();
-    return files.concat(['entry.js','engine.js','router.js','MyPage.js','nativeCommand.js','QuestBattleSelect.js','QuestListPartsView.js','QuestUtil.js','CreateModel.js','backboneCommon.js','GachaAnimation.js']).indexOf(name)+1;
+    return sources715.indexOf(name)+1;
   }
   // Keep the startup bitmask and its ordinals intact. Additional module
   // IDs are diagnostic only. Unknown IDs (including generated URLs) are 0.
@@ -182,7 +190,8 @@
       const type=name || (e.error!=null ? 7 : /^Script error[.]?$/i.test(e.message||'') ? 8 :
         !e.message ? 9 : /^(?:Uncaught )?SyntaxError:/.test(e.message) ? 10 : 11)
       handlers().mgTrace17.postMessage({kind:'exception21',file:fileId(e.filename),line:e.lineno|0,
-        col:e.colno|0,type,step:window.__mgQuestStep21|0})
+        col:e.colno|0,type,step:window.__mgQuestStep21|0,
+        screen:screens715.indexOf(String(window.location?.hash||'').split(/[/?]/)[1])+1})
       noteResultError52(type);
     }catch(_){}
     if (++s.errors===1) {

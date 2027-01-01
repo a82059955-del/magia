@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The archive supplies sections, often without a server pointId, pointList or
+// native atlas. Never pass section IDs / screen measurements to scene 381.
+// Reuse EventSingleRaidTop's own template, styles and web-map button classes.
+function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
+  const doc = root.ownerDocument, id = cap.eventId;
+  const find = s => root.querySelector(s);
+  const owner = find('.rover, .menu, .rworld-scroll, .dbMap');
+  const mode = find('[data-act="mode"], [data-a="review"], .dbMode');
+  const back = find('[data-act="back"], [data-a="back"], .dbReturn');
+  const note = find('.rnote, .foot small, .dbTip');
+  const tiled = !!find('.dbWorld');
+  if (!owner || !mode || !back || !note || typeof MutationObserver === 'undefined') {
+    return {disconnect:function(){}};
+  }
+  const make = (name, cls, text) => {
+    const el = doc.createElement(name);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  const shell = make('div', 'raid715');
+  const template = make('template');
+  const stock = a.storage || {};
+  function data(list, match) {
+    const row = list && list.findWhere && list.findWhere(match);
+    return row && row.toJSON ? row.toJSON() : row;
+  }
+  const evt = (C.getPageJson().eventList || []).find(e => e.eventId === id) || data(stock.eventList, {eventId:id});
+  const shop = evt && Number.isSafeInteger(evt.shopId) && evt.shopId > 0 ? evt.shopId : null;
+  const complete = cap.points.filter(p => p && (p.state === '任务已达成' || p.done === true)).length;
+  const withLogo = [1008,1015,1023,1061,1063,1065,1072,1075,1096].includes(id);
+  template.innerHTML = f.template(R)({
+    eventMaster:{eventId:id, shopId:shop}, itemGaugeRatio:null,
+    areaCompCount:complete, pointCount:defs ? Object.keys(defs).length : 0
+  });
+  const top = template.content.querySelector('#EventSingleRaidTop');
+  const ui = s => top.querySelector(s);
+  const frame = ui('#mapWrap');
+  // Don't request nonexistent images while parsing. Some later events have
+  // only the actual StoryCollection title and no CN shop / footer artwork.
+  if (!withLogo) {
+    ui('#bottomWrap .bg').remove();
+    ui('#eventLogo img').src = '/magica/resource/image_web/event/singleraid/' + id + '/story_collection_title.png';
+    ui('#eventLogo').classList.add('title715');
+  }
+  if (!shop) ui('.shopBtn').remove();
+  top.querySelectorAll('.itemWrap').forEach(el => {
+    const item = data(stock.userItemList, {itemId:el.dataset.itemid.toUpperCase()});
+    if (!item || !Number.isSafeInteger(item.quantity)) { el.remove(); return; }
+    const meta = data(stock.itemList, {itemCode:item.itemId});
+    const label = meta && meta.name || '兑换物 ' + item.itemId.slice(-1);
+    const img = el.querySelector('img');
+    el.querySelector('.itemNum').textContent = '×' + item.quantity;
+    el.setAttribute('aria-label',label + ' ×' + item.quantity);
+    function fallback() {
+      img.replaceWith(make('span','itemName715 c_gold',label));
+    }
+    if (!withLogo && ![1102,1123,1129].includes(id) && item.itemId !== 'EVENT_SINGLERAID_1109_EXCHANGE_1') fallback();
+    else img.addEventListener('error',fallback,{once:true});
+  });
+  // Quest clears alone aren't proof of an area task clear.
+  if (!defs || cap.partial || !(cap.phase || cap.maxChapter)) ui('#areaCompleteNum').remove();
+  else ui('#areaCompleteNum').setAttribute('aria-label', '区域任务 ' + complete + '/' + Object.keys(defs).length);
+  const style = make('style');
+  style.textContent = (tiled ? T : '') + '\n' + template.content.querySelector('style').textContent + '\n' + raidMapCss715;
+  shell.append(style, top);
+  const original = Array.from(root.children).filter(el =>
+    el.matches('.rover,.menu,.foot,.rbar,.rindex,.rworld-scroll,.rnote,.rback,.dbMap,.dbMode,.dbTip,.dbReturn'));
+  const source = () => Array.from(root.querySelectorAll(
+    '.rindex .rgroup button[data-sid],.rindex .rgroup button[data-label],.index .grp button[data-area],.rworld button[data-lock],.dbMap button[data-section]'));
+  function key(el) {
+    const ds = el.dataset;
+    return ds.sid || ds.area || ds.label || ds.section || ds.lock;
+  }
+  function control(el, label, fn) {
+    el.classList.remove('linkBtn');
+    el.removeAttribute('data-href');
+    el.setAttribute('role','button');
+    el.tabIndex = 0;
+    el.setAttribute('aria-label',label);
+    el.addEventListener('click', e => { e.stopPropagation(); fn(); });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+    });
+    return el;
+  }
+  function proxy(original, label, cls) {
+    const view = make('div',cls || 'sb_gold_02 TE',label);
+    const aria = original.getAttribute('aria-label') || label;
+    control(view, aria, () => {
+      if (owner.hidden || !root.contains(original) || original.disabled || original.hidden) return;
+      original.click();
+    });
+    if (original.title) view.title = original.title;
+    return view;
+  }
+  const bar = make('div','raidNav715');
+  const home = proxy(back,'返回');
+  const archive = ui('#archiveBtn'), change = ui('#helpBtn');
+  const plus = ui('#scaleChangePlus'), minus = ui('#scaleChangeMinus'), reset = ui('#resetPosition');
+  const hint = make('div','hint715 c_white');
+  hint.setAttribute('aria-live','polite');
+  top.append(home,bar,hint);
+  home.classList.add('home715');
+  const terrain = make('div','terrain715'), world = make('div','world715');
+  const list = make('div','commonFrame1 list715');
+  const items = make('div','rows715');
+  list.append(make('h2','','关区'),items);
+  frame.appendChild(terrain);
+  terrain.appendChild(world);
+  top.appendChild(list);
+  let entries = [], previous = null, focus = null, showingList = false, zoom = 1;
+  const size = {
+    1061:[2048,4096], 1015:[1740,3429], 1075:[2560,1280], 1101:[4096,2048],
+    1065:[2600,1168], 1122:[1680,1260]
+  }[id] || (tiled ? (id === 1123 ? [4096,2048] : [2048,4096]) : [1440,780]);
+  const pad = tiled ? 0 : 540;
+  function place(x,y) {
+    frame.scrollLeft = x * zoom + pad - frame.clientWidth/2;
+    frame.scrollTop = y * zoom + pad - frame.clientHeight/2;
+  }
+  function scale(z, center) {
+    const x = (frame.scrollLeft + frame.clientWidth/2 - pad) / zoom;
+    const y = (frame.scrollTop + frame.clientHeight/2 - pad) / zoom;
+    zoom = Math.min(1.5, Math.max(0.5,z));
+    terrain.style.width = size[0] * zoom + 2*pad + 'px';
+    terrain.style.height = size[1] * zoom + 2*pad + 'px';
+    world.style.transform = 'translate(' + pad + 'px,' + pad + 'px) scale(' + zoom + ')';
+    plus.classList.toggle('off',zoom === 1.5);
+    minus.classList.toggle('off',zoom === 0.5);
+    if (center && focus) place(focus.x,focus.y);
+    else place(x,y);
+  }
+  function toggleList(open) {
+    showingList = open || !focus;
+    list.hidden = !showingList;
+    change.hidden = !focus;
+    change.textContent = showingList ? '地图' : '关区';
+    change.setAttribute('aria-label',change.textContent);
+    plus.hidden = minus.hidden = reset.hidden = showingList;
+    frame.hidden = !focus;
+  }
+  control(archive,'回看关区',() => mode.click());
+  control(change,'关区',() => toggleList(!showingList));
+  control(plus,'放大',() => scale(zoom+0.25));
+  control(minus,'缩小',() => scale(zoom-0.25));
+  control(reset,'定位',() => scale(1,true));
+  function markers() {
+    const positions = new Map();
+    // Several editions contain separate screen captures, not a joined map.
+    // Display one capture at a time and keep every section in the index.
+    const fragments = root.querySelectorAll('.dazeGraph,.crossPanel,.crossPane');
+    const first = Array.from(fragments).find(p => p.querySelector('button:not(:disabled)'));
+    const pins = first ? first.querySelectorAll('button') :
+      root.querySelectorAll('.rchart .rmarker,.rworld .rpin,.chart button,.dbWorld button[data-section]');
+    pins.forEach(pin => {
+      const x = parseFloat(pin.style.left), y = parseFloat(pin.style.top);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        positions.set(key(pin), {x:tiled ? x : x*size[0]/100, y:tiled ? y : y*size[1]/100});
+      }
+    });
+    return positions;
+  }
+  function rebuild(buttons) {
+    entries = buttons;
+    const positions = markers();
+    const last = focus && focus.key;
+    focus = null;
+    world.replaceChildren();
+    items.replaceChildren();
+    world.style.width = size[0] + 'px';
+    world.style.height = size[1] + 'px';
+    if (tiled) {
+      root.querySelectorAll('.dbWorld > img').forEach(tile => world.appendChild(tile.cloneNode(false)));
+    } else {
+      const line = root.querySelector('.bellCanvas svg,.r1101world svg,.r1065world svg,.chart .world svg');
+      if (line) world.appendChild(line.cloneNode(true));
+    }
+    const groupRows = new Map();
+    let target = null;
+    buttons.forEach(b => {
+      const k = key(b), section = defs && defs[k];
+      const label = b.textContent.trim(), xy = positions.get(k);
+      const group = b.closest('.rgroup,.grp');
+      const title = group && group.querySelector('strong,b');
+      const chapter = title ? title.textContent : b.dataset.lock ? '未解锁' : '';
+      let row = groupRows.get(chapter);
+      if (!row) {
+        row = make('div','group715');
+        groupRows.set(chapter,row);
+        if (chapter) row.appendChild(make('p','c_gold',chapter));
+        items.appendChild(row);
+      }
+      const kind = section && section.k;
+      const cls = (b.dataset.lock ? 'sb_gold_02' :
+        kind === 'BOSS' || /首领|BOSS/.test(label) ? 'sb_gold_01' :
+        kind === 'CHALLENGE' ? 'sb_gold_02' : 'sb_pink') + ' TE';
+      const button = proxy(b,label,cls);
+      button.dataset.area715 = k;
+      row.appendChild(button);
+      if (!xy) return;
+      const pin = proxy(b,label,cls);
+      pin.classList.add('pin715');
+      pin.dataset.area715 = k;
+      pin.style.left = xy.x + 'px';
+      pin.style.top = xy.y + 'px';
+      world.appendChild(pin);
+      const item = {key:k,x:xy.x,y:xy.y};
+      if (!focus || k === last) focus = item;
+      if (!target && !b.dataset.lock && (b.dataset.state === 'NEW' || b.title === '开放')) target = item;
+    });
+    if (target && (!focus || focus.key !== last)) focus = target;
+    if (!buttons.length) items.appendChild(make('p','c_gold',note.textContent || '暂无已开放的关区'));
+    toggleList(!focus);
+    scale(zoom,true);
+  }
+  function sync() {
+    const wasHidden = shell.hidden;
+    shell.hidden = owner.hidden;
+    root.classList.toggle('raidVisible715', !owner.hidden);
+    if (owner.hidden) return;
+    const buttons = source(), review = reviewing();
+    const current = doc.querySelector('#globalBackBtn:not(.off)');
+    home.hidden = !!(current && current.offsetWidth);
+    archive.hidden = mode.hidden;
+    archive.textContent = review ? '返回存档' : '回看关区';
+    archive.setAttribute('aria-label',archive.textContent);
+    bar.replaceChildren();
+    root.querySelectorAll('[data-act="instructions"],[data-act="prologue"]').forEach(b => {
+      if (!b.hidden) bar.appendChild(proxy(b,b.textContent));
+    });
+    const msg = note.textContent;
+    hint.textContent = /未解锁|尚需|请|未登记|失败|重试|未确认播完|跳过|未就绪|未完成|片头|尚未|需通关|无法/.test(msg) ?
+      msg : review ? '回看不改变通关进度' : cap.partial ? '仅显示可核对的存档关区' : '';
+    if (wasHidden || previous !== review || buttons.length !== entries.length || buttons.some((b,i) => b !== entries[i])) {
+      if (previous !== review) focus = null;
+      rebuild(buttons);
+      if (!tiled && buttons.length && (wasHidden || previous === null)) {
+        const k = focus ? focus.key : key(buttons[0]);
+        const bg = backgrounds && backgrounds[k] || defs && defs[k] && defs[k].bg;
+        if (/^\d{5}$/.test(String(bg))) d.changeBg('bg_adv_' + bg + '.jpg');
+      }
+      previous = review;
+    }
+  }
+  original.forEach(el => el.classList.add('raidSource715'));
+  root.appendChild(shell);
+  const observer = new MutationObserver(sync);
+  original.forEach(el => observer.observe(el, {childList:true,subtree:true,attributes:true,attributeFilter:['hidden']}));
+  sync();
+  // At init the router can still have #content at display:none. Scrolling
+  // a zero-sized viewport is a no-op in WKWebView and Chromium.
+  function recenter() {
+    if (focus && !owner.hidden && frame.clientWidth && frame.clientHeight) place(focus.x,focus.y);
+  }
+  const resize = typeof ResizeObserver !== 'undefined' && new ResizeObserver(recenter);
+  if (resize) resize.observe(frame);
+  const raf = requestAnimationFrame(recenter);
+  return {disconnect:function(){
+    observer.disconnect();
+    if (resize) resize.disconnect();
+    cancelAnimationFrame(raf);
+  }};
+}
+const raidMapCss715 = `
+.raidVisible715>.raidSource715,.raid715[hidden],.raid715 [hidden]{display:none!important}
+.raid715{position:absolute;inset:0;pointer-events:none}
+.raid715 #EventSingleRaidTop{margin:auto;pointer-events:none}
+.raid715 #EventSingleRaidTop [role=button],.raid715 .shopBtn{pointer-events:auto;cursor:pointer}
+.raid715 #EventSingleRaidTop #mapWrap{inset:0;width:100%;height:100%;padding:0;overflow:auto;pointer-events:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.raid715 #mapWrap::-webkit-scrollbar,.raid715 .rows715::-webkit-scrollbar{display:none}
+.raid715 .terrain715{overflow:hidden;position:relative}
+.raid715 .world715{position:absolute;left:0;top:0;transform-origin:0 0}
+.raid715 .world715 svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.raid715 .world715 .pin715{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;min-width:82px;font-size:16px}
+.raid715 #EventSingleRaidTop #areaCompleteNum{z-index:101}
+.raid715 #EventSingleRaidTop #bottomWrap #eventLogo.title715{width:260px;height:80px}
+.raid715 #EventSingleRaidTop #bottomWrap #eventLogo.title715 img{object-fit:contain}
+.raid715 .itemName715{position:absolute;left:6px;width:68px;font-size:12px;line-height:15px;max-height:45px;overflow:hidden}
+.raid715 .raidNav715,.raid715 .home715{position:absolute;top:13px;z-index:10000}
+.raid715 .raidNav715{right:390px}
+.raid715 .raidNav715 [role=button]{margin-left:8px}
+.raid715 .home715{left:15px}
+.raid715 .list715{position:absolute;top:20%;height:63%;width:68%;left:16%;pointer-events:auto;z-index:1001}
+.raid715 .rows715{position:absolute;inset:40px 20px 18px;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.raid715 .group715 p,.raid715 .group715 [role=button]{margin:4px}
+.raid715 .hint715{position:absolute;bottom:72px;width:62%;left:19%;text-align:center;font-size:16px;text-shadow:0 0 4px #24152b,0 0 4px #24152b;z-index:1002}
+`;

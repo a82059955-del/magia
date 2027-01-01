@@ -38,6 +38,15 @@ def windows71(source):
 
 
 def stage_history71(web):
+    # Returning from an event reuses the home model. The first render has
+    # already filtered storyIds into an array. Filter against the latest
+    # history again without splitting an array or changing the saved IDs.
+    home = Path(web) / 'js/user/MyPage.js'
+    if home.is_file():
+        page = home.read_text(encoding='utf8')
+        page = once(page, 'b=b.storyIds.split(",");',
+                    'b=Array.isArray(b.storyIds)?b.storyIds.slice():b.storyIds.split(",");')
+        home.write_text(page, encoding='utf8')
     path = Path(web) / "engine.js"
     source = path.read_text(encoding="utf8")
     script = Path(__file__).with_name("cn_history71.js").read_text(encoding="utf8")
@@ -81,6 +90,14 @@ def verify_flow71(ipa, prefix):
             "function activity71(", "function chooseHistory71(", "await chooseHistory71(h,ask,catalog,p)",
         ),
         "entry.js": ("function eventMap70(", "function leaveMaps70("),
+        "template/event/EventArenaRankMatch/Result.html": ("/image_web/event/arenaRankMatch/common/result/bg_lose.png",),
+        "js/user/MyPage.js": ("b=Array.isArray(b.storyIds)?b.storyIds.slice()", "nativeCallback.login715"),
+        "js/event/tower/EventTowerTop.js": ("nativeCallback.tower715",),
+        "js/event/dailytower/EventDailyTowerTop.js": ("d.cnOfflineNaviList?d.cnOfflineNaviList.slice():",),
+        "template/event/dailytower/EventDailyTowerTop.html": ('class="cnOfflineEventTitle"',),
+        "js/view/user/GlobalMenuView.js": ("this.storyBadge715=",),
+        "js/event/singleraid/EventSingleRaidTop.js": ("function bindRaidMap715(",),
+        "js/event/accomplish/EventAccomplishTop.js": ("function rewardPopup715(",),
         "js/top/TopPage.js": ("function startTutorial68(",),
         "js/util/TutorialUtil.js": ("function saveStep68(",),
         "js/formation/FormationQuest.js": ("window.__mgFormation70?.(",),
@@ -97,6 +114,10 @@ def verify_flow71(ipa, prefix):
         content = ipa.read(prefix + path).decode("utf8")
         if "/* WINDOWS71 */" in content or any(content.count(m) != 1 for m in markers):
             raise ValueError("Missing or duplicated V71 patch in " + path)
+    deck = ipa.read(prefix + "template/event/accomplish/EventAccomplishDeck.html").decode("utf8")
+    gauge = deck.split('id="gaugeTemp"', 1)[-1].split('</script>', 1)[0]
+    if deck.count('id="gaugeTemp"') != 1 or "cardModel" in gauge or gauge.count("model.composeAttribute.composed.HP") != 4:
+        raise ValueError("Unexpected Accomplish roster gauge in packaged IPA")
     from cn_editor711 import verify_editor711
     verify_editor711(ipa, prefix)
     opening = prefix.split("offline-web/")[0] + "resource/image_native/scene/quest/prologueBattle3.json"

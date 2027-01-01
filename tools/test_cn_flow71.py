@@ -13,7 +13,8 @@ from cn_history71 import verify_flow71
 TOOLS = Path(__file__).resolve().parent
 TESTS = ('boot', 'checkpoint532', 'v48', 'tutorial68', 'slots69', 'special50',
          'special70', 'history71', 'scene58', 'arena59', 'replay_ui60',
-         'result_pages62', 'mirror_selector64', 'finale712', 'raids713')
+         'result_pages62', 'mirror_selector64', 'finale712', 'raids713',
+         'map715', 'rewards715', 'dailytower715', 'navigation715', 'web_errors52')
 
 
 def web_files(archive, dest):
@@ -56,7 +57,7 @@ def main():
             script = TOOLS / ('test_cn_' + name + ('.js' if name == 'boot' else '.cjs'))
             print('Running', script.name, flush=True)
             subprocess.run(['node', str(script), str(web)], cwd=TOOLS.parent, check=True)
-    print('V71.4 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
+    print('V71.5 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
 
 
 if __name__ == '__main__':

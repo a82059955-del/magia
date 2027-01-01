@@ -95,13 +95,31 @@ _MIRRORS = """<div style="position:absolute;left:27%;right:5%;top:24%;bottom:21%
 </button>
 <% }) %></div>"""
 
-_RAID = """<% var q=model.questInfo.questInfoList; %>
-<div style="position:absolute;top:31%;left:23%;right:23%;padding:20px;text-align:center;border:2px solid #ddcb9f;background:#242339e8;border-radius:16px">
-  <div style="font-size:21px;color:#ffe4ae;margin-bottom:16px">累计伤害　<%- model.nativeModel.hp %>　·　<%- model.bossUseItem.item.name %> × <%- model.bossUseItem.quantity %></div>
-  <% if(q.subBossList.length){ %><div class="mgRaid70 btn b_purple TE" data-action="normal"><span class="b_screen"></span>随从战</div><% } %>
-  <% if(q.boss && q.boss.questBattle){ %><div class="mgRaid70 btn b_pink TE" data-action="boss"><span class="b_screen"></span>首领战</div><% } %>
-  <div style="margin-top:14px"><div class="mgRaid70 btn b_white TE" data-action="reload"><span class="b_screen"></span>刷新战报</div></div>
-  <div style="margin-top:8px;font-size:16px;color:white" class="mgReport70"></div>
+def raid_buttons715(view):
+    """Use the client's own GroupRaid point controls on both historical maps."""
+    import re
+    # The parent template has the Chinese browser control, with an escaped
+    # second Underscore pass. Keep its appearance, actual button and hit area.
+    button, = re.findall(r'<script[^>]+id="tempForBrowserBtn"[^>]*>(.*?)</script>', view, re.S)
+    def point(kind, name):
+        raw = once(button.strip(), 'id="pointBtn"', 'id="pointBtn-' + kind + '"')
+        raw = once(raw, ' TE pointBtn"', ' TE pointBtn mgRaid70"')
+        raw = once(raw, r"<%='<%= model.type %\>'%>", kind)
+        raw = once(raw, r"<%='<%= model.btnName %\>'%>", name)
+        return once(raw, 'data-type=', 'data-action="' + kind + '" data-type=')
+
+    return """<% var q=model.questInfo.questInfoList; %>
+<div class="forBrowserSec">
+  <% if(q.subBossList.length){ %><div class="pointBtnSec">""" + point('normal', '随从战') + """</div><% }
+  if(q.boss && q.boss.questBattle){ %><div class="pointBtnSec">""" + point('boss', '首领战') + """</div><% } %>
+  <div class="c_white ts_black" style="white-space:nowrap"><%- model.bossUseItem.item.name %> × <%- model.bossUseItem.quantity %></div>
+</div>
+<div class="c_white ts_black" style="position:absolute;top:12%;right:5%;text-align:right;pointer-events:none">
+  累计伤害　<%- model.nativeModel.hp %>
+  <div class="mgReport70"></div>
+</div>
+<div id="changeNativeData" class="mgRaid70 btn b_white TE" data-action="reload">
+  <span class="b_screen"></span>刷新战报
 </div>"""
 
 
@@ -182,7 +200,10 @@ def pages70(root, pending):
     base = 'quest/puellaHistoria/'
     for raid in (base+'lastBattle/', 'event/EventWalpurgis/'):
         change('js/'+raid+'parts/GroupRaid/NativeMain.js', raid70)
-        change('template/'+raid+'GroupRaidNativeParts.html', lambda s: template(s, _RAID))
+        name = 'template/'+raid+'GroupRaidNativeParts.html'
+        if (root/name).is_file():
+            markup = raid_buttons715((root/('template/'+raid+'GroupRaid.html')).read_text(encoding='utf8'))
+            change(name, lambda s: template(s, markup))
     change('js/'+base+'lastBattle/Model.js', lambda s: once(once(s,
         'b="已通关"', 'b="CLEAR"'), 'b[c]="已通关"', 'b[c]="CLEAR"'))
     change('js/'+base+'MirrorPartsView.js', mirrors70)

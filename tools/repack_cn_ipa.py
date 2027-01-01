@@ -79,6 +79,18 @@ def stage_pages(web):
     stage_raids713(web)
     stage_finale712(web)
     stage_editor711(web)
+    from cn_accomplish715 import stage_accomplish715
+    from cn_assets715 import stage_result_art715
+    from cn_dailytower715 import stage_dailytower715
+    from cn_map715 import stage_map715
+    from cn_navigation715 import stage_navigation715
+    from cn_rewards715 import stage_rewards715
+    stage_accomplish715(web)
+    stage_dailytower715(web)
+    stage_map715(web)
+    stage_navigation715(web)
+    stage_rewards715(web)
+    stage_result_art715(web)
 
 
 def main():
@@ -205,6 +217,10 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             skip={app_prefix+k for k in removed}
             if skip.intersection(overrides):
                 raise ValueError('SD44 override selected for removal')
+        # Keep the 15-pack split and its incremental key stable. These files
+        # ship with the app and are resolved by the original web server.
+        from cn_assets715 import stage_assets715, verify_assets715
+        assets715 = stage_assets715(Path(extra_dst)/'www/magica')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for dirpath, dirnames, filenames in os.walk(root):
             for f in sorted(filenames):
@@ -243,6 +259,7 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
             verify_native44(staged,app_prefix)
             verify_replay_assets62(staged,app_prefix)
             prefix=app_prefix+'offline-web/www/magica/'
+            verify_assets715(staged, prefix, assets715)
             if slim:
                 from cn_split51 import verify51,dump
                 verify51(staged,prefix,folder,index,verified=verified_sizes(
