@@ -70,7 +70,7 @@ def coverage(path):
 
 def font_gaps(web):
     # Only a repack working copy has this exact layout. Keep source directories
-    # and the native story face intact. No scans of the resource packs.
+    # intact. No scans of the resource packs.
     web = web.absolute()
     app = web.parents[2]
     ui = app/'fonts'/FACE
@@ -85,7 +85,7 @@ def font_gaps(web):
         print('V57 preserving unrecognized native font', exc)
         return '', {}
     needed = set(map(ord, SYMBOLS + (web/'talk/lines.js').read_text(encoding='utf8')))
-    missing = (needed & supplied) - native
+    missing = {cp for cp in (needed & supplied) - native if cp >= 32}
     if missing and native <= supplied:
         shutil.copyfile(source, ui)
         print('V57 native UI font uses staged CN glyphs', len(missing))
@@ -122,6 +122,8 @@ def stage_text57(web):
 window.mgDescription57=value=>typeof value==='string'?
  value.replace(/＠|@(?=[\u3000-\u9fff\uff01-\uffef“‘…—])|\r\n?|\n/g,'<br>'):value
 """
+    from cn_fonts7111 import stage_fonts7111
+    stage_fonts7111(web)
     missing, aliases = font_gaps(web)
     if aliases:
         helper += 'window.mgGlyphs57='+json.dumps(aliases, ensure_ascii=True)+'\n'

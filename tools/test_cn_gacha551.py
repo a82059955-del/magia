@@ -121,7 +121,7 @@ function idle(){assert.equal(events.size+handlers.size+timers.size,0)}
 ;(async()=>{
  start();remove();await advance(1000);idle();assert.equal(posts.length,0)
  start();events.get('hashchange')();await advance(501)
- assert.deepEqual(posts[0],{key:'22',op:'gacha',total:3,cards:2,newIds:[1006],first:2,second:1,third:2})
+ assert.deepEqual(posts[0],{key:'22',op:'gacha',total:3,cards:2,newIds:[1006],costume:0,cue:0,pose:0,first:2,second:1,third:2})
  assert.equal(commands[0],'game:231,'+JSON.stringify(data))
  assert.deepEqual(visible,[false])
  const old=callback()
@@ -129,6 +129,19 @@ function idle(){assert.equal(events.size+handlers.size+timers.size,0)}
  await advance(175000);assert.equal(popped,0);assert.equal(location.href,'#/GachaAnimation')
  old({},'GachaResult');old({},'GachaResult');idle()
  assert.equal(location.href,'#/GachaResult');assert.equal(popped,0);assert.deepEqual(visible,[false,true])
+ const before=structuredClone(data)
+ const jp='新しい年、どんな巡り合わせがあるかしら…？'
+ const original={...data,gachaAnimation:{...data.gachaAnimation,live2dId:111700,live2dDetail:'00101100',messageId:9,message:jp}}
+ app.gachaResultJson=original
+ location.href='#/GachaAnimation';draw.init();await advance(550)
+ const shown=JSON.parse(commands.at(-1).slice('game:231,'.length)).gachaAnimation
+ assert.equal(shown.message,'新的一年，会有怎样的邂逅呢……？')
+ assert.equal(original.gachaAnimation.message,jp)
+ assert.equal(shown.live2dId,111700)
+ assert.deepEqual(shown.gachaResultList,before.gachaAnimation.gachaResultList)
+ assert.equal(posts.at(-1).costume,111700)
+ assert.equal(posts.at(-1).pose,1)
+ callback()({},'GachaResult');idle()
  // An absent layer, not an elapsed duration, allows callback recovery.
  probes=[0,0];start();await advance(15600);assert.equal(location.href,'#/GachaAnimation')
  await advance(3000);idle();assert.equal(location.href,'#/GachaResult');assert.equal(popped,0)

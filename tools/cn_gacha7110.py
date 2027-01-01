@@ -118,3 +118,7 @@ def stage_gacha7110(web):
     history(web, paths)
     top(web, paths)
     print('V71.10 gacha banner routes', len(paths))
+    from cn_gacha_calendar7111 import stage_calendar7111
+    from cn_gacha_view7111 import stage_view7111
+    stage_calendar7111(web)
+    stage_view7111(web)

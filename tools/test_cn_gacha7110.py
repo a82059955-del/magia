@@ -2,6 +2,8 @@
 """Check rendered GachaTop/History with an independent 1.8.9 calendar and real packs."""
 import argparse
 from collections import defaultdict
+from hashlib import sha256
+from cn_gacha719 import SELECTABLE7111
 import json
 from pathlib import Path
 import re
@@ -74,7 +76,14 @@ def check(args):
                 checked.add(key)
         assert len(absent) == 241
         assert len({row['history'] for row in rows}) == 565
-        assert len(checked) == 1132
+        assert len(checked) == 1136, len(checked)
+        for key, expected_hash in SELECTABLE7111.items():
+            data = (images / key).read_bytes()
+            assert sha256(data).hexdigest() == expected_hash and data == update.read(UPDATE_PREFIX + key)
+            if key.startswith('gacha/'):
+                assert key in checked and struct.unpack('>II', data[16:24]) == (1424, 768)
+            else:
+                assert key.startswith('page/gacha/selectable/') and data.startswith(PNG)
         print('Verified', len(absent), 'absent exact history names against', len(selected),
               'promotions and', len(checked), 'unique rendered web PNGs across both pages')
 

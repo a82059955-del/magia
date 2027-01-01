@@ -1,6 +1,6 @@
 # Magia 国服 iOS 离线适配
 
-当前开发分支为 **fix/hca-acf**。先看 [V71.10 构建和完整真机检验流程](tools/V7110.md)，覆盖卡池、履历、单人讨伐、剧情模型、活动、存档、终章、战斗和镜界。另见 [安卓现有限制](tools/V714-upstream.md)、[168 期活动核对表](tools/V714-events.md) 和 [单人讨伐逐期表](tools/V713.md)。
+当前开发分支为 **fix/hca-acf**。先看 [V71.11 构建和完整真机检验流程](tools/V7111.md)，覆盖花海出卡、历史排期、付费与自选池、中文缺字、履历、单人讨伐、剧情模型、活动、存档、终章、战斗和镜界。另见 [安卓现有限制](tools/V714-upstream.md)、[168 期活动核对表](tools/V714-events.md) 和 [单人讨伐逐期表](tools/V713.md)。
 
 沿用 [V67 斜向 Blast 动作、图标与动态粒子](tools/V67.md)、[V66 战斗数值、斜向 Blast、自动技能与回放](tools/V66.md)、[V65 回合末回复音效与战斗镜头时序](tools/V65.md)、[V64 音频诊断、镜界排名与镜界任务](tools/V64.md)、[V63 战斗动画指令与 Magia、Doppel 影片播放](tools/V63.md)、[V62.1 战斗粒子特效和镜层结算跳过](tools/V62.md)、[V61 胜利演出跳过与战斗中文](tools/V61.md)、[V60 镜层战斗回放](tools/V60.md)、[V58–59 Scene 0 与镜层战斗](tools/V59.md)、[V57 手机校验](tools/V57.md) 和 [V51 精简 IPA 与增量资源包](tools/V51.md)。默认构建使用 15 包基准，支持完整包对照构建。待 macOS 正式编译和真机验收。
 

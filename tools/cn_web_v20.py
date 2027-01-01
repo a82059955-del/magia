@@ -19,7 +19,7 @@ function mgImage20(img,images){
   img.style.backgroundImage='url("'+url+'")'
   return
  }
- if(img.getAttribute('src')===url||img.dataset.loaded38===url&&img.getAttribute('src')===img.dataset.alt38)return
+ if(img.dataset.loaded38===url&&img.getAttribute('src')===img.dataset.alt38)return
  if(/\/card_\d+_[lm]\.png$/.test(url)){
   const alt=url.replace(/_[lm]\.png$/,url.endsWith('_m.png')?'_l.png':'_m.png')
   img.onerror=()=>{
@@ -28,8 +28,11 @@ function mgImage20(img,images){
    if(url.endsWith('_l.png')&&img.closest('#followImageWrap'))Object.assign(img.style,{left:'-41px',top:'8px',width:'512px',height:'512px'})
    img.dataset.loaded38=url;img.dataset.alt38=alt;img.src=alt
   }
+  // GachaTop can set src when the template is parsed. Attach the same
+  // retry even if that first request has already returned a missing image.
+  if(img.getAttribute('src')===url&&img.complete&&!img.naturalWidth){img.onerror();return}
  }
- img.src=url
+ if(img.getAttribute('src')!==url)img.src=url
 }
 """
 

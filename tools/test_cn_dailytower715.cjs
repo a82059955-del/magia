@@ -26,7 +26,7 @@ assert(quest.includes('[1117,1127,1166,1183,1190,1191].indexOf(Number(d.eventId)
 const pop=[],shows=[]
 const ui={isScrolled:()=>false,PopupClass:function(args){pop.push(args)},eventFirstNavi:v=>shows.push(v)}
 const gesture={preventDefault(){}}
-const stripped=[],badges=[],historia=[]
+const stripped=[],badges=[],historia=[],localized=[]
 for(const row of towers){
  const d=c.dailyTowerEvents[row.id].event,nav=intro(d),html=draw(d)
  assert.equal(d.eventId,row.id)
@@ -43,7 +43,12 @@ for(const row of towers){
   assert(!html.includes('background:#fffd'))
   assert.equal(nav.length,0)
  }else{
-  assert(html.includes('/'+row.id+'/logo.png'))
+  if(!html.includes('/'+row.id+'/logo.png')){
+   assert(row.id>=1071&&![1125,1160,1165,1185,1215].includes(row.id))
+   const name=row.id===1218?'笼目的百怪波澜～炎夏之宴～':d.name
+   assert(!/[ぁ-ゖァ-ヶ]/.test(name)&&html.includes(_.escape(name.replace(/^Puella Historia +/,''))))
+   localized.push(row.id)
+  }
   assert(nav.length>0)
  }
  if(d.parameterMap.PUELLAHISTORIA_NUM){
@@ -98,4 +103,6 @@ for(const id of [1033,1120,1184,1186,1218]){
   assert(html.includes('#/ShopTop/'+d.shopId))
  }
 }
-console.log('Daily Tower V71.7 passed: 100 event templates and intro lists, 9 text headers, 7 date badges, 6 CN Historia buttons, 5 live page models')
+assert(localized.includes(1164)&&localized.includes(1218)&&localized.length===67)
+console.log('Daily Tower passed: 100 event templates and intro lists, 9 text-only headers,',
+ localized.length,'localized titles, 7 date badges, 6 CN Historia buttons, 5 live page models')

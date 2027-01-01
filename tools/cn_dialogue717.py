@@ -27,11 +27,19 @@ function actorKey717(event,sectionId){
  return original;
 }
 function showDialogue717(section,atom){
- var line=atom?atom.textCn:section.message;
+ function present(text){return typeof text==="string"&&!!text.replace(/[＠@\s]/g,"");}
+ var line=atom&&atom.textCn,name=atom&&atom.speakerName;
+ // A section message is bound to its own oneShot. A selection atom may
+ // instead show a different speaker from the same event.
+ if(!present(line)&&(!atom||(atom.native&&atom.native.charaId===section.charaId&&
+     atom.native.key===String(section.sectionId)))){
+   line=section.message;
+   name=section.charaName;
+ }
  var box=b.doc.querySelector("#EventDailyTower .charaSerif");
  if(!box)return;
- var visible=typeof line==="string"&&!!line.replace(/[＠@\s]/g,"");
- box.querySelector(".charaName").textContent=visible?(atom?atom.speakerName:section.charaName)||"":"";
+ var visible=present(line);
+ box.querySelector(".charaName").textContent=visible?name||"":"";
  box.querySelector(".serifFont").innerHTML=visible?cnAtoms.html(line):"";
  box.style.display=visible?"":"none";
 }
@@ -50,3 +58,5 @@ def stage_dialogue717(web):
     page = once(page, 'a.key=cnAtom?cnAtom.native.key:String(z);',
                 'a.key=cnAtom?cnAtom.native.key:actorKey717(d,z);')
     path.write_text(page, encoding='utf8')
+    from cn_event_labels7111 import stage_event_labels7111
+    stage_event_labels7111(web)

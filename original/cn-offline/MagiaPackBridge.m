@@ -119,6 +119,8 @@ static void gachaSummary551(NSDictionary *body) {
     if(![ids isKindOfClass:NSArray.class]||ids.count>10)return;
     for(NSString *key in @[@"total",@"cards",@"first",@"second",@"third"])
         if(!numberInRange(body[key],100))return;
+    for(NSString *key in @[@"costume",@"cue",@"pose"])
+        if(body[key]&&!numberInRange(body[key],999999))return;
     unsigned movies=0;
     for(id ident in ids){
         if(!numberInRange(ident,999999)||![ident unsignedIntValue])return;
@@ -127,10 +129,12 @@ static void gachaSummary551(NSDictionary *body) {
         if(fd>=0){if(mg34usm(fd))movies++;close(fd);}
     }
     magiaStage(@"scene",@"gacha_draw551",movies==ids.count,[NSString stringWithFormat:
-        @"total=%u cards=%u new=%lu movieFiles=%u direction=%u,%u,%u",
+        @"total=%u cards=%u new=%lu movieFiles=%u direction=%u,%u,%u costume=%u cue=%u pose=%u",
         [body[@"total"] unsignedIntValue],[body[@"cards"] unsignedIntValue],
         (unsigned long)ids.count,movies,[body[@"first"] unsignedIntValue],
-        [body[@"second"] unsignedIntValue],[body[@"third"] unsignedIntValue]]);
+        [body[@"second"] unsignedIntValue],[body[@"third"] unsignedIntValue],
+        [body[@"costume"] unsignedIntValue],[body[@"cue"] unsignedIntValue],
+        [body[@"pose"] unsignedIntValue]]);
 }
 
 static id packRequest(NSDictionary *body) {

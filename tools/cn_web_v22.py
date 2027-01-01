@@ -58,6 +58,28 @@ function inspect(){
  timer=setTimeout(function(){result(-1)},5000);
  state(1).then(result);
 }
+// Some CN keys omit the leading pose digit. Match only exact source lines
+// on the native display copy. Keep the pose, voice cue and receipt untouched.
+function presentation7111(data){
+ var g=data.gachaAnimation;
+ if(!g||!g.message)return data;
+ var lines={
+  "あなたのソウルジェム、覗かせて貰うわね":"让我看看你的灵魂宝石吧。",
+  "調整屋さん、ちょっと頑張っちゃおうかなぁ":"调整屋这次也稍微加把劲吧～",
+  "さぁリラックスして…深く因果を辿るから…":"放松身体……深深潜入因果之中……",
+  "深く、広く、果てしなく、あなたの全てを見せて":"向深处、向远方、直到无尽的彼端……让我看看你的一切。",
+  "ふしぎ、あなたの因果に変化が起きたみたい":"真奇怪，你的因果好像发生了变化。",
+  "あなたの因果に起きた異変…深く探らせてもらうわ":"你因果中的异变……就让我好好探查一番吧。",
+  "今年も調整屋さん、頑張らせてもらうわねぇ":"今年也让我这个调整专家好好努力一把吧。",
+  "良い夢を見たのかしら、沢山イメージが見えるわ":"是做了个好梦吗？我看到了许多景象呢。",
+  "新しい年、どんな巡り合わせがあるかしら…？":"新的一年，会有怎样的邂逅呢……？",
+  "今しかない出会いが、あるかもしれないわねぇ":"或许，会有仅此一刻的邂逅呢～",
+  "去年は感じなかった反応…何かが変わった…？":"去年未曾感受到的反应……有什么改变了吗……？",
+  "ハレの日を通じて、あなたに変化が起きたみたいね":"过了这个喜庆的日子，你好像有了些变化呢。"
+ };
+ return Object.prototype.hasOwnProperty.call(lines,g.message)?
+  Object.assign({},data,{gachaAnimation:Object.assign({},g,{message:lines[g.message]})}):data;
+}
 function start(ready){
  if(!owns())return;
  clearTimeout(timer);
@@ -66,7 +88,7 @@ function start(ready){
   if(result==="GachaResult")finish(2);
  });
  b.setWebView(!1);
- try{sent=window.gameCommand("game:231,"+JSON.stringify(payload))===true}catch(_){}
+ try{sent=window.gameCommand("game:231,"+JSON.stringify(presentation7111(payload)))===true}catch(_){}
  if(!done)timer=setTimeout(sent?inspect:function(){finish(7)},sent?15000:0);
 }
 function prepare(){
@@ -79,6 +101,7 @@ function prepare(){
  try{
   window.webkit.messageHandlers.magiaPacks.postMessage({key:"22",op:"gacha",
    total:rows.length,cards:cards.length,newIds:ids.slice(0,10),
+   costume:g.live2dId||0,cue:g.messageId||0,pose:/^[0-9]{8}$/.test(g.live2dDetail)?1:0,
    first:g.direction1||0,second:g.direction2||0,third:g.direction3||0})
   .then(start,function(){finish(6)})
  }catch(_){finish(6)}

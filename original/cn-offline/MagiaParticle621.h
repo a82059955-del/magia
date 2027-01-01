@@ -436,8 +436,8 @@ static inline int mg621particles(uint8_t *bytes,size_t *length){
     return mg66particles(bytes,length,NULL);
 }
 
-// Keep the legacy assembler available for byte-exact ownership checks,
-// and for non-battle callers such as Gacha.
+// Keep the legacy assembler for byte-exact ownership checks. For live
+// Android gacha and battle effects, also convert the particle records.
 static inline int mg66assemble(MG251Span file,MG251Span side,uint8_t **out,size_t *length,MG66ParticleAudit *audit){
     int embedded=0;
     int assembled=mg494assemble(file,side,out,length,&embedded);

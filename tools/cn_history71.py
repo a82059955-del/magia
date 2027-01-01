@@ -34,6 +34,16 @@ def windows71(source):
     if sum(v[2] == "SINGLERAID" for v in windows.values()) != 16 or sum(
             v[2] == "ACCOMPLISH" for v in windows.values()) != 5:
         raise ValueError("V71 incomplete historical event catalog")
+    # Some archives render a preview map before the first area opens.
+    # Match the active phase in each 1.8.9 display handler, for both the
+    # activity picker and the four quest pages. Leave MyPage previews alone.
+    for event, hour in {1008: 17, 1015: 17, 1023: 16, 1061: 16, 1065: 16, 1072: 16,
+                        1075: 16, 1101: 17, 1109: 17, 1122: 16}.items():
+        first = windows[event][0]
+        opening = first[:11] + str(hour) + ':00:00'
+        if opening not in source:
+            raise ValueError('missing raid opening for ' + str(event))
+        windows[event][0] = max(first, opening)
     return windows
 
 
@@ -81,7 +91,8 @@ def verify_flow71(ipa, prefix):
     """Verify the actual files in the IPA, including incremental builds."""
     checks = {
         "engine.js": (
-            "function missionLinks717(", "function displayMaster714(", '"mgPageEcho716"',
+            "function calendar7111(", "live2dId:q.kind.live2dId,",
+            "function archiveTab7111(", "function missionLinks717(", "function displayMaster714(", '"mgPageEcho716"',
             "function showEditor711(", "function validateEditor711(", "function playGlass712(",
             "function projectRaid713(", "function bindRaid713(", "function tutorial68(",
              "function register68(", "function editProfile69(",
@@ -97,6 +108,7 @@ def verify_flow71(ipa, prefix):
         "js/_common/router.js": ("a.leaveOpening716()",),
         "js/_common/eventRoutes.js": ('b.onScreen716("EventTrainingCharaSelect",serial716)',),
         "js/_common/routes.js": ('c.onScreen716("PuellaHistoriaTop",serial716)',),
+        "js/quest/QuestUtil.js": ("var archive7111=",),
         "js/quest/puellaHistoria/Top.js": ('opening716:"PuellaHistoriaTop"',),
         "js/user/MyPage.js": ("function home716()", "b=Array.isArray(b.storyIds)?b.storyIds.slice()", "nativeCallback.login715"),
         "js/event/tower/EventTowerTop.js": ("nativeCallback.tower715",),
@@ -104,9 +116,12 @@ def verify_flow71(ipa, prefix):
         "template/event/dailytower/EventDailyTowerTop.html": ('class="cnOfflineEventTitle"', 'model.cnMissionEvents717.indexOf(', '魔法少女史记'),
         "js/view/present/GachaHistoryPartsView.js": ("function historyArt7110(", "art7110:historyArt7110(_model)"),
         "template/present/GachaHistory.html": ("if(art7110)",),
-        "template/gacha/GachaTop.html": ("var promo210 =", "var promo216 =", "banner/announce/banner_0194_m.png"),
+        "js/gacha/GachaAnimation.js": ("function presentation7111(",),
+        "js/view/gacha/GachaTopView2.js": ("function swimsuit7111(",),
+        "css/gacha/GachaTop.css": ("@-webkit-keyframes portrait7111",),
+        "template/gacha/GachaTop.html": ('class="paidSteps7111"', 'class="lineup7111"', "var promo210 =", "var promo216 =", "banner/announce/banner_0194_m.png"),
         "js/view/user/GlobalMenuView.js": ("this.storyBadge715=",),
-        "js/event/singleraid/EventSingleRaidTop.js": ("function bindRaidMap715(", "function raidTouch719(", "removeEventListener('touchend', raidTouch719"),
+        "js/event/singleraid/EventSingleRaidTop.js": ("function bindRaidMap715(", "function raidTouch719(", "[data-area715][role=button]", "removeEventListener('touchend', raidTouch719"),
         "js/event/accomplish/EventAccomplishTop.js": ("function rewardPopup715(",),
         "js/top/TopPage.js": ("function startTutorial68(",),
         "js/util/TutorialUtil.js": ("function saveStep68(",),
@@ -125,6 +140,9 @@ def verify_flow71(ipa, prefix):
         content = ipa.read(prefix + path).decode("utf8")
         if "/* WINDOWS71 */" in content or any(content.count(m) != 1 for m in markers):
             raise ValueError("Missing or duplicated V71 patch in " + path)
+    raid = ipa.read(prefix + "js/event/singleraid/EventSingleRaidTop.js").decode("utf8")
+    if raid.count("function receive7111(") != 2 or raid.count("function probe7111(") != 2:
+        raise ValueError("Missing Rumors player in packaged IPA")
     deck = ipa.read(prefix + "template/event/accomplish/EventAccomplishDeck.html").decode("utf8")
     gauge = deck.split('id="gaugeTemp"', 1)[-1].split('</script>', 1)[0]
     if deck.count('id="gaugeTemp"') != 1 or "cardModel" in gauge or gauge.count("model.composeAttribute.composed.HP") != 4:

@@ -2,6 +2,7 @@
 """Keep the CN event actor path and archived raid controls on mobile."""
 from pathlib import Path
 from cn_web_v17 import once
+from cn_raid7111 import stage_raid7111
 
 
 # Backbone accepts both #EventName and #/EventName. Read only the first
@@ -19,11 +20,14 @@ def _twice(source, before, after):
 _TOUCH = """
   // commonEvent plays the CN sound and prevents WebKit's compatibility
   // click on se_tabs, se_decide and se_cancel. Only bridge controls
-  // that the archive itself owns. Keep native links and battles separate.
+  // that the archive itself owns, including its click-only party rows.
+  // Never promote a locked row, a native link or an unhandled battle.
   function raidTouch719(e) {
     const btn = e.target.closest('#EventSingleRaidSelect #questDetailWrap .missionBtn,'
+      + '#EventSingleRaidSelect #questLinkList .quest[data-quest][role=button],'
+      + '.raid715 [data-area715][role=button],'
       + '.raid715 [role=button].se_decide,.raid715 [role=button].se_tabs,.raid715 [role=button].se_cancel');
-    if (!btn || !root.contains(btn) || btn.closest('[hidden],.linkBtn') || e.defaultPrevented) return;
+    if (!btn || !root.contains(btn) || btn.closest('[hidden],.linkBtn,[aria-disabled=true]') || e.defaultPrevented) return;
     e.preventDefault();
     if (a.isScrolled() || a.isDoubleTouch() || e.touches.length || e.changedTouches.length !== 1) return;
     btn.click();
@@ -72,3 +76,4 @@ def stage_raid719(web):
     body = once(body, '  return {disconnect:function(){\n    observer.disconnect();',
                 "  return {disconnect:function(){\n    root.removeEventListener('touchend', raidTouch719);\n    observer.disconnect();")
     file.write_text(body, 'utf8')
+    stage_raid7111(web)

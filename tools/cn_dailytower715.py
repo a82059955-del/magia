@@ -52,10 +52,21 @@ def _template(source, web):
     # The original Puella button is a Japanese wordmark baked into a PNG.
     # Use the same small gold control as Help/Archive with the CN title
     # from itemList. Keep the native tapPuellaHistoriaTopBtn handler.
-    title = """<% if(model.eventMaster.cnOfflineTextHeader){ %>
-        <div class="cnOfflineEventTitle"><span class="ts_brown"><%- model.eventMaster.name.replace(/^Puella Historia +/, '') %></span></div>
+    # In the 1.8.9 image sets, the 19 logos through 1069 are already
+    # localized. Keep those and the English wordmarks. For the later
+    # JP wordmarks, use the same title slot as the nine text-only pages.
+    # StoryCollection already has the reviewed 1218 rerun title. When a
+    # stored event skips eventList translation, use the same display pair.
+    from cn_locale62 import _EVENTS
+    title = """<% var title7111=model.eventMaster.name,rerun7111=__RERUN__;
+        if(+eventId===1218 && title7111===rerun7111[0])title7111=rerun7111[1];
+        if(model.eventMaster.cnOfflineTextHeader ||
+            (eventId>=1071 && eventId<=1218 && [1125,1160,1165,1185,1215].indexOf(+eventId)<0 &&
+             (model.eventMaster.cnOfflineReconstructed || +eventId===1218) && title7111 &&
+             !/[ぁ-ゖァ-ヶ]/.test(title7111))){ %>
+        <div class="cnOfflineEventTitle"><span class="ts_brown"><%- title7111.replace(/^Puella Historia +/, '') %></span></div>
         <% }else{ %>""" + logo + '<% } %>'
-    source = once(source, logo, title)
+    source = once(source, logo, title.replace('__RERUN__', json.dumps(_EVENTS[1218], ensure_ascii=False)))
     source = once(source, "<div id='puellaHistoriaTopBtn' class='puellaHistoriaTopBtn TE se_decide'></div>",
                   """<% if(model.puellaHistoriaClass === "puellaHistoria"){ %>
         <div id="puellaHistoriaTopBtn" class="sb_gold_02 TE se_decide">魔法少女史记</div>

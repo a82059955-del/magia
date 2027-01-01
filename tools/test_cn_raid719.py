@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Mobile WebKit: python tools/test_cn_raid719.py <staged www/magica> [webkit]."""
+"""Mobile WebKit: python tools/test_cn_raid719.py <staged www/magica> [webkit-or-chromium]."""
 import json
 from pathlib import Path
 import subprocess
@@ -13,7 +13,8 @@ def check(web, executable=None):
         ['node', str(Path(__file__).with_suffix('.cjs')), str(web), '--pages']))
     assert len(fixtures) == 16
     with sync_playwright() as pw:
-        browser = pw.webkit.launch(executable_path=executable)
+        engine = pw.chromium if executable and 'chrom' in Path(executable).name.lower() else pw.webkit
+        browser = engine.launch(executable_path=executable)
         page = browser.new_page(viewport={'width': 1024, 'height': 576}, is_mobile=True, has_touch=True)
         page.set_default_timeout(5000)
         errors = []
@@ -25,22 +26,42 @@ def check(web, executable=None):
         # Use the shipped delegated touch and sound handlers. A click-only
         # simulation misses the preventDefault() that causes this regression.
         page.evaluate("""assets => {
-          const app = {
+          const app = window.app = {
             doc:document, content:$('#content'), cgti:'touchend', tapEffectStop:true,
-            isScrolled:()=>false, isDoubleTouch:()=>false, tapBlock(){}, ready:{hide(){}},
+            location:'EventSingleRaidTop', routeSerial716:1,
+            isScrolled:()=>false, isDoubleTouch:()=>false, tapBlock(value){window.blocked=value},
+            ready:{hide(){}},
             addClass:(el,c)=>el.classList.add(c), removeClass:(el,c)=>el.classList.remove(c),
             setGlobalView(){}, addBackHandler(){}, removeBackHandler(){},
             itemSet:itemCode=>({itemCode,chestColor:'gold'}), storage:{userQuestAdventureList:new Backbone.Collection()},
             linkList:{userQuestAdventureRegist:'test/adventure'}
           };
           window.sounds = [];
+          window.iosGame = {notice:s=>window.notices.push(s)};
+          // Exercise devices where the WebView does not issue a compatibility
+          // click for touchend. The archive owns the handlers on these nodes.
+          document.addEventListener('touchend',e=>{
+            if(e.target.closest('[data-area715],.quest[data-quest]'))e.preventDefault();
+          },{passive:false});
           const command = new Proxy({
             startSe:id=>sounds.push(id),
-            startStory(storyId){setTimeout(()=>$('#commandDiv').trigger('nativeCallback',[{storyId}]),0)}
+            setWebView(shown){window.hidden7111=!shown},
+            startStory(storyId){
+              if(window.rumors){
+                window.playing=storyId;
+                if(window.bridgeFailed)return false;
+                $('#commandDiv').trigger('nativeCallback',[{mgPageEcho716:true}]);
+                $('#commandDiv').trigger('nativeCallback',[{storyId:'other'}]);
+              }else setTimeout(()=>$('#commandDiv').trigger('nativeCallback',[{storyId}]),0);
+            }
           }, {get:(target,k)=>target[k] || function(){}});
           const ajax = {
             getPageJson:()=>window.model,
             ajaxPost(url,args,done){
+              if(args.offlineRumorsTicket){
+                window.posts.push(args);
+                return done({resultCode:'success',offlineRumorsPlayed:args.adventureId,offlineRumorsReady:true});
+              }
               const prefix = args.offlineNanohaStoryTicket ? 'offlineNanohaStory' :
                              args.offlineDazeMemoryTicket ? 'offlineDazeMemory' : null;
               if(!prefix) throw Error('unexpected request '+url);
@@ -56,10 +77,39 @@ def check(web, executable=None):
             'template/event/singleraid/EventSingleRaidSelect.html',
             'css/event/singleraid/EventSingleRaidTop.css',
             'css/quest/QuestCommon.css']])
+        common = (web / 'js/_common/backboneCommon.js').read_text('utf8')
+        guard = common[common.index('a.onScreen716=function'):common.index('a.leaveOpening716=')]
+        page.evaluate('''()=>{
+          const a=app, packs={postMessage({id}){globalThis.probed=id;return !globalThis.probeFailed}};
+          const window={__mgQuestWK:true,webkit:{messageHandlers:{magiaPacks:packs}}};
+        ''' + guard + '}')
+        support = (web / 'js/quest/SupportSelect.js').read_text('utf8')
+        start = support.index('fetch:function')
+        request = support[start:support.index(',init:function', start)]
+        page.evaluate('''()=>{
+          const b=app,q={pageModelGet(_models,_unused,args){globalThis.supportRequest=args}};
+          const window={__MAGIA_OFFLINE_DOCUMENT__:true};let C;
+          globalThis.supportPage={''' + request + '};}')
         page.add_script_tag(path=web / 'js/_common/commonEvent.js')
         page.add_script_tag(path=web / 'js/event/singleraid/EventSingleRaidTop.js')
         for event, data in fixtures.items():
-            page.evaluate("p=>{window.model=p;window.isBrowser=!p.offlineNanohaRerun;raid.init()}", data)
+            page.evaluate("""p=>{
+              location.hash=p.offlineRumorsFirst?'#EventSingleRaidTop':'#/EventSingleRaidTop';
+              window.model=window.mgTranslatePage40(p);
+              window.rumors=p.offlineRumorsFirst||p.offlineRumorsReplay;
+              window.isBrowser=!p.offlineNanohaRerun&&!window.rumors;
+              window.notices=[];window.posts=[];window.playing=null;
+              window.probeFailed=false;window.bridgeFailed=false;window.hidden7111=false;
+              raid.init();
+            }""", data)
+            rumors = data.get('offlineRumorsFirst') or data.get('offlineRumorsReplay')
+            if rumors:
+                seq = rumors['localSequence']
+                assert page.evaluate('probed') == page.evaluate('playing') == seq['story'], event
+                assert page.evaluate('!posts.length && blocked && hidden7111'), event
+                page.evaluate("""()=>{for(let i=0;i<2;i++)$('#commandDiv').trigger('nativeCallback',[{storyId:playing}])}""")
+                assert page.evaluate('posts') == [{'adventureId': seq['story'], 'offlineRumorsTicket': seq['ticket']}]
+                assert page.evaluate('!blocked && !hidden7111'), event
             page.locator('.pin715:visible,.group715:visible [data-area715]').first.tap()
             toggle = page.locator('#EventSingleRaidSelect .missionBtn')
             toggle.wait_for()
@@ -68,6 +118,33 @@ def check(web, executable=None):
                 toggle.tap()
                 assert page.locator('#questLinkList').get_attribute('class') == side, event
             assert page.evaluate('sounds') == [1008]*4, event
+            if rumors:
+                page.locator('#questLinkList .quest .touchObj').first.tap()
+                assert page.evaluate('location.hash') == '#/SupportSelect', event
+                assert page.evaluate('app.questBattleModel.questBattle') == rumors['firstFormationQuest'], event
+                page.evaluate('supportPage.fetch()')
+                assert page.evaluate('supportRequest._offlineSupportQuestId') == rumors['firstFormationQuest']['questBattleId']
+                page.evaluate("""()=>{raid.remove(()=>{});location.hash='#/EventSingleRaidTop';
+                  window.posts=[];window.probeFailed=true;raid.init();}""")
+                assert page.evaluate('!blocked && !hidden7111 && notices.length===1'), event
+                page.locator('.pin715:visible,.group715:visible [data-area715]').first.tap()
+                row = page.locator('#questLinkList .quest .touchObj').first
+                page.evaluate('window.probeFailed=false;window.bridgeFailed=true')
+                row.tap()
+                assert page.evaluate('!blocked && !hidden7111 && notices.length===2 && !posts.length'), event
+                page.evaluate('window.bridgeFailed=false')
+                row.tap()
+                assert page.evaluate('blocked && hidden7111'), event
+                page.evaluate("""()=>{$('#commandDiv').trigger('nativeCallback',[{cancelled:true}])}""")
+                assert page.evaluate('!blocked && !hidden7111 && !posts.length'), event
+                row.tap()
+                page.evaluate("""()=>{app.routeSerial716++;$('#commandDiv').trigger('nativeCallback',[{storyId:playing}])}""")
+                assert page.evaluate('!blocked && !hidden7111 && !posts.length'), event
+                page.evaluate("""()=>{raid.remove(()=>{});delete rumors.localSequence;delete rumors.firstFormationQuest;
+                  rumors.lock7111='仅供回顾';raid.init();}""")
+                page.locator('.pin715:visible,.group715:visible [data-area715]').first.tap()
+                row.tap()
+                assert page.evaluate('notices[2]==="仅供回顾" && !blocked && !hidden7111 && !posts.length'), event
             page.locator('.rback:visible,.dbReturn:visible,.foot button:visible').first.tap()
             for label in ('返回存档', '回看关区'):
                 page.locator('#archiveBtn').tap()

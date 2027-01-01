@@ -253,8 +253,9 @@ def stage_assets715(web):
     print('V71.5 original PNGs staged', len(staged), 'already available',
           sum(map(len, rows.values())) - len(staged))
     _banners717(images, existing, install)
-    from cn_gacha719 import stage_gacha719
+    from cn_gacha719 import stage_gacha719, stage_selectable7111
     stage_gacha719(images, existing, install)
+    stage_selectable7111(images, existing, install)
     return staged
 
 

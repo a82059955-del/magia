@@ -81,6 +81,52 @@ static inline int mgPublishExport717(int dir,const char *name,int story) {
 static inline int mg22json(int dir,const char *name) {
     return mgPublishExport717(dir,name,0);
 }
+
+// Native builds use the system digest. Portable C harnesses can opt into the
+// same check without adding a dependency to unrelated voice and mini tests.
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#define MG7111_SHA256(data,size,out) CC_SHA256(data,(CC_LONG)(size),out)
+#endif
+#ifdef MG7111_SHA256
+static inline int mg7111known(int dir,const char *name,size_t size,const char *sha){
+    int fd=openat(dir,name,O_RDONLY|O_NONBLOCK|O_NOFOLLOW);
+    if(fd<0)return 0;
+    struct stat st;
+    unsigned char *data=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)size?malloc(size):NULL;
+    unsigned char digest[32];
+    int ok=data&&pread(fd,data,size,0)==(ssize_t)size&&MG7111_SHA256(data,size,digest);
+    close(fd);
+    free(data);
+    if(!ok)return 0;
+    char hex[65];
+    for(size_t i=0;i<32;i++)snprintf(hex+2*i,3,"%02x",digest[i]);
+    return !strcmp(hex,sha);
+}
+
+// CN base 02 ships a plain five-page export. The JS delta replaces the
+// compressed export and repacks bg0000.png from page 4 onto page 5 only.
+// mg22json keeps existing plain files, so Cocos never learns about page 5.
+// Migrate that exact combination only, on the serial pack queue.
+static inline void mg7111gachaExport(int dir){
+    const char *json="Gacha.ExportJson",*gz="Gacha.ExportJson.gz";
+    const char *old="2b9388e3666886cd8447c5cfaa012d38acec847087143c2f113212c67e0bcc9f";
+    if(!mg7111known(dir,json,1089509,old)||
+       !mg7111known(dir,gz,8926,"ce6828d36dc2c4ad3abc930aaba37fd2f7033ed5eea3afb1c4daabab0526d737")||
+       !mg7111known(dir,"Gacha4.plist",1569,"60878602aee4a36d3537c6eaa4cbc821a0cf83a506ef3cab367ef59054572b69")||
+       !mg7111known(dir,"Gacha5.plist",1064,"22a21615a645cc1fcc803c1fa5a6e41dcc84eef425eef177f08abbd2ff4c1d10")||
+       !mg7111known(dir,"Gacha5.png",342954,"6cf0882cea1c603df7f752b40644045896b62676de04b0a846a1c637cb88a4bf"))return;
+    char tmp[64];
+    snprintf(tmp,sizeof tmp,".mg7111-%08x-%08x",arc4random(),arc4random());
+    int out=openat(dir,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(out<0)return;
+    int ok=mg22stream(dir,gz,out,0,1);
+    if(!close(out)&&ok&&
+       mg7111known(dir,tmp,350114,"92572d736a3fd81677b6234aa24c0a51d25eeb416301b1edf2d9c19fd087b025")&&
+       mg7111known(dir,json,1089509,old)&&!renameat(dir,tmp,dir,json))return;
+    unlinkat(dir,tmp,0);
+}
+#endif
 // Base animations also reference these shared effects by bare filename.
 static inline int mg621siblingName(const char *file){
     return !strncmp(file,"mini_",5)||
@@ -351,6 +397,9 @@ static inline int mg22prepare(int parent,const char *id6,int bundle) {
             snprintf(name,sizeof name,"Gacha%d.png",i);ok&=(mg22file(dst,name)||mg221has(bundle,name));
         }
         ok&=mg22file(dst,"gacha_skip_b01.png")&&mg22file(dst,"gacha_skip_b02.png");
+#ifdef MG7111_SHA256
+        if(ok)mg7111gachaExport(dst);
+#endif
     }
     close(dst);return ok;
 }

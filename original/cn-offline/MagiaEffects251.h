@@ -18,6 +18,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
     static MG494Cache cache;
     MG494Stamp before={0},after={0};
     const char *fileName=name.UTF8String;
+    const BOOL gacha=mg7111gachaEffect(fileName);
     if(fileName&&*count<64){
         int recorded=0;
         int pair=mg54mini(dir,src,bundle,fileName,&changes[*count],&recorded);
@@ -25,7 +26,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         if(pair!=MG521_SKIP){
             BOOL ready=pair==MG521_WRITTEN;
             if(ready)(*count)++;
-            if(MG_DIAGNOSTICS56||!ready)
+            if(MG_DIAGNOSTICS56||gacha||!ready)
                 magiaStage(@"resource",@"spfx_pair54",ready,[NSString stringWithFormat:
                     @"name=%@ result=%d recorded=%d",name,pair,recorded]);
             return ready;
@@ -63,8 +64,10 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
             if(side){
                 MG251Span texture={side.bytes,side.length};
                 MG66ParticleAudit audit={0};
-                status=battle?mg66assemble(file,texture,&result,&n,&audit):mg251assemble(file,texture,&result,&n);
-                if(battle)mg66report(fileName,audit);
+                // Legacy-only installs can still supply a detached mobile pair.
+                // Joining DDS alone leaves Android PrV2 particles invisible on CN.
+                status=(battle||gacha)?mg66assemble(file,texture,&result,&n,&audit):mg251assemble(file,texture,&result,&n);
+                if(battle||gacha)mg66report(fileName,audit);
             }
         }
         if(status==2){
@@ -84,7 +87,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
                 mode=legacy?@"legacy":@"v2";
                 ok=legacy!=nil||alias251(dir,src,name,raw);
             }
-        }else if(!battle&&mg26container(file)){
+        }else if(!battle&&!(gacha&&side)&&mg26container(file)){
             // Never convert an unfamiliar stream. The mandatory CN load and
             // instance check still runs before either display command.
             mode=@"native_probe";
@@ -255,6 +258,9 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
         dispatch_sync(dispatch_get_main_queue(),^{passed=magiaProbe251(paths);});
         ok=passed;
     }
+    if(!mini)magiaStage(@"resource",@"gacha_fx7111",ok,[NSString stringWithFormat:
+        @"programs=%lu prepared=%lu rebuilt=%zu probe=%d",(unsigned long)effects.count,
+        (unsigned long)paths.count,count,ok]);
     if(ok)for(size_t i=0;i<count;i++){
         if(!mg485commit(dir,&changes[i]))
             magiaStage(@"resource",@"spfx_cleanup485",NO,[NSString stringWithUTF8String:changes[i].file]);

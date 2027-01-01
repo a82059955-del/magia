@@ -30,6 +30,13 @@ static inline int mg54proof(int dst,const char *file,MG521Proof *proof,int write
     return ok;
 }
 
+// The nine CN gacha programs are Android SPFX pairs too. Limit this to the
+// names in Gacha_ef*.vfxj. In particular, do not admit arbitrary web VFX.
+static inline int mg7111gachaEffect(const char *file){
+    return file&&strlen(file)==15&&!strncmp(file,"Gacha_ef",8)&&!strcmp(file+10,".vfxb")&&
+        ((file[8]=='0'&&file[9]>='0'&&file[9]<='7')||(file[8]=='1'&&file[9]=='0'));
+}
+
 // Pre-V54 outputs have no receipt. Rebuild with the retained legacy side and
 // require byte identity before adopting one. Never replace a local override
 // just because its name, mtime or length looks like a staged effect.
@@ -40,6 +47,18 @@ static inline int mg54previous(int dst,int src,const char *file,const char *side
     if(mg494stamp(dst,side,&legacy)!=1||fstatat(dst,file,&st,AT_SYMLINK_NOFOLLOW)||
        st.st_dev!=current.device||st.st_ino!=current.inode||st.st_nlink!=1)return 0;
     uint8_t *raw=mg521read(src,file,source),*tex=mg521read(dst,side,legacy),*built=NULL;
+    // targets43 writes two independent files on a fresh delta install.
+    // Accept that copy only if both halves match the still-current provider.
+    if(raw&&tex&&mg7111gachaEffect(file)&&current.bytes==source.bytes&&
+       mg485matches(dst,file,&st,raw,(size_t)source.bytes)){
+        struct stat sideStat;
+        int copied=!fstatat(src,side,&sideStat,AT_SYMLINK_NOFOLLOW)&&
+            mg485matches(src,side,&sideStat,tex,(size_t)legacy.bytes)&&
+            mg521unchanged(dst,file,current)&&mg521unchanged(src,file,source)&&
+            mg521unchanged(dst,side,legacy);
+        free(raw);free(tex);
+        return copied;
+    }
     size_t n=0;
     MG251Span model={raw,(size_t)source.bytes};
     int result=raw&&tex?mg251assemble(model,(MG251Span){tex,(size_t)legacy.bytes},&built,&n):0;
@@ -55,11 +74,14 @@ static inline int mg54previous(int dst,int src,const char *file,const char *side
 }
 
 // Called on the serial preparation queue, before the old output-only cache.
+// Mini forms and a complete gacha draw both stage a group with rollback.
+// mg54previous recognizes pre-71.11 gacha output by its actual joined bytes.
 // MG521_SKIP delegates bundle, standalone and independent legacy files to CN.
 static inline int mg54mini(int dst,int src,int bundle,const char *file,MG261Change *pending,int *recorded){
     *recorded=0;
     char side[144];
-    if(dst<0||src<0||!pending||!mg54side(file,side)||strncmp(file,"mini_",5)||
+    if(dst<0||src<0||!pending||!mg54side(file,side)||
+       (strncmp(file,"mini_",5)&&!mg7111gachaEffect(file))||
        mg221has(bundle,file))return MG521_SKIP;
     MG494Stamp current={0},source={0};
     int present=mg494stamp(dst,file,&current);
