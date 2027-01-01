@@ -273,6 +273,14 @@
         count:count|0});
     } catch (_) {}
   };
+  // iOS can resume on the slot picker, before the CN page has a menu.
+  // base.js assigns this global directly. Never replay a pre-game resume.
+  if (!window.__MAGIA_OFFLINE_DOCUMENT__ && !('suspendAwake' in window)) {
+    let earlyResumes=0;
+    window.suspendAwake=function() {
+      if (earlyResumes<4) window.__mgStory18('skip','716_prebootAwake',++earlyResumes);
+    };
+  }
   function command(c) {
     if (typeof c!=='string') return;
     const id=['20','21','23','30','400'].indexOf(c.split(',',1)[0].replace(/^game:/,''));

@@ -84,6 +84,7 @@ def stage_pages(web):
     from cn_dailytower715 import stage_dailytower715
     from cn_map715 import stage_map715
     from cn_navigation715 import stage_navigation715
+    from cn_openings716 import stage_openings716
     from cn_rewards715 import stage_rewards715
     stage_accomplish715(web)
     stage_dailytower715(web)
@@ -91,6 +92,7 @@ def stage_pages(web):
     stage_navigation715(web)
     stage_rewards715(web)
     stage_result_art715(web)
+    stage_openings716(web)
 
 
 def main():

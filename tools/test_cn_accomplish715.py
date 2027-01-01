@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Run the whole local web app until the CN 271 request. No device saves."""
+"""Run the local web app through CN 271 and optionally the 1027 result. No device saves."""
 import argparse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -10,7 +10,8 @@ from playwright.sync_api import sync_playwright
 TIMES = {1027: '2018-06-08', 1042: '2018-11-12', 1085: '2020-01-27', 1106: '2020-07-27'}
 ROOT = Path(__file__).resolve().parents[1]
 # Mock only the iPhone message handlers. Use the real slot code, request
-# transport, templates and AMD modules. The test never submits a result.
+# transport, templates and AMD modules. Only --result submits a synthetic
+# result, always to this browser instance's private in-memory store.
 BRIDGE = """
 (()=>{
   window.__mgQuestWK=true;
@@ -52,7 +53,49 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 96
 
 
-def visit(browser, origin, period):
+def result716(page, launch, hit):
+    """Act as the CN host for 5027011, then use the actual web result buttons."""
+    assert launch['resultUrl'] == '/magica/index.html#/QuestResult'
+    assert not launch['questLoop']
+    page.add_script_tag(path=ROOT / 'tools/test_cn_accomplish716.cjs')
+    opened = page.evaluate("""async id=>{
+      const body=JSON.stringify({userQuestBattleResultId:id})
+      const reply=JSON.parse(await __mgBattleAPI('/magica/api/quest/native/get',body,true,{}))
+      if(reply.status!==200)throw Error(reply.body.errorCode)
+      qa715.report=report716(id,reply.body)
+      nativeCallback(reply.body)
+      return reply.body.webData.userQuestBattleResultList[0].questBattleId
+    }""", launch['questId'])
+    assert opened == 5027011
+    page.wait_for_selector('#QuestBackground', state='attached')
+    page.wait_for_function("require('backboneCommon').playSection?.section?.questType==='ACCOMPLISH'")
+    # Native completion first delivers the receipt, then opens the requested
+    # result URL. The web view alone owns the following return to the event.
+    page.evaluate("""async url=>{
+      const body=JSON.stringify(qa715.report)
+      delete qa715.report
+      const reply=JSON.parse(await __mgBattleAPI('/magica/api/quest/native/result/send',body,true,{}))
+      if(reply.status!==200||reply.body?.resultCode!=='success')throw Error(reply.body.errorCode)
+      nativeCallback(reply.body)
+      location.hash=new URL(url,location.href).hash
+    }""", launch['resultUrl'])
+    page.wait_for_selector('#tapAction', state='attached')
+    for _ in range(12):
+        page.wait_for_function("""()=>location.hash!=='#/QuestResult' || qa715.errors.length ||
+                                document.querySelector('#tapAction.active')""")
+        if not page.url.endswith('#/QuestResult') or page.evaluate('qa715.errors.length'):
+            break
+        hit('#tapAction')
+    page.wait_for_function("location.hash==='#/EventAccomplishTop'")
+    page.wait_for_selector('.quest.canPlay .touchObj', state='attached')
+    assert page.evaluate("require('ajaxControl').getPageJson().offlineAccomplishSelection.battleQuestId") == 5027012
+    trace = page.evaluate('qa715')
+    assert trace['api'].count(['/magica/api/page/QuestResult', 200]) == 1
+    assert trace['api'].count(['/magica/api/page/EventAccomplishTop', 200]) == 2
+    assert not trace['errors'], trace['errors']
+
+
+def visit(browser, origin, period, result=False):
     page = browser.new_page(viewport={'width': 1024, 'height': 576}, has_touch=True, is_mobile=True,
                             user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148')
     boot = (ROOT / 'original/cn-offline/MagiaWebBoot.js').read_text('utf8')
@@ -106,6 +149,10 @@ def visit(browser, origin, period):
             assert trace['stories'][-1].startswith('510601-1')
         assert len(trace['started']) == 1 and trace['started'][0]['questId']
         print(period, len(gauges), 'HP gauges, rewards, deck save, quest start and CN handoff passed', flush=True)
+        if result and period == 1027:
+            result716(page, trace['started'][0], hit)
+            assert not errors, errors
+            print('1027 synthetic CN result, original QuestResult controls and return to 5027012 passed', flush=True)
     except Exception:
         print(period, page.url, page.evaluate('qa715'), errors, page.locator('body').inner_text()[:100], flush=True)
         raise
@@ -117,7 +164,10 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('web', type=Path, help='Staged www/magica')
     cli.add_argument('periods', nargs='*', type=int, help='Defaults to all four playable Accomplish periods')
+    cli.add_argument('--result', action='store_true', help='Include the 1027 result and return to the event')
     args = cli.parse_args()
+    if args.result and args.periods and 1027 not in args.periods:
+        cli.error('--result requires period 1027')
     web = args.web.resolve()
 
     class Handler(SimpleHTTPRequestHandler):
@@ -137,7 +187,7 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
         for period in (args.periods or TIMES):
-            visit(browser, 'http://127.0.0.1:%s' % server.server_port, period)
+            visit(browser, 'http://127.0.0.1:%s' % server.server_port, period, args.result)
         browser.close()
 
 

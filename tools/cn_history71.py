@@ -81,7 +81,7 @@ def verify_flow71(ipa, prefix):
     """Verify the actual files in the IPA, including incremental builds."""
     checks = {
         "engine.js": (
-            "function displayMaster714(",
+            "function displayMaster714(", '"mgPageEcho716"',
             "function showEditor711(", "function validateEditor711(", "function playGlass712(",
             "function projectRaid713(", "function bindRaid713(", "function tutorial68(",
              "function register68(", "function editProfile69(",
@@ -91,9 +91,14 @@ def verify_flow71(ipa, prefix):
         ),
         "entry.js": ("function eventMap70(", "function leaveMaps70("),
         "template/event/EventArenaRankMatch/Result.html": ("/image_web/event/arenaRankMatch/common/result/bg_lose.png",),
-        "js/user/MyPage.js": ("b=Array.isArray(b.storyIds)?b.storyIds.slice()", "nativeCallback.login715"),
+        "js/_common/backboneCommon.js": ("function opening716(", "a.onScreen716=function(",),
+        "js/_common/router.js": ("a.leaveOpening716()",),
+        "js/_common/eventRoutes.js": ('b.onScreen716("EventTrainingCharaSelect",serial716)',),
+        "js/_common/routes.js": ('c.onScreen716("PuellaHistoriaTop",serial716)',),
+        "js/quest/puellaHistoria/Top.js": ('opening716:"PuellaHistoriaTop"',),
+        "js/user/MyPage.js": ("function home716()", "b=Array.isArray(b.storyIds)?b.storyIds.slice()", "nativeCallback.login715"),
         "js/event/tower/EventTowerTop.js": ("nativeCallback.tower715",),
-        "js/event/dailytower/EventDailyTowerTop.js": ("d.cnOfflineNaviList?d.cnOfflineNaviList.slice():",),
+        "js/event/dailytower/EventDailyTowerTop.js": ("d.cnOfflineNaviList?d.cnOfflineNaviList.slice():", 'opening716:"EventDailyTowerTop"'),
         "template/event/dailytower/EventDailyTowerTop.html": ('class="cnOfflineEventTitle"',),
         "js/view/user/GlobalMenuView.js": ("this.storyBadge715=",),
         "js/event/singleraid/EventSingleRaidTop.js": ("function bindRaidMap715(",),

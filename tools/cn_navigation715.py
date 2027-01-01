@@ -23,7 +23,7 @@ def _home(page):
 function active715(){return f===owner715 && owner715.el.isConnected;}''')
     story = once(story, 'var c=function(){$("#commandDiv").on("nativeCallback",',
                  'var c=function(){if(!active715())return;$("#commandDiv").on("nativeCallback.login715",')
-    story = once(story, 'if(advanceInFlight)return;', 'if(!active715()||advanceInFlight)return;')
+    story = once(story, 'if(advanceInFlight)return;', 'if(!active715()||advanceInFlight||(k&&k.mgPageEcho716))return;')
     story = once(story, 'advanceInFlight=false;if(reply', 'advanceInFlight=false;if(active715()&&reply')
     story = once(story, 'function(d){"error"!==d.resultCode',
                  'function(d){active715()&&"error"!==d.resultCode')
@@ -41,14 +41,14 @@ def _tower(page):
     page = once(page, 'function renOpeningAtom1003(', 'var towerVisit715=0;function renOpeningAtom1003(')
     start = page.index('init:function(){pageJson=ajaxControl.getPageJson(),eventMaster=')
     prefix, body = page[:start], page[start:]
-    body = once(body, 'init:function(){', 'init:function(){var visit715=++towerVisit715;')
+    body = once(body, 'init:function(){', 'init:function(){var visit715=++towerVisit715,route716=common.routeSerial716;function current716(){return visit715===towerVisit715&&common.onScreen716("EventTowerTop",route716);}')
     body = once(body, 'function(){cmd.changeBg("web_black.jpg")',
-                'function(){if(visit715!==towerVisit715)return;cmd.changeBg("web_black.jpg")')
-    body = once(body, '(storyId,function(res){res?', '(storyId,function(res){if(visit715!==towerVisit715)return;res?')
+                'function(){if(!current716())return;cmd.changeBg("web_black.jpg")')
+    body = once(body, '(storyId,function(res){res?', '(storyId,function(res){if(!current716())return;res?')
     body = once(body, '$("#commandDiv").on("nativeCallback",function(e,res){$("#commandDiv").off(),_init();',
-                '$("#commandDiv").one("nativeCallback.tower715",function(e,res){if(visit715!==towerVisit715)return;_init();')
+                '$("#commandDiv").on("nativeCallback.tower715",function(e,res){if(!current716()||(res&&res.mgPageEcho716))return;$("#commandDiv").off(".tower715");_init();')
     body = once(body, 'setTimeout(function(){if(cmd.setWebView(!1),cmd.startStory(storyId,',
-                'setTimeout(function(){if(visit715!==towerVisit715)return;if(cmd.setWebView(!1),cmd.startStory(storyId,')
+                'setTimeout(function(){if(!current716())return;if(cmd.setWebView(!1),cmd.startStory(storyId,')
     body = once(body, 'remove:function(callback){currentQuestBattleId=null,',
                 'remove:function(callback){++towerVisit715;$("#commandDiv").off(".tower715");currentQuestBattleId=null,')
     return prefix + body

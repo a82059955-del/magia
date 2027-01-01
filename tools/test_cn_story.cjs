@@ -16,7 +16,9 @@ vm.runInContext(fs.readFileSync(__dirname+'/../original/cn-offline/MagiaWebBoot.
 const start=js.indexOf('function gameCommand(c){')
 const end=js.indexOf('\n}',start)
 assert(start>0&&end>start)
-vm.runInContext(js.slice(js.indexOf('const mgDisplay20='),end+2),ctx)
+const character=js.indexOf('const mgCharacter38=')
+assert(character>=0&&character<js.indexOf('const mgDisplay20='))
+vm.runInContext(js.slice(character,end+2),ctx)
 const cmds=['game:261,{"storyId":"103401-1_iTr7I","canSave":true}',
  'game:262,{"storyId":"101101-1"}','game:263,{"storyId":"101101-2","branchId":2}',
  'game:264','game:27,saveDataCallback']

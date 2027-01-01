@@ -74,6 +74,9 @@ if(host&&!host.isConnected){
                 for fn in ('cn_offline50.stage_offline50','cn_resources43.stage43','cn_resources43.verify43',
                            'repack_cn_ipa.stage_pages','cn_sd44.verify_native44'):
                     stack.enter_context(patch(fn))
+                # This fixture omits the editor and image inputs with stage_pages.
+                # The real V51 assets and HTTP responses are tested in test_cn_assets715.
+                stack.enter_context(patch('cn_assets715.stage_assets715', return_value={}))
                 stack.enter_context(patch('cn_sd44.native44',return_value={}))
                 repack_cn_ipa.main()
             prefix = 'Payload/Test.app/offline-web/www/magica/'

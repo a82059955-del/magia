@@ -40,7 +40,7 @@ function harness(){
  }
  const cmd={endL2d(){},changeBg(){},setWebView(){},startStory(id){started.push(id)}}
  const ajax={ajaxPost(url,params,cb){cb({resultCode:'success'})}}
- Object.assign(common,{ready:{target:ready},linkList:{},tapBlock(){},addClass(){},responseSetStorage(){}})
+ Object.assign(common,{onScreen716:()=>true,ready:{target:ready},linkList:{},tapBlock(){},addClass(){},responseSetStorage(){}})
  $('#commandDiv').on('nativeCallback.foreign',()=>{})
  return {listeners,jobs,$,cmd,ajax,started,fire:()=>animation.get('webkitAnimationEnd')()}
 }
@@ -53,6 +53,8 @@ function harness(){
  api.loginBonusStory.call(owner)
  h.fire()
  h.jobs.shift()()
+ assert.deepEqual(h.started,['a'])
+ h.listeners.get('nativeCallback.login715')({},{mgPageEcho716:true})
  assert.deepEqual(h.started,['a'])
  h.listeners.get('nativeCallback.login715')({},{isSkipped:true})
  assert.deepEqual(h.started,['a','b'])
@@ -82,6 +84,8 @@ function harness(){
  assert.deepEqual(h.started,[])
  h.jobs.shift()()
  assert.deepEqual(h.started,['opening'])
+ h.listeners.get('nativeCallback.tower715')({},{mgPageEcho716:true})
+ assert.deepEqual(shown,[])
  h.listeners.get('nativeCallback.tower715')()
  assert.deepEqual(shown,[1036])
  assert(!h.listeners.has('nativeCallback.tower715'))
