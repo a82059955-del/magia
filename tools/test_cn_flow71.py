@@ -11,7 +11,7 @@ from zipfile import ZipFile
 from cn_history71 import verify_flow71
 
 TOOLS = Path(__file__).resolve().parent
-TESTS = ('boot', 'v25', 'patrol29', 'checkpoint532', 'v48', 'tutorial68', 'slots69', 'special50',
+TESTS = ('boot', 'v25', 'patrol29', 'glitter71122', 'checkpoint532', 'v48', 'tutorial68', 'slots69', 'special50',
          'special70', 'history71', 'scene58', 'arena59', 'replay_ui60',
          'result_pages62', 'mirror_selector64', 'finale712', 'raids713',
          'map715', 'rewards715', 'dailytower715', 'navigation715', 'web_errors52',
@@ -60,7 +60,7 @@ def main():
             script = TOOLS / ('test_cn_' + name + ('.js' if name == 'boot' else '.cjs'))
             print('Running', script.name, flush=True)
             subprocess.run(['node', str(script), str(web)], cwd=TOOLS.parent, check=True)
-    print('V71.12.1 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
+    print('V71.12.2 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
 
 
 if __name__ == '__main__':

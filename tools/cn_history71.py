@@ -135,6 +135,16 @@ def verify_flow71(ipa, prefix):
         "js/quest/puellaHistoria/MirrorPartsView.js": ("open70:function(",),
         "template/quest/puellaHistoria/MirrorParts.html": ("mgMirror70",),
     }
+    for name in ('PatrolResult', 'PatrolLumpResult'):
+        checks['js/patrol/' + name + '.js'] = ('function patrolCutin71122(', 'this.cutin71122=patrolCutin71122(',
+                                              'this.cutin71122.read(b)', '71122_patrol_')
+        checks['css/patrol/' + name + '.css'] = ('#PatrolCutin.open71122 .curtainWrap{',
+                                                '@-webkit-keyframes patrolResult_curtain{')
+    for name in ('patrol/PatrolResult', 'patrol/PatrolLumpResult', 'quest/QuestResult',
+                 'event/dungeon/EventDungeonClearAnimation'):
+        css = ipa.read(prefix + 'css/' + name + '.css').decode('utf8')
+        if 'itemEffectEffect' in css or css.count('@-webkit-keyframes itemGlitterEffect{') != 1:
+            raise ValueError('Missing chest glitter effect in ' + name)
     for raid in ("quest/puellaHistoria/lastBattle/", "event/EventWalpurgis/"):
         checks["js/" + raid + "parts/GroupRaid/NativeMain.js"] = (" .mgRaid70",)
         checks["template/" + raid + "GroupRaidNativeParts.html"] = ('data-action="boss"', 'data-action="normal"')

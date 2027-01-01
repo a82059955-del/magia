@@ -478,29 +478,10 @@ def stage(root,audit=False,native_catalog=None):
         common=once(common,'a.hideMiniChara=function(a){d.hideMiniChara();',
                     'a.hideMiniChara=function(a){clearTimeout(miniWait291);d.hideMiniChara();')
         p.write_text(common)
-    p=d/'js/patrol/PatrolResult.js'
-    patrol=p.read_text()
-    # Only arm on the start receipt. The original end/reward path owns settlement.
-    patrol=once(patrol,'h.showMultiMiniChara(this.sdCharaList);a.ready.hide()',r"""if(n==="start"){
- var view=this;
- this.exit29=setTimeout(function(){
-  if(p===view&&n==="start"&&a.location==="PatrolResult"&&location.hash.split("?")[0]==="#/PatrolResult")
-   view.removeView()
- },4800)
-}
-h.showMultiMiniChara(this.sdCharaList);a.ready.hide()""")
-    patrol=once(patrol,'removeView:function(){h.hideMultiMiniChara();',r"""removeView:function(){
-if(this.closed29)return;
-this.closed29=true;clearTimeout(this.exit29);
-h.hideMultiMiniChara();""")
-    patrol=once(patrol,'l=n=null;p&&p.removeView();',"""if(p){clearTimeout(p.exit29);p.closed29=true;p.off();p.remove();p=null}
-l=n=null;""")
-    patrol=once(patrol,'a.patrolStartResponse=null;a.patrolEndResponse=null;window.isLocal',r"""a.patrolStartResponse=null;a.patrolEndResponse=null;
-if(n==="start"&&(!Array.isArray(l.userPatrolResultList)||!l.userPatrolResultList[0])){
- location.replace("#/PatrolTop");return
-}
-window.isLocal""")
-    p.write_text(patrol)
+    from cn_patrol71122 import stage_patrol71122
+    stage_patrol71122(d)
+    from cn_glitter71122 import stage_glitter71122
+    stage_glitter71122(d)
     p=d/'js/view/chara/CharaImgView.js'
     p.write_text(once(p.read_text(),'this.$el.html(this.template({model:this.model.toJSON()}));',r"""var m=this.model.toJSON();
 m.displayCardId=m.displayCardId||m.cardId||m.card?.cardId;
