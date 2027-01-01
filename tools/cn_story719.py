@@ -65,8 +65,10 @@ def apply(image):
 def stage(game):
     image = previous(game)
     from cn_viewport7113 import apply_frame
+    from cn_story_text7114 import apply_story_text
     apply(image)
     apply_frame(image)
+    apply_story_text(image)
     return image
 
 

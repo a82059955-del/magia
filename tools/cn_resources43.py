@@ -2,9 +2,11 @@
 import gzip
 from cn_sd44 import sd44
 from cn_general50 import update_plan
+from cn_caption_data7114 import stage_native_groups
 from cn_split51 import external_update51
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from zipfile import ZipFile
@@ -109,6 +111,11 @@ def stage43(web, root=ROOT, *, snapshot=None):
     for model in {key[8:12]+key[13:15] for key in aliases}:
         name=model+'.json'
         (webroot/'general42'/name).write_bytes((dest/'resource/scenario/json/general'/name).read_bytes())
+    stage_native_groups(webroot)
+    gaps = os.environ.get('MG_VOICE_GAPS_TSV')
+    if gaps and (webroot.parent / 'master.bin').is_file():
+        from audit_cn_captions7114 import audit
+        audit(webroot.parent, Path(gaps).expanduser())
     print('V43 same-group costume aliases',len(aliases),'unrecorded',len(unavailable))
     raw=json.dumps(files,sort_keys=True,separators=(',',':')).encode()
     (dest/'plan.json').write_bytes(raw)

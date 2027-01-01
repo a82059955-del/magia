@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// node tools/test_cn_actors7113.cjs <staged www/magica>
+// node tools/test_cn_actors7113.cjs <staged www/magica> [unpacked live2d_v4 directory] [--all]
 'use strict'
 const assert=require('node:assert/strict'),vm=require('node:vm')
 const fs=require('node:fs'),path=require('node:path')
@@ -74,12 +74,25 @@ function checkRealMocs(){
                             {microtaskMode:'afterEvaluate'})
  for(const file of ['original/cn-offline/MagiaStoryModel719.js','Vendor/core.js'])
    vm.runInContext(source(file),ctx)
- for(const id of ['100100','100102','100201','101405','101450','200100']){
-   const dir='home/'+id+'/',json=JSON.parse(read(dir+'model.model3.json'))
-   const bytes=fs.readFileSync(path.join(process.argv[2],dir,'model.moc3'))
-   const sidecar={height:-80,modelScale:1.3}
-   const native=ctx.mgStoryModel719(ctx.Live2DCubismCore,bytes,json,
-      file=>file==='params.json'?JSON.stringify(sidecar):read(dir+file))
+ // The small embedded set lacks sidecars. Use its actual 05 values.
+ const bundled=[['100100',-80],['100102',-80],['100201',-65],
+                ['101405',-20,.85],['101450',-90],['200100',-90]]
+ const assets=bundled.map(([id,height,modelScale=1.3])=>[
+   path.join(process.argv[2],'home',id),{height,modelScale}])
+ const sample=['101100','101152','101400','101402','130200','210400','210402',
+               '110200','110202','210300','200700','350100','350101']
+ const ids=process.argv[4]==='--all'?
+   fs.readdirSync(process.argv[3]).filter(id=>/^\d{6}$/.test(id)).sort():sample
+ for(const id of sample)assert(ids.includes(id),id)
+ if(process.argv[3])for(const id of ids){
+   const dir=path.join(process.argv[3],id)
+   assets.push([dir,JSON.parse(fs.readFileSync(path.join(dir,'params.json'),'utf8'))])
+ }
+ for(const [dir,sidecar] of assets)for(const h of [576,768]){
+   const data=file=>file==='params.json'?JSON.stringify(sidecar):fs.readFileSync(path.join(dir,file),'utf8')
+   const json=JSON.parse(data('model.model3.json'))
+   const bytes=fs.readFileSync(path.join(dir,'model.moc3'))
+   const native=ctx.mgStoryModel719(ctx.Live2DCubismCore,bytes,json,data,1024,h)
    const {drawables:d,canvasinfo:b}=native.model
    const a=actor('101152')
    a.params7113=sidecar
@@ -88,21 +101,26 @@ function checkRealMocs(){
      coreModel:{getDrawableCount:()=>d.count,getDrawableOpacity:i=>d.opacities[i]},
      getDrawableVertices:i=>Array.from(d.vertexPositions[i],(n,j)=>j%2?
        b.CanvasOriginY-n*b.PixelsPerUnit:b.CanvasOriginX+n*b.PixelsPerUnit)}
-   c.mgPlace7113(a,1024,576,380,288)
+   c.mgPlace7113(a,1024,h,380,h/2)
    assert.equal(a.scale.value,native.frame.scale)
-   assert(Math.abs(a.position.y-288-native.frame.top)<.0001)
-   assert.equal(a.position.y,288-sidecar.height-b.CanvasHeight*a.scale.value/2)
+   assert(Math.abs(a.position.y-h/2-native.frame.top)<.0001)
+   // Reference: normalize the sidecar in viewport units, project by W/H
+   // and convert NDC to pixels. An unprojected offset crops hats at 16:9.
+   const cy=h/2*(1-sidecar.height/(h/2)*(1024/h))
+   assert(Math.abs(a.position.y+b.CanvasHeight*a.scale.value/2-cy)<.0001,dir)
+   assert.equal(a.scale.value,512*(sidecar.modelScale??1.3)/b.CanvasWidth)
    const ids=native.model.parameters.ids,values=new Map()
    const model={coreModel:{getModel:()=>native.model,getParameterCount:()=>ids.length,
      getParameterIndex:name=>ids.indexOf(name),setParameterValueByIndex:(i,v)=>values.set(ids[i],v)},
      on(_key,fn){fn()}}
    c.mgPages38.bindPose7113(model,()=>({cheek:-1,soulGem:1}))
-   assert.equal(values.get('ParamCheek'),-1)
+   if(ids.includes('ParamCheek'))assert.equal(values.get('ParamCheek'),-1)
    if(ids.includes('ParamSoulgem'))assert.equal(values.get('ParamSoulgem'),1)
    native.step(0,{mouth:1,lipSynch:0})
-   assert.equal(native.model.parameters.values[ids.indexOf('ParamMouthOpenY')],0)
+   if(ids.includes('ParamMouthOpenY'))assert.equal(native.model.parameters.values[ids.indexOf('ParamMouthOpenY')],0)
    native.release()
  }
+ return assets.length
 }
 ;(async()=>{
  for(const id of ['101152','130200','210300','210400','210402']){
@@ -127,6 +145,8 @@ function checkRealMocs(){
  assert.equal(await params('../000'),undefined);assert.equal(seen.length,requests)
  assert.equal(yachiyo.params7113.modelScale,1.3)
  assert.equal(kaede.params7113.modelScale,1.2)
+ await c.mgParams7113('/magica/resource/image_native/live2d/101152/model.model3.json')
+ assert.match(seen.at(-1),/\/live2d\/101152\/params.json$/)
  const tap={clientWidth:480,clientHeight:516,offsetLeft:110,offsetTop:60,
    offsetParent:stage,style:style(),classList:{contains:s=>s==='live2dArea'}}
  const app={view:{style:style()},renderer:{resize(w,h){app.size=[w,h]}}}
@@ -136,6 +156,11 @@ function checkRealMocs(){
  assert.equal(kaede.position.x,380)
  assert.equal(kaede.scale.value,1024*1.2/4800)
  const size=kaede.scale.value
+ const y=kaede.position.y
+ tap.offsetTop=-28;tap.clientHeight=700
+ c.mgLayout45(tap,app,kaede,null,{x:380,y:288})
+ assert.deepEqual(app.size,[1024,576]);assert.equal(app.view.style.top,'28px')
+ assert.equal(kaede.position.y,y)
  tap.clientHeight=420;tap.offsetTop=156
  c.mgLayout45(tap,app,kaede,null,{x:380,y:288})
  assert.equal(kaede.scale.value,size)
@@ -173,6 +198,6 @@ function checkRealMocs(){
  scope.full=true
  scope.layout()
  assert.equal(kaede.scale.value,Math.min(1024/2400,576/3100)*.95)
- checkRealMocs()
- console.log('V71.13 actor checks passed: sidecars, CN positions, dual voices, fullscreen and 6 Web/story model frames')
+ const count=checkRealMocs()
+ console.log('Actor checks passed: sidecars, CN positions, dual voices, fullscreen and '+count+' Web/story models at 16:9 and 4:3')
 })().catch(error=>{console.error(error);process.exitCode=1})

@@ -12,6 +12,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const route='#/QuestBattleSelect/310241'
 const cmd=key=>'game:311,'+JSON.stringify({id:'0',type:1,key,x:280,y:288})
 const events={},sent=[],log=[],poses=[],fetches=[],models=[],textureDrops=[],urls=[]
+let stagedActor
 let removed=0,stages=0,live=0,reply=async()=>cut(frame),from=async()=>actor()
 const style=()=>({setProperty(k,v){this[k]=v}})
 function actor(){
@@ -37,14 +38,14 @@ const ctx={location:{hash:route,origin:'http://localhost'},clearTimeout,setTimeo
  PIXI:{live2d:{Live2DModel:{from:async url=>{models.push(url);return from(url)}}},
   Texture:{removeFromCache:t=>textureDrops.push(t)},BaseTexture:{removeFromCache:t=>textureDrops.push(t)},
   Application:class{
-    constructor(){stages++;this.stage={addChild:a=>{this.a=a}}
+    constructor(){stages++;this.stage={addChild:a=>{stagedActor=this.a=a}}
      this.view={style:style()};this.renderer={resize(){}}}
     destroy(){assert(this.a.gone);stages--}
   }}}
 ctx.window=ctx
 vm.runInNewContext(script.replace(/const stock26=new Set\(.*\)/,"const stock26=new Set(['100100','100101'])")
  .replace(/const nativePoses=.*/,"const nativePoses={'100100':[[12],[200]],'100101':[[10],[200]]}")+
- '\nwindow.send=mgDisplay20',ctx)
+ '\nwindow.send=mgDisplay20;window.questMotion=mgQuest52.motion;window.scenes=mgCharacter38',ctx)
 function clean(){
  assert.deepEqual(root.children,['dialog','buttons'])
  assert.equal(live,0);assert.equal(stages,0);assert(!events.resize?.size)
@@ -61,6 +62,28 @@ async function main(){
  assert.equal(stages,1);assert.equal(live,1)
  ctx.send('game:312');ctx.send('game:312');clean()
  assert.equal(removed,1);assert.equal(textureDrops.length,2);assert.deepEqual(sent,[])
+ // In 510202 and over a thousand other oneShots posY is -50. The CN
+ // view halves local Y before projection. A resize must not apply it twice.
+ from=async()=>({...actor(),params7113:{height:-90,modelScale:1.3}})
+ reply=async()=>cut({...frame,posX:40,posY:-50})
+ const cue='vo_char_1024_00_24',motions=[]
+ ctx.scenes.homeMotion=(...args)=>motions.push(args)
+ assert.equal(ctx.questMotion(cue),false)
+ ctx.send(a);assert.equal(ctx.questMotion(cue),false);await tick()
+ assert.equal(ctx.questMotion(cue),true)
+ assert.deepEqual(motions,[[cue,stagedActor,'102401',false]])
+ ctx.location.hash='#/SupportSelect';assert.equal(ctx.questMotion(cue),false)
+ ctx.location.hash=route
+ const top=288+160-1300*(512*1.3/480)/2+25*1024/576
+ for(let i=0;i<2;i++){
+   assert.equal(stagedActor.position.x,320)
+   assert(Math.abs(stagedActor.position.y-top)<.0001)
+   fire('resize')
+ }
+ ctx.send('game:312');clean()
+ assert.equal(ctx.questMotion(cue),false)
+ assert.equal(motions.length,1)
+ from=async()=>actor()
  reply=async()=>cut({...frame,id:100100})
  ctx.send(b);await tick();ctx.send('game:312')
  assert.deepEqual(sent.splice(0),[b,'game:312']);clean()
@@ -103,6 +126,25 @@ async function main(){
  assert(!models.some(url=>String(url).includes('102400')))
  const n=fetches.length
  ctx.send(cmd('../310241'));await tick();assert.equal(fetches.length,n)
+ // An ordinary tower can request a named actor plus a login cue. It
+ // shouldn't look for oneShot/vo_char_...json or use the tap's coordinates.
+ const tower=read('js/event/tower/EventTowerTop.js')
+ assert(tower.includes('else if(live2dId){l2dPrm.id=live2dId;l2dPrm.type=0;'))
+ const played=[]
+ ctx.location.hash='#/EventTowerTop'
+ ctx.document.getElementById=k=>k==='EventTower'?root:null
+ ctx.mgVoice={play:(k,scope)=>played.push([k,scope]),stop(){}}
+ from=async()=>actor()
+ const solo='game:311,'+JSON.stringify({id:'102401',type:0,key:cue,x:246,y:288})
+ ctx.send(solo);await tick()
+ assert.equal(live,1)
+ assert.equal(fetches.length,n)
+ assert.deepEqual(played,[[cue,'archive']])
+ ctx.send('game:481,'+JSON.stringify({id:'102401',x:902,y:99,voice:cue}))
+ assert.equal(played.length,2)
+ assert.equal(stagedActor.position.x,246)
+ ctx.send('game:312');clean()
+ assert.equal(sent.length,0)
  console.log('V52 oneShot 310241, native pair, missing poses, archive, replacement and late teardown passed')
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

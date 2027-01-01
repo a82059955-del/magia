@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Exercise the packaged bridge with real bank/group tables and simulated DOM edges.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
+const read=name=>fs.readFileSync(process.argv[2]+'/'+name,'utf8')
+const entry=read('entry.js'),sent=[],audio=[],events={}
+let view,edge=360,full=false,serif=false
+function element(){return {style:{},dataset:{},isConnected:true,textContent:'',
+   replaceChildren(){this.textContent=''},append(span){this.textContent+=span.textContent},
+   remove(){this.isConnected=false;if(this===view)view=null}}}
+const ctx={performance,location:{hash:'#/MyPage'},setTimeout(){},clearTimeout(){},
+  webkit:{messageHandlers:{magiaPacks:{postMessage:()=>0}}},
+  addEventListener(type,fn){events[type]=fn},
+  document:{body:{append(el){assert(!view);view=el}},createElement:element,
+    documentElement:{clientWidth:1024,clientHeight:576},
+    getElementById:id=>id==='cardDetail'?{classList:{contains:()=>full}}:null,
+    querySelectorAll(selector){
+      if(selector.includes('serifFont'))return serif?[{getClientRects:()=>[1],textContent:'原有台词'}]:[]
+      return [{getBoundingClientRect:()=>({width:0,height:0,left:240})},
+              {getBoundingClientRect:()=>({width:500,height:400,left:edge})}]
+    }},
+  mgVoice:{play:(key,scope)=>audio.push([key,scope]),stop(){}},mgTalk:{pref:{sub:true}}}
+ctx.window=ctx;vm.createContext(ctx)
+for(const src of [read('talk/cues.js'),read('talk/lines.js'),entry.slice(entry.indexOf('const mgCharacter38='),entry.indexOf('const mgDisplay20='))])
+  vm.runInContext(src,ctx)
+const api=ctx.mgPages38
+function dispatch(op,data){
+  const count=sent.length
+  assert(api.dispatch(api.command('game:'+op+','+JSON.stringify(data)),c=>{sent.push(c);return true}))
+  return sent.length>count?JSON.parse(sent.at(-1).slice(9)):null
+}
+function checkNative(c,x,center){
+  assert.equal(c.fontSize,16)
+  assert.equal(c.txtVisible,'true')
+  assert.equal(12+x+c.txtAdjustX,center)
+  assert.equal(288+330-c.textFieldSizeY/2-c.txtAdjustY,412)
+  assert(!view)
+}
+const px=name=>Number(new RegExp('(?:^|;)'+name+':([0-9]+)px').exec(view.style.cssText)[1])
+function checkWeb(key,center){
+  assert.equal(view.textContent.replaceAll('\n',''),api.line(key).replaceAll('\n',''))
+  assert(view.textContent.length>0)
+  assert(Math.abs(px('left')+px('width')/2-center)<1)
+  assert.match(view.style.cssText,/16px\/1\.4 "MagiReco CN Medium"/)
+  assert(px('top')<=412)
+}
+const hospital='vo_char_1014_02_',base='vo_char_1014_00_',kaede='vo_char_1011_52_'
+for(const bank of [hospital,kaede])for(let n=24;n<=41;n++)assert(api.line(bank+n))
+checkNative(dispatch(311,{id:'101400',key:base+40,x:380,y:288,fontSize:24}),380,380)
+checkNative(dispatch(311,{id:'101402',key:hospital+33,x:380,y:288}),380,380)
+let tap=dispatch(481,{voice:hospital+33,x:956,y:12})
+assert.equal(tap.x,956);assert.equal(tap.y,12)
+checkNative(tap,380,380)
+for(const n of [24,25,26,34,41]){
+  const c=dispatch(481,{voice:hospital+n})
+  assert.equal(c.txtVisible,'false')
+  assert.equal(c.voice,hospital+n)
+  checkWeb(c.voice,380)
+}
+api.hide(hospital+24);assert(view)
+api.hide(hospital+41);assert(!view)
+api.command('game:311,'+JSON.stringify({id:'210400',subId:'210402',x:540,txtAdjustX:-160}))
+api.directCaption(kaede+25);checkWeb(kaede+25,380)
+ctx.mgTalk.pref.sub=false
+api.directCaption(kaede+25);assert(!view)
+ctx.mgTalk.pref.sub=true
+function go(route){ctx.location.hash='#/'+route;events.hashchange();assert(!view)}
+go('CharaCollection')
+dispatch(311,{id:'101402',x:250,key:'idle'})
+checkNative(dispatch(481,{voice:hospital+33}),250,180)
+assert.equal(dispatch(481,{voice:hospital+24}).txtVisible,'false')
+checkWeb(hospital+24,180)
+assert(px('width')+px('left')<edge)
+full=true
+checkNative(dispatch(311,{id:'101402',key:hospital+33,x:512}),512,512)
+dispatch(481,{voice:hospital+34});checkWeb(hospital+34,512)
+const battle='vo_char_1014_00_47'
+assert(!ctx.mgLines[battle]&&ctx.mgCaptionOnly7114[battle])
+assert.equal(dispatch(481,{voice:battle}),null)
+checkWeb(battle,512)
+const idle=dispatch(311,{id:'101402',key:battle,voice:battle,x:512,type:0})
+assert.equal(idle.key,'idle');assert.equal(idle.type,1);assert(!idle.voice)
+assert.deepEqual(audio,[[battle,'archive'],[battle,'archive']])
+dispatch(481,{voice:hospital+25,txtVisible:false});assert(!view)
+assert.equal(audio.length,2)
+go('EventTowerTop');full=false
+const quest={motion:k=>k===hospital+25}
+const section=()=>api.sectionVoice(api.command('game:481,{"voice":"'+hospital+'25"}'),quest)
+serif=true;section();assert(!view)
+serif=false;section();checkWeb(hospital+25,180)
+assert.equal(audio.length,4)
+go('ShopTop')
+checkNative(dispatch(311,{id:'101799',x:250,key:'vo_game_0002_01'}),250,180)
+go('MyPage')
+;(async()=>{
+  // A late result may update neither the visible text nor the new cue's clock.
+  const old='vo_char_9998_02_33',other='vo_char_9998_00_33'
+  ctx.mgLines[other]=['另一个音轨','',null]
+  let release
+  ctx.advLoad=()=>new Promise(resolve=>{release=resolve})
+  api.show(old,true);assert(!view)
+  api.show(hospital+24,true)
+  release({ok:true,json:async()=>({story:{group_1:[{chara:[{voice:old,textHome:'旧句'}]}]}})})
+  await new Promise(setImmediate)
+  checkWeb(hospital+24,380)
+  const missing='vo_char_9997_02_34'
+  ctx.advLoad=async()=>({ok:true,json:async()=>({story:{group_2:[{chara:[
+    {voice:other,textHome:'不同录音'},{voice:missing,textHome:'同一录音'}]}]}})})
+  api.show(missing,true)
+  await new Promise(setImmediate)
+  assert.equal(view.textContent,'同一录音')
+  events.pagehide();assert(!view)
+  console.log('Caption routes passed: native/overlay, both outfits, gallery direct & fullscreen, shop, event, late replies')
+})().catch(e=>{console.error(e);process.exitCode=1})

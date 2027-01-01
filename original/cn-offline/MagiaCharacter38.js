@@ -1,9 +1,9 @@
 // Character dialogue only. Never match an unrelated bank by its last two digits.
 const mgCharacter38=(()=>{
- let serial=0,timer,node,current=''
+ let serial=0,timer,node,current='',wanted='',direct=false
  const route=()=>location.hash.slice(2).split(/[/?]/)[0]
  function stop(){
-   ++serial;if(timer!=null)clearTimeout(timer);timer=null;node?.remove();node=null;current=''
+   ++serial;if(timer!=null)clearTimeout(timer);timer=null;node?.remove();node=null;current='';wanted=''
  }
  // Baseline voice-refs plus JS102 recordings verified against VoiceKeys43 and staged general scripts.
  // Do not infer a voice from a translated message or the editor's grouped character name.
@@ -15,7 +15,17 @@ const mgCharacter38=(()=>{
      for(let n=lo;n<=hi;n++)verified.add('vo_char_'+bank+'_'+String(n).padStart(2,'0'))
    }
  }
- function known(key){return verified.has(key)||!!window.mgVoiceIndex?.cues?.[key]}
+ function known(key){return verified.has(key)||!!window.mgVoiceIndex?.cues?.[key]||!!window.mgCaptionOnly7114?.[key]}
+ function available(raw){
+   if(typeof raw!=='string')return ''
+   const value=raw.replace(/^[@＠\s]+|[@＠\s]+$/g,'')
+   return ['（空）','未定'].includes(value)?'':value
+ }
+ // The list of selectable poses is deliberately smaller than the caption
+ // index. An extra battle recording must never enter the home random pool.
+ function sourceText(key){
+   return available(window.mgLines?.[key]?.[0])||available(window.mgCaptionOnly7114?.[key])
+ }
  function hydrate(key){
    if(!verified.has(key)||!window.mgLines||line(key))return
    const id=key.slice(8,12),n=Number(key.slice(16))
@@ -23,17 +33,15 @@ const mgCharacter38=(()=>{
    if(key.slice(13,15)==='00'){
      const copy=window.mgMessage485?.(id,n)
      if(copy){
-       try{window.__MAGIACN_TRANSLATE__?.(copy,null)}catch{}
-       if(typeof copy.message==='string'&&!['未定','（空）'].includes(copy.message.trim()))text=copy.message
+       try{window.__MAGIACN_TRANSLATE__?.({charaMessageList:[copy]},null)}catch{}
+       text=available(copy.message)
      }
    }
    const old=window.mgLines[key]
    window.mgLines[key]=[text,old?.[1]||'',old?.[2]??null]
  }
  function line(key){
-   const raw=window.mgLines?.[key]?.[0]
-   return typeof raw==='string'&&!['（空）','未定'].includes(raw)?
-     raw.replace(/[@＠]/g,'\n').replace(/\[text\w+:(.*?)\]/g,'$1').trim():''
+   return sourceText(key).replace(/\r\n?|[@＠]/g,'\n').replace(/\[text\w+:(.*?)\]/g,'$1')
  }
  // If an entire costume bank is absent, resolve one canonical cue for
  // text, expression, motion and HCA together. Keep explicit recorded lines.
@@ -55,12 +63,44 @@ const mgCharacter38=(()=>{
    hydrate(base)
    return known(base)?base:key
  }
+ const sections=new Set(['QuestBattleSelect','EventSingleRaidTop','EventStoryRaidTop','EventAccomplishTop',
+   'EventDailyTowerTop','EventTowerTop','EventTrainingCharaSelect','EventDungeonTop','EventArenaMissionTop',
+   'EventWitchExchangePage','CampaignBoxGachaTop','CampaignSummerMissionTop','PanelMissionTop','CampaignQuizTop','NewYearLogin'])
+ const pages=new Set(['MyPage','CharaCollection','CollectionTop','BackgroundSet','ShopTop',...sections])
+ function authored(){
+   if(!sections.has(route()))return false
+   for(const el of document.querySelectorAll?.('.charaSerif .serifFont')||[]){
+     if(el.textContent?.trim()&&el.getClientRects().length)return true
+   }
+   return false
+ }
+ const voiceKey=/^vo_char_\d{4}_\d{2}_\d{2,3}$/
+ let placement,disabled=false
+ function forget(){
+   if(direct)window.mgVoice?.stop('archive')
+   direct=false;placement=undefined;disabled=false
+ }
+ function observe(c,d){
+   if(c.startsWith('game:311,')){
+     placement={page:location.hash,id:String(d.id),x:d.x,paired:!!d.subId,portrait:d.isPortrait,adjust:d.txtAdjustX,width:d.textFieldSizeX}
+   }
+   disabled=d.txtVisible===false||d.txtVisible==='false'
+ }
  function command(c){
-   if(typeof c!=='string'||!['MyPage','CharaCollection','CollectionTop','BackgroundSet'].includes(route()))return c
+   if(typeof c!=='string')return c
+   if(c==='game:312')forget()
+   if(c.startsWith('game:482,')&&placement){
+     try{
+       const d=JSON.parse(c.slice(9))
+       if(d.key==='metamorphose'&&/^\d{6}$/.test(d.id))placement.id=String(d.id)
+     }catch{}
+   }
+   if(!pages.has(route()))return c
    if(c.startsWith('game:120,vo_char_'))return c.replace(/^game:120,(vo_char_\d{4}_\d{2}_\d{2,3})(?=,|$)/,(_,key)=>'game:120,'+resolve(key))
    if(!/^game:(311|481),/.test(c))return c
    try{
      const data=JSON.parse(c.slice(9))
+     observe(c,data)
      let changed=false
      for(const field of ['voice','key']){
        const key=resolve(data[field])
@@ -128,22 +168,11 @@ const mgCharacter38=(()=>{
        // send the first actor's later poses to a solo companion. Only
        // remap a base outfit if no displayed model appears in the cue.
        if(!group[first].chara.some(c=>actors.has(String(c?.id))))actors.add(String(speaker.id))
-       if(!line(key)&&window.mgLines)void findText()
-       async function findText(){
-         for(const source of new Set([model,cue[1]+cue[2],cue[1]+'00'])){
-           const alt=source===model?story:await script(source)
-           if(!valid())return
-           for(const rows of Object.values(alt)){
-             if(!Array.isArray(rows))continue
-             for(const row of rows){
-               if(!Array.isArray(row?.chara))continue
-               const match=row.chara.find(c=>c?.voice===key&&typeof c.textHome==='string'&&c.textHome.trim()&&!['未定','（空）'].includes(c.textHome.trim()))
-               if(!match)continue
-               window.mgLines[key]=[match.textHome,speaker.face||'',speaker.motion??null]
-               if(sub)show(key,true)
-               return
-             }
-           }
+       if(!line(key)&&window.mgLines){
+         const match=findText(story,key)
+         if(match){
+           window.mgLines[key]=[match.textHome,speaker.face||'',speaker.motion??null]
+           if(sub&&wanted===key)show(key,true)
          }
        }
        let at=first,due=start
@@ -218,25 +247,47 @@ const mgCharacter38=(()=>{
      }
    },sub,other?[String(id),other]:[])
  }
- // CN92 has three home label slots. Keep the original path for ordinary
- // utterances. Extra segments and Web-only voices share one measured block.
+ // Look up a missing caption independently of animation. Direct recordings
+ // and native actors never run the Cubism 4 motion scheduler.
+ function findText(story,key){
+   for(const rows of Object.values(story)){
+     if(!Array.isArray(rows))continue
+     for(const row of rows){
+       const actor=Array.isArray(row?.chara)&&row.chara.find(c=>c?.voice===key&&available(c.textHome))
+       if(actor)return actor
+     }
+   }
+ }
+ async function lookupCaption(key,model,ticket){
+   const valid=()=>ticket===serial&&wanted===key&&!document.hidden
+   const owner=key.slice(8,12),bank=owner+key.slice(13,15)
+   for(const id of new Set([model,bank,owner+'00'])){
+     if(!/^\d{6}$/.test(id)||!id.startsWith(owner))continue
+     const group=await script(id)
+     if(!valid())return
+     const actor=findText(group,key)
+     if(!actor)continue
+     if(!line(key))window.mgLines[key]=[actor.textHome,actor.face||'',actor.motion??null]
+     show(key,true)
+     return
+   }
+   if(valid())window.__mgStory18?.('caption_missing7114',key,0)
+ }
+ // CN92 textHome draws three independent top-aligned labels using
+ // TTZhiHeiGB3-W4. Keep native labels for authored lines that fit.
  const family7113='"MagiReco CN Medium",koruri,sans-serif'
  let pen7113
  function caption7113(raw,width,height){
    if(!pen7113)pen7113=document.createElement('canvas').getContext?.('2d')
    const source=raw.replace(/\[text\w+:(.*?)\]/g,'$1').replace(/\r\n?/g,'\n').replace(/^[@＠\s]+|[@＠\s]+$/g,'')
-   // Only game layout hints inside CJK words can flow. Preserve real LF.
-   const rows=source.replace(/([\u3040-\u9fff])[@＠](?=[\u3040-\u9fff])/g,'$1').split(/[@＠\n]/)
+   const rows=source.split(/[@＠\n]/)
    const close=/^[，。、？！；：…）】》」』”’.,?!:;)]/
    const open=/[（【《「『“‘(]$/
-   let size=24, lines, nativeFits
-   for(;size>=16;size--){
-     if(pen7113)pen7113.font=size+'px '+family7113
+   let size=16, lines, nativeFits
+   for(;size>=14;size--){
+     if(pen7113)pen7113.font='500 '+size+'px '+family7113
      const measure=s=>pen7113?pen7113.measureText(s).width:Array.from(s).length*size
-     if(size===24){
-       const original=source.split(/[@＠\n]/)
-       nativeFits=original.length<=3&&original.every(row=>measure(row)<=width)
-     }
+     if(size===16)nativeFits=rows.length<=3&&rows.every(row=>measure(row)<=width)
      lines=[]
      for(const row of rows){
        let rest=row
@@ -258,7 +309,7 @@ const mgCharacter38=(()=>{
        }
        lines.push(rest)
      }
-     if(lines.length*size*1.4<=height||size===16)break
+     if(lines.length*size*1.4<=height||size===14)break
    }
    const capacity=Math.max(1,Math.floor(height/(size*1.4))),parts=[]
    while(lines.length)parts.push(lines.splice(0,capacity).join('\n'))
@@ -287,38 +338,61 @@ const mgCharacter38=(()=>{
      return runs
    })
  }
+ // CN92 keeps LIVE2D_X on push (311). In 481 x/y are the touch,
+ // sometimes absent. Derive BOTH renderers' rectangles from the same push.
+ function box(page){
+   const stage=document.documentElement?.clientWidth||1024
+   const h=document.documentElement?.clientHeight||576
+   const actor=placement?.page===location.hash?placement:null
+   const home=page==='MyPage'
+   const full=home?actor?.portrait||document.getElementById('MyPage')?.classList?.contains('menuHide'):
+     document.getElementById('cardDetail')?.classList?.contains('showLive2dFullscreen')
+   const panel=!home&&!full
+   let width=Math.min(stage,full?840:panel?420:440),center=stage/2
+   if(home&&!full){
+     const x=Number.isFinite(actor?.x)&&actor.x>0?actor.x:actor?.paired?540:380
+     center=x+(Number.isFinite(actor?.adjust)?actor.adjust:actor?.paired?-160:0)
+   }
+   if(panel){
+     const selector=page==='CharaCollection'?'#cardDetail #charaVoice .commonFrame3':
+       page==='CollectionTop'?'#CollectionTop .collectionBtn':
+       page==='ShopTop'?'#ShopTop #mainWrap,#ShopTop #btnWrap':'.questListWrap,.questList,.questWrap'
+     let edge=stage
+     for(const el of document.querySelectorAll?.(selector)||[]){
+       const r=el.getBoundingClientRect()
+       if(r.width&&r.height&&r.left>=232)edge=Math.min(edge,Math.floor(r.left))
+     }
+     // The first 311 can arrive before the panel has been unhidden.
+     if(edge===stage)edge=Math.min(stage,Number(actor?.width)>=200?Number(actor.width)+32:452)
+     width=Math.min(560,edge-32);center=edge/2
+   }
+   const left=Math.max(0,Math.min(stage-width,Math.round(center-width/2)))
+   return {left,width,center:left+width/2,stage,h,top:Math.round(h/2+124),height:panel?260:320,actor}
+ }
  function show(key,all=false){
    stop()
+   const page=route()
+   if(!pages.has(page)||!document.body||!voiceKey.test(key)||authored())return false
+   if(page==='MyPage'&&window.mgTalk?.pref?.sub===false)return false
    hydrate(key)
-   const text=line(key),page=route()
-   if(!text||!['MyPage','CharaCollection','CollectionTop','BackgroundSet'].includes(page)||!document.body)return false
-   const full=document.getElementById('cardDetail')?.classList.contains('showLive2dFullscreen')
-   const gallery=page==='CharaCollection'||page==='CollectionTop'
-   const stage=document.documentElement.clientWidth||1024
-   // Match cnPanelCaption159. Hidden costume panels have zero-sized DOM
-   // rects. Voice-only commands can carry a tap coordinate instead of actor x.
-   let width=Math.min(stage,full?840:gallery?420:550)
-   let left=full?(stage-width)/2:gallery?16:Math.max(0,(stage-1024)/2)
-   if(gallery&&!full){
-     const selector=page==='CharaCollection'?'#cardDetail #charaVoice .commonFrame3':'#CollectionTop .collectionBtn'
-     let edge=stage
-     for(const panel of document.querySelectorAll?.(selector)||[]){
-       const r=panel.getBoundingClientRect()
-       if(r.width&&r.height&&r.left>=232)edge=Math.min(edge,r.left)
+   const text=line(key),raw=sourceText(key)
+   if(!text){
+     if(all&&window.mgLines&&typeof advLoad==='function'){
+       wanted=key
+       void lookupCaption(key,placement?.id,serial)
      }
-     if(edge<stage){
-       width=Math.min(560,Math.floor(edge)-32)
-       left=Math.floor((edge-width)/2)
-     }
+     return false
    }
-   const raw=window.mgLines[key][0]
-   const {parts,size,nativeFits}=caption7113(raw,width-12,gallery&&!full?260:320)
+   const {left,width,h,height,top}=box(page)
+   const {parts,size,nativeFits}=caption7113(raw,width-12,height)
    if(!all&&nativeFits&&!/\[text\w+:/.test(raw))return false
+   const maxRows=Math.max(...parts.map(part=>part.split('\n').length))
+   const y=Math.min(top,Math.floor(h-32-maxRows*size*1.4))
    const styled=rich44(raw,parts)
    const el=document.createElement('div'),ticket=serial
    current=key;node=el
    el.id='mgDialogue38'
-   el.style.cssText='position:fixed;pointer-events:none;z-index:20002;white-space:pre;box-sizing:border-box;text-align:center;color:#562c49;text-shadow:0 0 3px white,1px 1px 2px white,-1px -1px 2px white;padding:0 6px;bottom:32px;left:'+left+'px;width:'+width+'px;font:'+size+'px/1.4 '+family7113
+   el.style.cssText='position:fixed;pointer-events:none;z-index:20002;white-space:pre;box-sizing:border-box;text-align:center;color:#3c3c3c;-webkit-text-stroke:4px white;paint-order:stroke fill;padding:0 6px;top:'+y+'px;left:'+left+'px;width:'+width+'px;font:500 '+size+'px/1.4 '+family7113
    document.body.append(el)
    const start=performance.now()
    let duration=Math.max(5000,parts.length*2350,text.length*155)
@@ -334,11 +408,12 @@ const mgCharacter38=(()=>{
        for(const run of styled[i]){
          const span=document.createElement('span')
          span.textContent=run.value
+         span.style.cssText='font:inherit;white-space:pre;paint-order:stroke fill;color:inherit'
          if(run.color)span.style.color=run.color
          el.append(span)
        }
        if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-         el.animate?.([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:170,easing:'ease-out'})
+         el.animate?.([{opacity:0},{opacity:1}],{duration:170,easing:'ease-out'})
      }
      clearTimeout(timer);timer=setTimeout(draw,Math.max(10,(i+1)*step-elapsed))
    }
@@ -350,19 +425,71 @@ const mgCharacter38=(()=>{
  function native(c){
    let d
    try{d=JSON.parse(c.slice(9))}catch{return c}
-   const key=d?.voice||d?.key
-   if(!/^vo_char_\d+_\d+_\d+$/.test(key)){stop();return c}
-   if(d.txtVisible===false||d.txtVisible==='false'){stop();return c}
-   // The installed native scenario may predate JS102 even for a one-line caption.
-   if(show(key,window.mgAdded42?.has(key)))return c.slice(0,9)+JSON.stringify({...d,txtVisible:'false'})
-   return c
+   if(!d||!pages.has(route()))return c
+   observe(c,d)
+   const key=d.voice||d.key
+   if(!voiceKey.test(key)&&!(route()==='ShopTop'&&/^vo_game_/.test(key))){stop();return c}
+   if(disabled){stop();return c}
+   if(authored()){stop();return c.slice(0,9)+JSON.stringify({...d,txtVisible:'false'})}
+   const {actor,stage,h,center,width,top,height}=box(route())
+   const groups=window.mgNativeGroups7114?.[actor?.id]
+   hydrate(key)
+   const missingGlyph=typeof missing57!=='undefined'&&missing57.size>0&&Array.from(line(key)).some(c=>missing57.has(c))
+   const requiresWeb=missingGlyph||sections.has(route())&&actor?.id==='0'||(groups?groups[key]!==2:window.mgAdded42?.has(key)||!!window.mgCaptionOnly7114?.[key])
+   if(show(key,requiresWeb)||route()==='MyPage'&&window.mgTalk?.pref?.sub===false)
+     return c.slice(0,9)+JSON.stringify({...d,txtVisible:'false'})
+   if(!Number.isFinite(actor?.x))return c
+   // The native anchor is relative to (stage/2-500, h/2+330).
+   return c.slice(0,9)+JSON.stringify({...d,txtVisible:'true',fontSize:16,
+     textFieldSizeX:width,textFieldSizeY:height,
+     txtAdjustX:Math.round(center-stage/2+500-Math.trunc(actor.x)),
+     txtAdjustY:Math.round(h/2+330-height/2-top)})
  }
- function hide(key){if(current&&current===key)stop()}
- window.addEventListener('hashchange',cancelMotion)
- window.addEventListener('pagehide',cancelMotion)
- window.addEventListener('hashchange',stop)
- window.addEventListener('pagehide',stop)
- return {hydrate,known,animate,homeMotion,bindPose7113,controls7113,cancelMotion,show,stop,line,caption7113,native,hide,command,resolve}
+ function directCaption(key){
+   if(!pages.has(route()))return
+   if(disabled||authored())stop()
+   else show(key,true)
+ }
+ function sectionVoice(c,session){
+   if(!sections.has(route()))return
+   let d
+   try{d=JSON.parse(c.slice(9))}catch{return}
+   const key=d?.voice||d?.key
+   if(!voiceKey.test(key)||!known(key)||!window.mgVoice?.play||!session.motion?.(key))return
+   direct=true
+   window.mgVoice.play(key,'archive')
+   directCaption(key)
+ }
+ function dispatch(c,send){
+   if(!pages.has(route()))return send(c)
+   let d
+   try{d=JSON.parse(c.slice(9))}catch{return send(c)}
+   if(!d)return send(c)
+   const key=d.voice||d.key
+   if(direct){direct=false;window.mgVoice?.stop('archive')}
+   const groups=window.mgNativeGroups7114?.[placement?.id]
+   // A voice button can refer to a recorded cue absent from this actor's
+   // general story. Keep the portrait, and play the exact cue just once.
+   if((route()==='CharaCollection'||sections.has(route()))&&groups&&voiceKey.test(key)&&!groups[key]&&
+      known(key)&&window.mgVoice?.play){
+     if(c.startsWith('game:311,')){
+       const idle={...d,key:'idle',type:1,txtVisible:'false'}
+       delete idle.voice
+       if(!send('game:311,'+JSON.stringify(idle)))return false
+     }
+     direct=true
+     window.mgVoice.play(key,'archive')
+     if(disabled)stop()
+     else show(key,true)
+     return true
+   }
+   return send(native(c))
+ }
+ function hide(key){if(key&&(key===current||key===wanted))stop()}
+ function leave(){cancelMotion();stop();forget()}
+ window.addEventListener('hashchange',leave)
+ window.addEventListener('pagehide',leave)
+ return {hydrate,known,animate,homeMotion,bindPose7113,controls7113,cancelMotion,show,stop,line,caption7113,native,dispatch,directCaption,sectionVoice,hide,command,resolve}
 })()
 window.mgPages38=mgCharacter38
 
@@ -475,11 +602,14 @@ async function mgLoad44(src,options){
 }
 const mgPending521=new WeakMap()
 async function mgParams7113(url){
- const match=/\/(?:home|live2d_v4|live2d)\/(\d{6})\/model\.model3\.json$/.exec(url)
+ const match=/\/(home|live2d_v4|live2d)\/(\d{6})\/model\.model3\.json$/.exec(url)
  if(!match||typeof advLoad!=='function')return
- for(const folder of ['live2d_v4','live2d']){
+ // Prefer this descriptor's own sidecar if both versions are present.
+ // The home alias also covers models read from the v4 archive.
+ const folders=match[1]==='live2d'?['live2d','live2d_v4']:['live2d_v4','live2d']
+ for(const folder of folders){
    try{
-     const res=await advLoad('/magica/resource/image_native/'+folder+'/'+match[1]+'/params.json')
+     const res=await advLoad('/magica/resource/image_native/'+folder+'/'+match[2]+'/params.json')
      if(!res.ok)continue
      const {height,modelScale}=await res.json()
      if(Number.isFinite(height)&&Math.abs(height)<=576)
@@ -533,8 +663,10 @@ function mgLayout45(host,engine,actor,partner,info,pref={}){
  const w=host.clientWidth,h=host.clientHeight
  if(!w||!h)return
  const parent=host.offsetParent
- const left=Math.max(0,host.offsetLeft||0),top=Math.max(0,host.offsetTop||0)
- const width=Math.max(w+left,parent?.clientWidth||0),height=Math.max(h+top,parent?.clientHeight||0)
+ // A touch rectangle can extend past the stage. Keep its offset signed
+ // for the canvas translation, and use the stage for the projection.
+ const left=host.offsetLeft||0,top=host.offsetTop||0
+ const width=parent?.clientWidth||w+Math.max(0,left),height=parent?.clientHeight||h+Math.max(0,top)
  const view=engine.view
  host.style.setProperty('overflow','visible','important')
  if(engine.screen?.width!==width||engine.screen?.height!==height)engine.renderer.resize(width,height)

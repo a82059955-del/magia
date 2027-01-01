@@ -39,6 +39,8 @@ def stage_viewport7113(web):
         raise ValueError('Unexpected CN client viewport')
     entry.write_text(code.replace(old, old + ', viewport-fit=cover'), encoding='utf8')
     stage_thumbnails7113(web)
+    from cn_panels7114 import stage_panels7114
+    stage_panels7114(web)
 
 
 def stage_thumbnails7113(web):

@@ -17,7 +17,7 @@ TESTS = ('boot', 'v25', 'patrol29', 'glitter71122', 'checkpoint532', 'v48', 'tut
          'map715', 'rewards715', 'dailytower715', 'navigation715', 'web_errors52',
          'story', 'openings716', 'awake716', 'accomplish716', 'dialogue717', 'story717', 'raid719',
          'gacha7110', 'gacha_calendar7111', 'raid7111', 'event_labels7111', 'mission64', 'ranking64',
-         'movies7113', 'locale7113', 'actors7113', 'thumbnails7113')
+         'movies7113', 'locale7113', 'actors7113', 'thumbnails7113', 'captions7114')
 
 
 def web_files(archive, dest):
@@ -33,7 +33,7 @@ def web_files(archive, dest):
                 continue
             key = info.filename[len(prefix):]
             if key not in ('index.html', 'entry.js', 'engine.js', 'master.bin', 'collection.js',
-                           'collection/ranges.json', 'resource/image_web/_json/SecondPartLastInfo.json') and not key.startswith(
+                           'talk/lines.js', 'talk/cues.js', 'collection/ranges.json', 'resource/image_web/_json/SecondPartLastInfo.json') and not key.startswith(
                     ('js/', 'template/', 'css/', 'home/', 'talk/general42/')) and not re.fullmatch(
                         r'resource/image_web/banner/announce/banner_[0-9]+_m[.]png', key):
                 continue
@@ -63,7 +63,7 @@ def main():
             script = TOOLS / ('test_cn_' + name + ('.js' if name == 'boot' else '.cjs'))
             print('Running', script.name, flush=True)
             subprocess.run(['node', str(script), str(web)], cwd=TOOLS.parent, check=True)
-    print('V71.13 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
+    print('V71.14 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
 
 
 if __name__ == '__main__':

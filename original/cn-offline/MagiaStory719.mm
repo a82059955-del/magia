@@ -20,6 +20,7 @@
 #include <unordered_map>
 #include <vector>
 #include "MagiaStorySource719.h"
+#include "MagiaStoryFrame719.hpp"
 #include "MagiaMeshes719.hpp"
 
 extern "C" int magiaResourceOpen(const char *);
@@ -134,8 +135,8 @@ struct Runtime {
         if(js.exception||[version toUInt32]!=0x05010000)return false;
         // Make one JS call per update. Keep all model arrays in the VM.
         [js evaluateScript:
-            @"function start719(bytes,spec,read){"
-             "const a=mgStoryModel719(Live2DCubismCore,bytes,spec,read);"
+            @"function start719(bytes,spec,read,w,h){"
+             "const a=mgStoryModel719(Live2DCubismCore,bytes,spec,read,w,h);"
              "try{const pack=mgStoryMeshes719(a),c=a.model.canvasinfo;"
              "return {pages:1+Math.max.apply(null,a.model.drawables.textureIndices),"
              "aspect:c.CanvasWidth/c.CanvasHeight,release:a.release,"
@@ -154,7 +155,7 @@ struct Actor {
     void *sprite=nullptr;
     GLuint target=0;
     int width=0,height=0;
-    float aspect=0,elapsed=0,frameHeight=0,frameTop=0;
+    float aspect=0,elapsed=0,frameHeight=0,frameTop=0,stageAspect=0;
     unsigned serial=0;
     bool failed=false,visibleFrame=false;
     NSString *phase=@"descriptor";
@@ -205,7 +206,16 @@ struct Actor {
             return data?[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]:nil;
         };
         phase=@"load";
-        JSValue *obj=[js[@"start719"] callWithArguments:@[bytes,spec,reader]];
+        // CN92 Director::getWinSize (0x95347c) returns logical scene units.
+        // The render target and a phone's full screen include different margins.
+        void *director=native<void *(*)()>(0x9513d4)();
+        if(!director)return false;
+        float stageW=field<float>(director,0x198),stageH=field<float>(director,0x19c);
+        if(!(stageW>0&&stageW<=4096&&stageH>0&&stageH<=4096)){
+            stageW=1024;stageH=576;
+        }
+        stageAspect=stageW/stageH;
+        JSValue *obj=[js[@"start719"] callWithArguments:@[bytes,spec,reader,@(stageW),@(stageH)]];
         if(js.exception||!obj.isObject)return false;
         model=obj;
         unsigned count=[model[@"pages"] toUInt32];
@@ -275,6 +285,12 @@ struct Actor {
         elapsed=0;
     }
 
+    void align(Point local,Point quest){
+        auto anchor=storyAnchor(frameTop,frameHeight,float(width)/height,stageAspect,local,quest);
+        if(std::isfinite(anchor.x)&&std::isfinite(anchor.y))
+            native<void(*)(void *,const Point&)>(0x960a6c)(sprite,anchor);
+    }
+
     // RenderTexture::create allocates a regular RGBA8888 texture at the
     // director's content scale. A fresh Sprite retains the texture without
     // the vertical flip or the parent of RenderTexture's internal sprite.
@@ -300,15 +316,13 @@ struct Actor {
         native<void(*)(void *)>(0x9dffc8)(texture);
         sprite=native<void *(*)(void *)>(0x9b7d60)(texture);
         if(!sprite)return false;
-        struct Pair{float x,y;};
         struct Blend{GLenum src,dst;};
         const Blend blend{GL_ONE,GL_ONE_MINUS_SRC_ALPHA};
         native<void(*)(void *,const Blend&)>(0x9d10f0)(sprite,blend);
         native<void(*)(void *,bool)>(0x9ba990)(sprite,true);
         // StoryCharaLive2DSprite places the node at half stage height.
         // Retain that pivot for native entrance, exit and camera actions.
-        const Pair anchor{.5f,1.f+frameTop/h};
-        native<void(*)(void *,const Pair&)>(0x960a6c)(sprite,anchor);
+        align({},{});
         native<void(*)(void *,float)>(0x9607a4)(sprite,h*scale/height);
         return draw(0);
     }
@@ -320,6 +334,12 @@ struct Actor {
 static Actor *find(void *self){
     auto it=actors.find(field<void *>(self,8));
     return it==actors.end()?nullptr:it->second;
+}
+// Preserve CN92's offset storage. Its LAppSprite cast stops before applying
+// the center to a regular v4 Sprite, so update only that sprite's anchor.
+template<size_t Method> static void setOffset(void *self,const Point &value){
+    native<void(*)(void *,const Point&)>(Method)(self,value);
+    if(auto a=find(self))a->align(field<Point>(self,88),field<Point>(self,96));
 }
 static void motion(void *self,int number){
     if(auto a=find(self)){
@@ -418,8 +438,11 @@ static void bindStory(){
     base=reinterpret_cast<uintptr_t>(image);
     std::memcpy(methods,native<const void *>(0xf9a0a8),sizeof methods);
     auto slots=methods+2;
-    if(slots[14]!=base+0x22530c||slots[21]!=base+0x2258a4||slots[27]!=base+0x225ad0||
+    if(slots[5]!=base+0x2251c8||slots[6]!=base+0x225274||
+       slots[14]!=base+0x22530c||slots[21]!=base+0x2258a4||slots[27]!=base+0x225ad0||
        slots[28]!=base+0x225b2c||slots[31]!=base+0x225900)return;
+    slots[5]=(uintptr_t)setOffset<0x2251c8>;
+    slots[6]=(uintptr_t)setOffset<0x225274>;
     slots[14]=(uintptr_t)motion;
     slots[15]=(uintptr_t)sequence;
     slots[16]=(uintptr_t)face;

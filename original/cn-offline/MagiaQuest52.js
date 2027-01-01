@@ -40,9 +40,15 @@ const mgQuest52=(()=>{
    const root=document.getElementById('QuestBattleSelect'),page=location.hash
    if(!root||!window.PIXI?.live2d)return native()
    const key=String(data.key),urls=[]
+   const solo=/^\d{6}$/.test(data.id)&&!data.subId
    let app,actor,box,observer,id='',loading=true
-   const session=active={remove}
+   const session=active={remove,motion}
    const valid=()=>active===session&&location.hash===page&&root.isConnected
+   function motion(cue){
+     if(loading||!valid()||!app||!actor||actor.destroyed)return false
+     Promise.resolve(mgCharacter38.homeMotion(cue,actor,id,false)).catch(()=>report('failed','motion'))
+     return true
+   }
    function release(){
      if(actor){
        // A loose atlas can still be in use by a different scene. Drop
@@ -66,7 +72,7 @@ const mgQuest52=(()=>{
      box?.remove()
    }
    function report(phase,kind){
-     if(valid())window.__mgStory18?.(phase,'311_quest52_'+kind+'_'+id,Number(key))
+     if(valid())window.__mgStory18?.(phase,'311_quest52_'+kind+'_'+id,Number(key)||0)
    }
    function fallback(reason){
      if(!valid())return
@@ -79,19 +85,26 @@ const mgQuest52=(()=>{
      if(!valid()||!app||!actor||!box.clientWidth||!box.clientHeight)return
      const x=Number.isFinite(data.x)?data.x:280
      mgLayout45(box,app,actor,null,{x,y:data.y})
-     if(Number.isFinite(frame.posY))actor.position.y+=frame.posY
+     // CN92 setOffset writes the view center in Cocos units (positive Y
+     // is up). Only its local Y is halved before the aspect projection.
+     if(Number.isFinite(frame.posX))actor.position.x+=frame.posX
+     if(Number.isFinite(frame.posY))actor.position.y-=frame.posY*.5*box.clientWidth/box.clientHeight
    }
    try{
-     const res=await advLoad('/magica/resource/scenario/json/oneShot/'+key+'.json')
-     if(!valid())return
-     if(!res.ok)return fallback('script')
-     const story=(await res.json())?.story,rows=story?.group_1
-     if(!valid())return
-     // Multi-actor or timed scenes belong to the original story player.
-     if(!Array.isArray(rows)||rows.length!==1||Object.keys(story).length!==1||
-        !Array.isArray(rows[0]?.chara)||rows[0].chara.length!==1)return fallback()
-     frame=rows[0].chara[0]
-     if(!/^\d{6}$/.test(String(frame?.id))||frame.voice)return fallback()
+     if(solo){
+       frame={id:data.id}
+     }else{
+       const res=await advLoad('/magica/resource/scenario/json/oneShot/'+key+'.json')
+       if(!valid())return
+       if(!res.ok)return fallback('script')
+       const story=(await res.json())?.story,rows=story?.group_1
+       if(!valid())return
+       // Multi-actor or timed scenes belong to the original story player.
+       if(!Array.isArray(rows)||rows.length!==1||Object.keys(story).length!==1||
+          !Array.isArray(rows[0]?.chara)||rows[0].chara.length!==1)return fallback()
+       frame=rows[0].chara[0]
+       if(!/^\d{6}$/.test(String(frame?.id))||frame.voice)return fallback()
+     }
      id=String(frame.id)
      const old=stock.has(id),poses=old&&nativePoses[id]
      const face=frame.face&&/^mtn_ex_(\d{3})\.exp\.json$/.exec(frame.face)
@@ -121,7 +134,9 @@ const mgQuest52=(()=>{
      window.addEventListener('resize',fit)
      if(window.ResizeObserver){observer=new ResizeObserver(fit);observer.observe(box)}
      fit()
-     pose(actor,frame,selected,kind=>report('failed',kind))
+     if(solo){
+       mgCharacter38.sectionVoice('game:311,'+JSON.stringify(data),session)
+     }else pose(actor,frame,selected,kind=>report('failed',kind))
      report('loaded','v4')
    }catch{fallback(id?'model':'script')}
    finally{
@@ -133,5 +148,5 @@ const mgQuest52=(()=>{
      }
    }
  }
- return {open,stop}
+ return {open,stop,motion:key=>active?.motion(key)??false}
 })()

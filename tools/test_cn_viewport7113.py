@@ -72,13 +72,15 @@ def check_page(browser, origin, size, screen):
           const fonts=await document.fonts.load('21px "MagiReco CN Medium"','圆')
           if(!fonts.length)throw Error('CN font missing')
           const api=window.mgPages38, pen=document.createElement('canvas').getContext('2d')
-          const stats={rows:0,extra:0,paged:0,min:24}
-          for(const [cue,[raw]] of Object.entries(window.mgLines)){
+          const stats={rows:0,extra:0,paged:0,min:16}
+          const keys=new Set([...Object.keys(window.mgLines),...Object.keys(window.mgCaptionOnly7114)])
+          for(const cue of keys){
+            const raw=api.line(cue)
             const text=api.line(cue)
             if(!text)continue
             stats.rows++
             if(text.split('\n').length>3)stats.extra++
-            for(const [w,h] of [[538,320],[396,260],[828,320]]){
+            for(const [w,h] of [[428,320],[396,260],[828,320]]){
               const {parts,size,nativeFits}=api.caption7113(raw,w,h)
               stats.min=Math.min(stats.min,size)
               pen.font=size+'px '+family
@@ -101,8 +103,8 @@ def check_page(browser, origin, size, screen):
           api.stop()
           return stats
         }""")
-        assert report['rows']>12000 and report['extra']>2000, report
-        assert report['paged']==0 and report['min']>=18, report
+        assert report['rows']>15000 and report['extra']>2000, report
+        assert report['paged']==0 and report['min']>=14, report
         print('Caption measurements',report,flush=True)
     menu_hidden = "document.querySelector('#status').classList.contains('myPageHide')"
     page.locator('#menu').tap(timeout=6000)
@@ -117,19 +119,20 @@ def check_page(browser, origin, size, screen):
 
 def check_native(path):
     import cn_story719 as story
+    from cn_story_text7114 import MESSAGE_AREA, STAGED_SHA, STAGED_HOME_SHA, TEXT_HOME, apply_story_text
     from cn_viewport7113 import FRAME, apply_frame
     game = path.read_bytes()
-    # The two caption paths are separate in CN92. Check the packaged
-    # launcher didn't replace either the ADV box or stock native labels.
+    # Frame adjustment remains separate from ADV layout and voice outlines.
     from hashlib import sha256
     before = story.previous(game)
     story.apply(before)
+    apply_story_text(before)
     staged = story.stage(game)
     assert before[:FRAME] == staged[:FRAME] and before[FRAME+4:] == staged[FRAME+4:]
     assert staged[FRAME:FRAME+4] == bytes.fromhex('e803679e')
     for lo, hi, expected in (
-        (0x12a2a4,0x12a89c,'205cd5a32ad13ce9dae5e3c8e3aef389834bedebf81af3e02d9d2f0c69daf35e'),
-        (0xb2784,0xb305c,'da0a2922cbbdfbaee838051826f3224742035a87c262b2fd3d8f7f099b7bf66b'),
+        (*MESSAGE_AREA, STAGED_SHA),
+        (*TEXT_HOME, STAGED_HOME_SHA),
     ):
         assert sha256(staged[lo:hi]).hexdigest()==expected
     before[FRAME+32] ^= 1

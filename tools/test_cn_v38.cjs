@@ -39,6 +39,9 @@ assert.equal(api.native(cmd('idle')),cmd('idle'))
 // A short stock cue needs no Web text. Long and marked captions change
 // only txtVisible, and a disabled subtitle must cancel any previous one.
 const stock='vo_char_9999_00_01',extra='vo_char_9999_00_02'
+// Seed the synthetic cues in this model's script as well as its text index.
+ctx.mgNativeGroups7114['100100'][stock]=2
+ctx.mgNativeGroups7114['100100'][extra]=2
 ctx.mgLines[stock]=['一@二@三','',0]
 ctx.mgLines[extra]=['一@二@三@[textRed:第四段]','',0]
 assert.equal(api.native(cmd(stock)),cmd(stock))

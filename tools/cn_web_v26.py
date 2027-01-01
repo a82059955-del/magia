@@ -111,8 +111,11 @@ DISPLAY=r"""const mgDisplay20=(()=>{
  function generalStory(c,op){
   if(op===312){popActor();return true}
   if(op!==311){
-   if(owner26===location.hash&&layers.has(312)){
-    send(c)
+   if(owner26===location.hash){
+    if(layers.has(312)){
+     if(op===481)mgCharacter38.dispatch(c,send)
+     else send(c)
+    }else if(op===481)mgCharacter38.sectionVoice(c,mgQuest52)
    }
    return true
   }
@@ -643,12 +646,12 @@ def home45(s):
 def captions45(s):
     # Never create the old cream panel on MyPage, even for an empty cue.
     s=between(s," const el=document.createElement('div')\n el.id='mgCaption'"," el.textContent=line;",r""" if(!gallery){
-   if(key22&&line)window.mgPages38?.show(key22,true)
+   if(key22)window.mgPages38?.show(key22,true)
    return
  }
  const el=document.createElement('div')
  el.id='mgCaption'
- el.style.cssText='position:absolute;z-index:20001;left:4%;right:4%;bottom:108px;max-height:38%;overflow:auto;pointer-events:none;color:#562c49;text-shadow:0 0 3px white,1px 1px 2px white,-1px -1px 2px white;white-space:pre-wrap;text-align:center;font:14px/1.4 system-ui'
+ el.style.cssText='position:absolute;z-index:20001;left:4%;right:4%;bottom:108px;max-height:38%;overflow:auto;pointer-events:none;color:#3c3c3c;-webkit-text-stroke:4px white;paint-order:stroke fill;white-space:pre-wrap;text-align:center;font:500 16px/1.4 system-ui'
 """)
     return s
 
@@ -672,11 +675,9 @@ def character38(d,poses52=None):
     s=once(s,'const mgDisplay20=(()=>{',helper+'\n'+quest+'\nconst mgDisplay20=(()=>{')
     s=once(s,"   voice261=show?cue:null","   if(!show)mgCharacter38.hide(cue)\n   voice261=show?cue:null")
     s=once(s,"  if(!send(c)){owner26=null;layers.delete(312)}","""  const scoped=['MyPage','CharaCollection','CollectionTop','BackgroundSet'].includes(route())
-  if(!send(scoped?mgCharacter38.native(c):c)){
+  if(!mgCharacter38.dispatch(c,send)){
    owner26=null;layers.delete(312);mgCharacter38.stop();sync();return !scoped
   }""")
-    s=once(s,"if(owner26&&[312,481,482].includes(op))return generalStory(c,op)",
-        "if(owner26&&[312,481,482].includes(op))return generalStory(op===481?mgCharacter38.native(c):c,op)")
     s=once(s,'function gameCommand(c){',"""function gameCommand(c){
   c=mgCharacter38.command(c)
   if(c==='game:121'||c==='game:312'||typeof c==='string'&&c.startsWith('game:311,')){
@@ -685,9 +686,11 @@ def character38(d,poses52=None):
     s=once(s,"    const cue=c.slice(9)","""    const cue=c.slice(9).split(',')[0]
     if(/^vo_char_/.test(cue)&&/^#\\/(CharaCollection|CollectionTop|BackgroundSet)/.test(location.hash)){
       window.mg99?.command?.('game:120,'+cue)
-      mgCharacter38.show(cue,true)
     }""")
     s=once(s,"      window.homeVoice?.(cue,'direct')","      if(window.homeVoice?.(cue,'direct')===true)return")
+    s=once(s,"    window.mgVoice?.play(cue,'direct')","""    if(/^vo_char_/.test(cue))mgCharacter38.directCaption(cue)
+    window.mgVoice?.play(cue,'direct')""")
+    s=once(s,r"!/^vo_char_\d{4}_\d{2}_\d{2}$/.test(voice)",r"!/^vo_char_\d{4}_\d{2}_\d{2,3}$/.test(voice)")
     s=once(s,"   if(voice.slice(8,12)!==active.slice(0,4))return","""   if(voice.slice(8,12)!==active.slice(0,4)){
      if(partner?.outfit?.slice(0,4)!==voice.slice(8,12))return
      pending=null;mgTalk.stop()
@@ -710,6 +713,7 @@ def character38(d,poses52=None):
     s=once(s,"   if(mgTalk.fromGame(event.voice,event.source)){","""   if(!mgTalk.fromGame(event.voice,event.source)){
      mgTalk.stop();mgCharacter38.homeMotion(event.voice,actor,active,mgTalk.pref.sub)
      window.mgVoice?.play(event.voice,'talk')
+     if(mgTalk.pref.sub)mgCharacter38.show(event.voice,true)
    }else{""")
     s=once(s,"return window.homeVoice?.(data.voice,'touch',data.id)","return window.homeVoice?.(data.voice||data.key,'touch',data.id)")
     s=once(s,"   if(!ok)try{\n    const ids=await window.webkit.messageHandlers.magiaPacks","   try{\n    const ids=await window.webkit.messageHandlers.magiaPacks")
@@ -797,7 +801,10 @@ const mgQuest52=(()=>{""")
      return release(r)
     }""")
     s=once(s,"   pose(data.voice||data.key,data.id)","""   const cue=data.voice||data.key
-   if(/^vo_char_/.test(cue)){pose(cue,data.id);window.mgVoice?.play(cue,'archive')}""")
+   if(/^vo_char_/.test(cue)){
+     pose(cue,data.id);window.mgVoice?.play(cue,'archive')
+     if(data.txtVisible!==false&&data.txtVisible!=='false')mgCharacter38.show(cue,true)
+   }""")
     s=once(s,"   const j=refs.Motions?.Tap?.findIndex(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json'))","""   const names=Object.keys(refs.Motions||{})
    const group=['Tap',...names.filter(n=>n!=='Tap')].find(n=>refs.Motions?.[n]?.some(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json')))
    const j=refs.Motions?.[group]?.findIndex(x=>x.File.endsWith('motion_'+num(r.motion)+'.motion3.json'))""")
@@ -812,12 +819,13 @@ const mgQuest52=(()=>{""")
      if(Number.isInteger(frame.motion))role[3]=frame.motion
      s.stage.draw([s.cast,[]],role[0])
    })
-   if(!line||(!line[1]&&line[2]==null)){mgCharacter38.show(key,true);return}
+   if(!line||(!line[1]&&line[2]==null))return
    role[2]=Number(""")
-    s=between(s,'   clearTimeout(s.timer)\n   s.line.textContent=',"\n }\n function command(c){","   mgCharacter38.show(key,true)")
+    s=between(s,'   clearTimeout(s.timer)\n   s.line.textContent=',"\n }\n function command(c){","")
     s=once(s,"     if(c.startsWith('game:481,')){const d=JSON.parse(c.slice(9));pose(d.voice||d.key,d.id)}","""     if(c.startsWith('game:481,')){
        const d=JSON.parse(c.slice(9)),k=d.voice||d.key
        mgCharacter38.stop();pose(k,d.id)
+       if(d.txtVisible!==false&&d.txtVisible!=='false')mgCharacter38.show(k,true)
      }""")
     s=once(s,"   if(engine.renderer.gl?.isContextLost())return","   if(engine.renderer.gl?.isContextLost())return retryHome54(retry)")
     s=once(s,"       engine.view.addEventListener('webglcontextlost',()=>{engine.view.remove();portrait()})","""       engine.view.addEventListener('webglcontextlost',event=>{
@@ -882,7 +890,7 @@ const mgQuest52=(()=>{""")
  window.mgVoice?.play(k,'talk')""")
     s=once(s,"  if(window.mgLines[k])map.set(i,k)","  if(window.mgVoiceAliases43?.[k])continue\n  window.mgPages38?.hydrate(k)\n  if(window.mgLines[k]&&!['（空）','未定'].includes(window.mgLines[k][0]))map.set(i,k)")
     s=once(s," const line=window.mgLines[k]"," k=window.mgVoiceAliases43?.[k]||k\n window.mgPages38?.hydrate(k)\n const line=window.mgLines[k]")
-    s=once(s,"if(pref.sub)show(phrase,k)","if(pref.sub&&phrase)show(phrase,k)")
+    s=once(s,"if(pref.sub)show(phrase,k)","if(pref.sub&&(!gallery||phrase))show(phrase,k)")
     s=s.replace("window.mgLines[k][0].replace(/@/g","window.mgLines[k][0].replace(/[@＠]/g")
     s=once(s," const k=keys.find(id=>id.endsWith('_'+voice.slice(-2)))",""" const k=window.mgLines?.[voice]&&voice.slice(8,12)===curr.slice(0,4)?voice:null""")
     s=once(s,"  if(pose>=0)actor.motion('Tap',pose,3)","""  if(pose>=0)Promise.resolve(actor.motion('Tap',pose,3)).catch(()=>{})

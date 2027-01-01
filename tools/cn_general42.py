@@ -5,6 +5,7 @@ import json
 import re
 
 from cn_general50 import ARCHIVE, read_overlay
+from cn_caption_data7114 import EXTRA, encode, supplemental
 
 
 def stage_general42(root):
@@ -59,8 +60,10 @@ def stage_general42(root):
         if key in changed or not old or not old[0] or old[0].strip() in ('', '未定', '（空）'):
             lines[key] = value
             added.append(key)
-    path.write_text(source[:start]+json.dumps(lines, ensure_ascii=False, separators=(',', ':'))+
+    extra = supplemental(root, lines, added)
+    path.write_text(source[:start]+encode(lines)+
                     source[end:]+'\n;window.mgGeneral42='+json.dumps(models)+';\n'+
                     'window.mgGeneral50=new Set('+json.dumps([name[:6] for name in overlay])+');\n'+
-                    'window.mgAdded42=new Set('+json.dumps(added)+');\n', encoding='utf8')
+                    'window.mgAdded42=new Set('+json.dumps(added)+');\n'+
+                    EXTRA+encode(extra)+';\n', encoding='utf8')
     return len(models), len(candidates)

@@ -72,8 +72,8 @@ def stage_actors7113(web):
      // even if the atlas is still loading, without replaying prior motions.
      target50[4]={...(target50[4]?.playback7113===frame.playback7113?target50[4]:{}),...frame}
      s.stage.draw([s.cast,[]],null)""")
-    replace("   if(!line||(!line[1]&&line[2]==null)){mgCharacter38.show(key,true);return}",
-            "   if(s.cast.length>1||!line||(!line[1]&&line[2]==null)){mgCharacter38.show(key,true);return}")
+    replace("   if(!line||(!line[1]&&line[2]==null))return",
+            "   if(s.cast.length>1||!line||(!line[1]&&line[2]==null))return")
     path.write_text(source, encoding='utf8')
 
     # The standalone resource viewer has its own Pixi application and

@@ -22,7 +22,7 @@ _ROUTES = {
 
 
 def _actors(src):
-    """Only a section oneShot may use the quest actor on an event page."""
+    """Attach actors to the current section or the page-owned solo model."""
     if 'const eventActors715 =' in src:
         return src
 
@@ -40,7 +40,15 @@ def _actors(src):
   ['EventAccomplishTop','EventAccomplishTop'],
   ['EventDailyTowerTop','EventDailyTower'],
   ['EventTowerTop','EventTower'],
-  ['EventTrainingCharaSelect','EventTrainingCharaSelect']
+  ['EventTrainingCharaSelect','EventTrainingCharaSelect'],
+  ['EventArenaMissionTop','EventArenaMissionTop'],
+  ['EventDungeonTop','EventDungeonTop'],
+  ['EventWitchExchangePage','EventWitchExchangeTop'],
+  ['CampaignBoxGachaTop','CampaignBoxGachaTop'],
+  ['CampaignSummerMissionTop','CampaignSummerMissionList'],
+  ['PanelMissionTop','panelMissionTop'],
+  ['CampaignQuizTop','CampaignQuizTop'],
+  ['NewYearLogin','NewYearLogin']
  ])
  function eventHost715(page){
   const node=document.getElementById(eventActors715.get(page))
@@ -54,12 +62,17 @@ def _actors(src):
     edit("  const section=route()==='QuestBattleSelect'&&String(data?.id)==='0'",
          """  const event=eventActors715.has(route())
   const eventHost=event&&eventHost715(route())
-  if(event&&(!eventHost||String(data?.type)!=='1'||String(data?.id)!=='0'))return true
+  const solo=event&&/^\\d{6}$/.test(data?.id)&&!data.subId&&
+    (data.key==='idle'||/^vo_char_\\d{4}_\\d{2}_\\d{2,3}$/.test(data.voice||data.key))
+  if(event&&(!eventHost||(!solo&&(String(data?.type)!=='1'||String(data?.id)!=='0'))))return true
   const section=(eventHost||route()==='QuestBattleSelect')&&String(data?.id)==='0'""")
+    edit("  if(section&&String(data.type)==='1'){",
+         "  if(section&&String(data.type)==='1'||solo&&!stock26.has(String(data.id))){")
+    edit("    if(send(c))layers.add(312)", "    if(solo?mgCharacter38.dispatch(c,send):send(c))layers.add(312)")
     edit("    else owner26=null\n    sync()\n   })",
          "    else owner26=null\n    sync()\n   },eventHost)")
     dispatch = "  if([311,312,481,482].includes(op)&&['ShopTop','QuestBattleSelect'].includes(route()))"
-    edit(dispatch, "  if(op===311&&eventActors715.has(route()))return generalStory(c,op)\n" + dispatch)
+    edit(dispatch, "  if((op===311||op===481)&&eventActors715.has(route()))return generalStory(c,op)\n" + dispatch)
     return src
 
 
@@ -67,6 +80,17 @@ def stage_map715(web):
     entry = Path(web) / 'entry.js'
     source = entry.read_text(encoding='utf-8')
     patched = _actors(source)
+    # The tower constructs its login cue from LIVE2D_ID, but originally
+    # submitted that cue as a numeric oneShot with actor zero. Preserve all
+    # date-bound selection atoms, which use the other branch.
+    tower = Path(web) / 'js/event/tower/EventTowerTop.js'
+    if tower.is_file():
+        text = tower.read_text(encoding='utf8')
+        old = 'else if(live2dId){var charaId=live2dId.substring'
+        new = 'else if(live2dId){l2dPrm.id=live2dId;l2dPrm.type=0;var charaId=live2dId.substring'
+        if new not in text:
+            from cn_web_v17 import once
+            tower.write_text(once(text, old, new), encoding='utf8')
     path = Path(web) / 'js/event/singleraid/EventSingleRaidTop.js'
     src = path.read_text(encoding='utf-8')
     marker = 'function bindRaidMap715('

@@ -129,9 +129,6 @@ window.mgDescription57=value=>typeof value==='string'?
         helper += 'window.mgGlyphs57='+json.dumps(aliases, ensure_ascii=True)+'\n'
     gaps = json.dumps(missing, ensure_ascii=True)
     raw = raw.replace(anchor, helper + anchor + '\n const missing57=new Set('+gaps+')')
-    raw = raw.replace('if(show(key,window.mgAdded42?.has(key)))',
-                      'if(show(key,window.mgAdded42?.has(key)||' +
-                      '(missing57.size>0&&Array.from(line(key)).some(c=>missing57.has(c)))))')
     family = 'px/1.4 "MagiReco CN Medium",system-ui,sans-serif'
     entry.write_text(raw.replace('px/1.4 system-ui', family), encoding='utf8')
     talk = web/'talk/talk.js'

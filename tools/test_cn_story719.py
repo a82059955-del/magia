@@ -27,10 +27,16 @@ def check(path):
     assert original & 0xfc000000 == 0x14000000
     assert code + 20 + (original & 0x03ffffff)*4 == story.SPRITE
     methods = unpack_from('<34Q', after, 0xf9a0b8)
-    for index, offset in {14:0x22530c, 15:0x225374, 16:0x225644, 17:0x225728,
+    for index, offset in {5:0x2251c8, 6:0x225274,
+                          14:0x22530c, 15:0x225374, 16:0x225644, 17:0x225728,
                           18:0x225790, 19:0x2257f4, 20:0x225850, 21:0x2258a4,
                           25:0x2259dc, 27:0x225ad0, 28:0x225b2c, 31:0x225900}.items():
         assert methods[index] == BASE+offset
+    # CN92 stores both Vec2 arguments before checking the sprite type.
+    # The regular v4 sprite reads them as local and quest offsets.
+    for address, field in ((0x2251e0, 88), (0x22528c, 96)):
+        assert unpack_from('<II', after, address) == (0xf9400034, 0xf9000014 | (field//8 << 10))
+    assert unpack_from('<II', after, 0x95347c) == (0x91066000, 0xd65f03c0)  # Director::getWinSize
     # Both nested voice variants dispatch through the actor's slot 27.
     for site_ in (0xb07e0, 0xb0a84):
         assert unpack_from('<I', after, site_-8)[0] == 0x91002001  # x1 = &cue

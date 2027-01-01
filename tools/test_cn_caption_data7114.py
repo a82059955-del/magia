@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Run with python3 tools/test_cn_caption_data7114.py, no IPA or device required."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import unittest
+
+from audit_cn_captions7114 import export_path, master_messages, table
+from cn_caption_data7114 import (EXTRA, NATIVE, add_home, group_modes, recorded, stage_native_groups,
+                                 verified, verify_recordings)
+from cn_general42 import stage_general42
+
+
+class CaptionData(unittest.TestCase):
+    def test_final_groups(self):
+        with TemporaryDirectory() as d:
+            web = Path(d)
+            talk = web / 'talk'
+            talk.mkdir()
+            path = talk / 'lines.js'
+            path.write_text('window.mgLines={};')
+            stage_general42(web)
+            stage_native_groups(talk)
+            raw = path.read_text('utf8')
+            lines = table(raw, 'window.mgLines=')
+            modes = table(raw, NATIVE)
+            self.assertEqual(len(modes), 310)
+            for model, missing in [('101402', (24, 25, 26, 34, 41)), ('101152', (25, 32, 37, 38))]:
+                story = json.loads((talk / 'general42' / (model + '.json')).read_bytes())['story']
+                actors = {a.get('voice'): a for rows in story.values() for row in rows
+                          for a in row.get('chara', []) if str(a.get('id')) == model}
+                for n in range(24, 42):
+                    key = f'vo_char_{model[:4]}_{model[4:]}_{n}'
+                    actor = actors[key]
+                    self.assertTrue(lines[key][0])
+                    self.assertEqual(lines[key][1:], [actor['face'], actor['motion']])
+                    self.assertEqual('textHome' not in actor, n in missing)
+                    self.assertEqual(modes[model][key], 1 if n in missing else 2)
+                    self.assertNotEqual(lines[key][0], lines[f'vo_char_{model[:4]}_00_{n}'][0])
+            self.assertNotIn('vo_char_1014_50_24', modes['101402'])
+            self.assertNotIn('vo_char_1014_02_24', modes['101400'])
+            self.assertIn('vo_char_1014_00_01', modes['101402'])
+
+    def test_export_stays_outside_package(self):
+        with TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            web = root / 'Payload/Magia.app/offline-web/www/magica'
+            web.mkdir(parents=True)
+            outside = root / 'reports/missing.tsv'
+            self.assertEqual(export_path(web, outside), outside)
+            (root / 'linked').symlink_to(web, target_is_directory=True)
+            for name in ('Payload/Magia.app/report.tsv', 'offline-web/report.tsv',
+                         'linked/report.tsv', 'output.ipa'):
+                with self.assertRaises(ValueError):
+                    export_path(web, root / name)
+
+    def test_supplement_cannot_replace_a_source(self):
+        key = 'vo_char_1014_02_24'
+        with TemporaryDirectory() as d:
+            physical = recorded()
+            lines = {key: ['原词', 'face', 7]}
+            add_home(Path(d), lines, [], physical, {key: '补录'})
+            self.assertEqual(lines[key], ['原词', 'face', 7])
+            lines[key][0] = '（空）'
+            add_home(Path(d), lines, [], physical, {key: '补录'})
+            self.assertEqual(lines[key], ['补录', 'face', 7])
+            with self.assertRaises(ValueError):
+                add_home(Path(d), {}, [], physical - {key}, {key: '补录'})
+            with self.assertRaises(ValueError):
+                add_home(Path(d), {}, [], physical | {'vo_char_1014_99_24'}, {'vo_char_1014_99_24': '补录'})
+        with self.assertRaises(ValueError):
+            verify_recordings(lambda name: name.encode() * 50)
+
+    def test_native_modes_are_conservative(self):
+        cue = 'vo_char_1014_02_33'
+        line = {cue: ['甲@乙']}
+        actor = dict(id=101402, voice=cue, textHome='甲＠乙')
+        group = {'group_1': [{'chara': [actor, dict(id=101400, voice=cue, lipSynch=0)]}]}
+        self.assertEqual(group_modes('101402', group, line), {cue: 2})
+        self.assertEqual(group_modes('101502', group, line), {})
+        group['group_2'] = [{'chara': [dict(actor, textHome='甲丙')]}]
+        self.assertEqual(group_modes('101402', group, line), {cue: 1})
+        group['group_2'] = [{'chara': [dict(actor, textHome='（空）')]}]
+        self.assertEqual(group_modes('101402', group, line), {cue: 1})
+
+    def test_battle_story_and_master_ids(self):
+        with TemporaryDirectory() as d:
+            web = Path(d)
+            (web / 'js/libs').mkdir(parents=True)
+            (web / 'adv').mkdir()
+            (web / 'talk').mkdir()
+            path = web / 'talk/lines.js'
+            path.write_text('window.mgLines={};')
+            messages = [dict(charaNo=1001, messageId=n, message=t)
+                        for n, t in [(47, '选择'), (48, '（空）'), (49, '甲'), (49, '乙'), (50, '未定')]]
+            (web / 'js/libs/charaMessageList.json').write_text(json.dumps(messages))
+            rows = [['鹤乃', '对白', None, 100301, 1, ['vo_char_1003_00_94']],
+                    ['鹤乃', '声优不明', None, None, 1, ['vo_char_1003_00_93']],
+                    ['鹤乃', '角色不符', None, 100401, 1, ['vo_char_1003_00_92']]]
+            (web / 'adv/34.json').write_text(json.dumps({'311031-4': {'group_1': rows}}))
+            stage_general42(web)
+            raw = path.read_text('utf8')
+            extra = table(raw, EXTRA)
+            self.assertEqual(extra, {'vo_char_1001_00_47': '选择', 'vo_char_1003_00_94': '对白'})
+            self.assertFalse(extra.keys() & table(raw, 'window.mgLines=').keys())
+        msgs = [dict(charaNo=1014, messageId=n, message='原文') for n in (12, 24, 24)]
+        self.assertEqual(master_messages({'1014': dict(charaMessageList=msgs)}, verified()),
+                         {'vo_char_1014_00_12'})
+
+
+if __name__ == '__main__':
+    unittest.main()

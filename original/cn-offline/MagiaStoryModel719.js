@@ -271,7 +271,7 @@
  }
  // Read the same logical extents as the Pixi renderer, once in the
  // idle pose. Later facial expressions must not move the sprite pivot.
- function frameForStory(model,spec,readJson){
+ function frameForStory(model,spec,readJson,width,height){
    let params
    try{params=parse(readJson('params.json'))}catch(_){}
    const d=model.drawables,c=model.canvasinfo
@@ -287,9 +287,9 @@
    }
    const bounds=right>left&&bottom>top?{left,right,top,bottom}:
      {left:0,right:c.CanvasWidth,top:0,bottom:c.CanvasHeight}
-   return mgFrame7113(1024,576,c.CanvasWidth,c.CanvasHeight,bounds,params,spec.HitAreas&&spec.HitAreas.length,1)
+   return mgFrame7113(width,height,c.CanvasWidth,c.CanvasHeight,bounds,params,spec.HitAreas&&spec.HitAreas.length,1)
  }
- root.mgStoryModel719=function(core,bytes,json,readJson){
+ root.mgStoryModel719=function(core,bytes,json,readJson,width=1024,height=576){
    const spec=parse(json)
    if(!spec||!spec.FileReferences||typeof readJson!=='function')throw Error('Invalid story model settings')
    if(!bytes||bytes.byteLength<64||bytes[0]!==77||bytes[1]!==79||bytes[2]!==67||bytes[3]!==51)
@@ -311,7 +311,7 @@
      if(!model)throw Error('Cannot allocate story model')
      sample=prepare(core,model,spec,readJson)
      sample(0,{})
-     return {frame:frameForStory(model,spec,readJson),get model(){return model},step(dt,o){return sample?sample(dt,o):null},release}
+     return {frame:frameForStory(model,spec,readJson,width,height),get model(){return model},step(dt,o){return sample?sample(dt,o):null},release}
    }catch(error){
      // Even a rejected allocation can have grown the shared heap.
      heaps.delete(core)
@@ -391,6 +391,7 @@
 // and Android LAppViewCustom::onDraw call SetWidth on a two-unit canvas.
 // The result is relative to the scene node, never to its touch rectangle.
 function mgFrame7113(width,height,mw,mh,b,params,hitAreas,zoom){
+ if(![width,height,mw,mh].every(n=>Number.isFinite(n)&&n>0))return null
  const valid=params&&Number.isFinite(params.height)&&Math.abs(params.height)<=576
  const factor=valid&&Number.isFinite(params.modelScale)&&params.modelScale>=.2&&params.modelScale<=3?
      params.modelScale:1.3
@@ -401,7 +402,12 @@ function mgFrame7113(width,height,mw,mh,b,params,hitAreas,zoom){
  const compact=!valid&&!hitAreas&&tall<=span
  if(compact)scale=Math.min(scale,(height-pad*2)/tall,(width-pad*2)/span)
  if(!Number.isFinite(scale)||scale<=0)return null
- const top=compact?-(b.bottom+b.top)*scale/2:-(valid?params.height:-70)-mh*scale/2
+ // CN92 LAppView::draw and Android LAppViewCustom::onDraw normalize
+ // height by half the viewport height *before* projecting Y by W/H.
+ // Keep scene x/y and subY in logical stage coordinates. A local
+ // script posY is applied separately by its actor, after halving.
+ const offsetY=-(valid?params.height:-70)*width/height
+ const top=compact?-(b.bottom+b.top)*scale/2:offsetY-mh*scale/2
  // Authored positions can put a hat or wings above the view. Aligning
  // those edges would erase height differences between the actors.
  return {scale,top:valid?top:Math.max(top,pad-height/2-b.top*scale)}
