@@ -65,6 +65,24 @@ api.directCaption(kaede+25);assert(!view)
 ctx.mgTalk.pref.sub=true
 function go(route){ctx.location.hash='#/'+route;events.hashchange();assert(!view)}
 go('CharaCollection')
+const episodes=JSON.parse(fs.readFileSync(__dirname+'/cn_episode_voices7115.json','utf8'))
+const episodeKeys=[...Object.keys(episodes),'vo_char_2202_00_05']
+assert.equal(episodeKeys.length,84)
+for(const key of episodeKeys){
+  const id=key.slice(8,12)+'00'
+  assert(!ctx.mgLines[key])
+  assert(ctx.mgCaptionOnly7114[key])
+  assert.equal(api.resolve(key),key)
+  const original=episodes[key]?.[0]
+  if(original)assert.equal(api.line(key),api.line(original))
+  dispatch(311,{id,x:250,key:'idle'})
+  const cmd=dispatch(481,{id,voice:key})
+  assert.equal(cmd.voice,key)
+  assert.equal(cmd.txtVisible,'false')
+  checkWeb(key,180)
+}
+assert.equal(audio.length,0)
+console.log('Gallery episode commands retained their original voice IDs:',episodeKeys.length)
 dispatch(311,{id:'101402',x:250,key:'idle'})
 checkNative(dispatch(481,{voice:hospital+33}),250,180)
 assert.equal(dispatch(481,{voice:hospital+24}).txtVisible,'false')

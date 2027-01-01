@@ -10,14 +10,32 @@ This tests JS commands, not actual playback or changes in a player's save.
 from argparse import ArgumentParser
 from collections import Counter
 from csv import writer
+from hashlib import md5
 from pathlib import Path
 from zipfile import ZipFile
 import json
 import os
 
-from cn_caption_data7114 import (EXTRA, NATIVE, identical_recordings, native_groups, recorded,
+from cn_caption_data7114 import (EXTRA, NATIVE, ROOT, identical_recordings, native_groups, recorded,
                                  usable, verified, verify_recordings)
 from parse_master_bin import parse
+
+
+def check_voice_files(read):
+    """Check the full offline pack against its distribution catalog, only on request."""
+    records = json.loads((ROOT / 'docs/resource-catalog/asset_voice.json').read_bytes())
+    files = {Path(row['path']).name.removesuffix('_hca.hca'): row for row in records
+             if Path(row['path']).name.startswith('vo_char_') and row['path'].endswith('_hca.hca')}
+    if recorded() != files.keys():
+        raise ValueError('Voice inventory and distribution catalog differ')
+    for cue, row in files.items():
+        body = read(cue)
+        if len(body) != row['file_list'][0]['size'] or md5(body).hexdigest() != row['md5']:
+            raise ValueError('Voice file differs from catalog: ' + cue)
+    same, alternate = verify_recordings(read)
+    print('Verified against voice catalog:', len(files), 'files')
+    print('Byte-identical pairs:', sum(1 for _ in identical_recordings()) + same,
+          'reviewed alternate encodings:', alternate)
 
 
 def table(source, tag):
@@ -212,9 +230,8 @@ if __name__ == '__main__':
     args = p.parse_args()
     if args.voices:
         if args.voices.is_dir():
-            verify_recordings(lambda cue: (args.voices / (cue + '_hca.hca')).read_bytes())
+            check_voice_files(lambda cue: (args.voices / (cue + '_hca.hca')).read_bytes())
         else:
             with ZipFile(args.voices) as z:
-                verify_recordings(lambda cue: z.read('madomagi/resource/sound_native/voice/' + cue + '_hca.hca'))
-        print('54 same-character recording pairs verified byte for byte')
+                check_voice_files(lambda cue: z.read('madomagi/resource/sound_native/voice/' + cue + '_hca.hca'))
     audit(args.web, args.gaps, all_voices=args.all_voices, gallery=args.gallery)

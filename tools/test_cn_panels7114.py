@@ -1,12 +1,53 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """python3 tools/test_cn_panels7114.py /path/to/staged/www/magica"""
+import json
 import os
 from pathlib import Path
+import re
 import sys
 
 from playwright.sync_api import sync_playwright
 
-from cn_panels7114 import FRAMES, REWARDS
+from cn_panels7114 import FRAMES
+
+
+def check_rewards(page, web, css):
+    # PopupClass puts the reward list under .popupInner, whose 20px border
+    # affects both the origin and the available height of absolute children.
+    src = (web / 'entry.js').read_text(encoding='utf8')
+    client = json.JSONDecoder().raw_decode(src.split('window.clientHTML=', 1)[1])[0]
+    shared = (web / 'template/regularEvent/groupBattle/RegularEventGroupCommon.html').read_text(encoding='utf8')
+    page.evaluate("""([client,shared])=>{
+      const source=(html,id)=>new DOMParser().parseFromString(html,'text/html').getElementById(id).textContent
+      const popup=_.template(source(client,'popupTemp'))
+      const content=source(shared,'RewardPartsTemp')
+      const row=_.template(_.template(source(shared,'RewardListPartsTemp'))({}))
+      $('#mainContent').empty()
+      $('<div id="popupArea"><div id="rewardPopup" class="popupContent typeC"></div></div>').appendTo('body')
+      $('#rewardPopup').html(popup({model:{canClose:true,content,title:'报酬一览'}}))
+      window.rewardBounds=type=>{
+        const frame=$('#rewardListWrap').attr('class',type)[0]
+        const list=$('#rewardList').empty()
+        for(let i=1;i<=8;i++) $('<div class="reward">').html(row({type,model:{
+          grade:i,requiredGp:i,rankingStart:i,rankingEnd:i,rewardImgModel:[{quantity:i}]
+        }})).appendTo(list)
+        const inner=frame.querySelector('.scrollInner')
+        inner.style.transform='translateY('+(frame.clientHeight-inner.offsetHeight)+'px)'
+        const panel=frame.offsetParent.getBoundingClientRect(), box=frame.getBoundingClientRect()
+        const last=list[0].lastElementChild.getBoundingClientRect()
+        return [box.top-panel.top,panel.bottom-box.bottom,
+          last.top>=box.top&&last.bottom<=box.bottom+1&&box.bottom<=innerHeight]
+      }
+    }""", [client, shared])
+    sheets = ('user/EventRecord',) + tuple('regularEvent/groupBattle/RegularEventGroupBattle' + part
+                                          for part in ('Boss', 'Ranking', 'Result', 'Top'))
+    for name in sheets:
+        style = page.add_style_tag(content=(css / (name + '.css')).read_text(encoding='utf8'))
+        for tab in ('grade', 'groupRanking', 'memberRanking'):
+            coords = page.evaluate('tab=>rewardBounds(tab)', tab)
+            assert coords == [170 if tab == 'grade' else 214, 8, True], (name, tab, coords)
+        style.evaluate('el=>el.remove()')
+    page.evaluate("document.getElementById('popupArea').remove()")
 
 
 def scroll_end(page, x):
@@ -112,22 +153,20 @@ def check_page(browser, web, css, size):
       $('#mainContent').html(render('Top',{templateClass:'AfterFilm1',limitedMission:{}}))
       return ['#mainStoryBtn','#battleBtn','#sideStoryBtn','#missionBtn'].every(s=>inside(s,'#mainSec'))
     }""")
-    for name, selector, top, _ in FRAMES[2:] + tuple((p, '#rewardPopup #rewardListWrap', 150, 138) for p in REWARDS):
+    for name, selector, top, _ in FRAMES[2:]:
         style = page.add_style_tag(content=(css / (name + '.css')).read_text(encoding='utf8'))
-        coords = page.evaluate("""selector=>{
-          const [outer,inner]=selector.split(' '), [id,cls]=outer.slice(1).split('.')
-          $('#mainContent').html('<div><div><div></div></div></div>')
-          $('#popupArea').remove()
-          const root=id==='rewardPopup'?
-            $('<div id="popupArea"><div class="popupContent typeC"><div></div></div></div>')
-                .appendTo('#baseContainer').children():$('#mainContent>div>div')
-          root.attr('id',id).addClass(cls||'')
-          const panel=root[0].getBoundingClientRect()
-          const frame=root.children().attr('id',inner.slice(1))[0].getBoundingClientRect()
-          return [frame.top-panel.top,panel.bottom-frame.bottom,frame.bottom<=innerHeight]
-        }""", selector)
+        template = name + ('Top' if name.endswith('/EventTower') else '')
+        source = (web / 'template' / (template + '.html')).read_text(encoding='utf8')
+        layout = re.sub(r'<%.*?%>', '', source.split('<script', 1)[0], flags=re.S)
+        coords = page.evaluate("""([selector,layout])=>{
+          $('#mainContent').html(layout)
+          const panel=document.querySelector(selector.split(' ')[0]).getBoundingClientRect()
+          const frame=document.querySelector(selector).getBoundingClientRect()
+          return [frame.top-panel.top,panel.bottom-frame.bottom,frame.bottom<=innerHeight&&frame.height>0]
+        }""", [selector, layout])
         assert coords == [top, 12, True], (name, coords)
         style.evaluate('el=>el.remove()')
+    check_rewards(page, web, css)
     assert not errors, errors
     print('Scene 0, Film.0, DAY and Battle hit tests, related frame bounds:', size)
     page.close()

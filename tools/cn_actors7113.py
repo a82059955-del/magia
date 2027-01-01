@@ -4,9 +4,51 @@ from pathlib import Path
 from cn_web_v17 import once
 
 
+def _home_portrait7114(source):
+    """Keep the fallback card separate from the game's own background."""
+    def replace(before, after):
+        nonlocal source
+        source = once(source, before, after)
+
+    # Loading a second picture, handing off to CN or restoring a GL context
+    # can all reuse the same live2dArea. Remove only our own image node.
+    replace(" function portrait(){", """ let portraitImage7114
+ function clearPortrait7114(){
+   const image=portraitImage7114
+   if(!image)return
+   portraitImage7114=null
+   image.onload=image.onerror=null
+   image.remove()
+ }
+ function portrait(){
+   clearPortrait7114()""")
+    replace("""   probe.onload=()=>{if(validPortrait())target.style.background='center / contain no-repeat url("'+probe.src+'")'}""",
+            """   portraitImage7114=probe
+   probe.alt=''
+   probe.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:1'
+   probe.onload=()=>{if(portraitImage7114===probe&&validPortrait())target.prepend(probe)}""")
+    replace("   target.style.background='none'\n   probe.src=", "   probe.src=")
+    replace("   const request=++seq\n   observer?.disconnect()",
+            "   const request=++seq\n   clearPortrait7114()\n   observer?.disconnect()")
+    replace("           ++seq;pending=null;observer?.disconnect()",
+            "           ++seq;pending=null;clearPortrait7114();observer?.disconnect()")
+    replace(" window.mgStoryStart21=()=>{", " window.mgStoryStart21=()=>{\n   clearPortrait7114()")
+    replace("     host.style.background='none'\n     host.dataset.render='live'",
+            "     clearPortrait7114()\n     host.dataset.render='live'")
+    # Keep the fallback until the restored renderer has drawn this actor.
+    replace("         host.style.background='none';host.dataset.render='live'\n", "")
+    replace("     if(reported54!==seq||retry){",
+            """     if(target.dataset.render==='portrait'){
+       clearPortrait7114()
+       target.dataset.render='live'
+     }
+     if(reported54!==seq||retry){""")
+    return source
+
+
 def stage_actors7113(web):
     path = web / 'entry.js'
-    source = path.read_text(encoding='utf8')
+    source = _home_portrait7114(path.read_text(encoding='utf8'))
 
     def replace(before, after):
         nonlocal source

@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const read=file=>fs.readFileSync(path.join(process.argv[2],file))
 const requests=new Map()
 class Image{
- constructor(){this.width=this.height=1024;this.complete=false}
+ constructor(){this.width=this.height=1024;this.complete=false;this.style={}}
  set src(url){
   this.url=url
   requests.set(url,(requests.get(url)||0)+1)
@@ -15,6 +15,7 @@ class Image{
   })
  }
  get src(){return this.url}
+ remove(){this.parentNode=null;this.isConnected=false}
  addEventListener(){}
  removeEventListener(){}
 }
@@ -72,12 +73,12 @@ async function homeReturn551(){
  const first=entry.indexOf(';(function(){\n const rows=[')
  const last=entry.indexOf('\n})()',entry.indexOf(' window.resetOutfit=',first))
  assert(first>0&&last>first)
- const listeners={},frames=[],timers=new Map(),events=[],invalid=[]
+ const listeners={},frames=[],timers=new Map(),events=[],invalid=[],glEvents={},portraits=[]
  let target,token=0,current,home,hold,release
  function dom(){
   if(target)target.isConnected=false
   target={isConnected:true,clientWidth:480,clientHeight:516,dataset:{},style:{},
-   prepend(v){v.parentNode=this;v.isConnected=true}}
+   prepend(v){v.parentNode=this;v.isConnected=true;if(v instanceof Image)portraits.push(v)}}
  }
  const sdk=ctx.PIXI,shader=live2d.CubismShader_WebGL.getInstance()
  ctx.WebGLRenderingContext={UNPACK_FLIP_Y_WEBGL:37440}
@@ -102,7 +103,7 @@ async function homeReturn551(){
    home=this
    this.stage=new sdk.Container()
    this.renderer=surface(97)
-   this.view={addEventListener(){},style:{setProperty(){}},remove(){this.parentNode=null;this.isConnected=false},
+   this.view={addEventListener(k,f){glEvents[k]=f},style:{setProperty(){}},remove(){this.parentNode=null;this.isConnected=false},
     getBoundingClientRect:()=>({width:973,height:516})}
   }
   start(){} stop(){}
@@ -189,6 +190,30 @@ async function homeReturn551(){
  assert(timeout)
  timeout.f();await settle()
  assert.equal(home.stage.children.length,1)
+ // A lost context can leave a fallback portrait on the same home node.
+ // Neither live recovery nor native handoff owns its CSS background.
+ const gameBackground='url("event-art.png")'
+ target.style.background=gameBackground
+ const lose=()=>glEvents.webglcontextlost({preventDefault(){}})
+ lose();await settle()
+ assert.equal(target.dataset.render,'portrait')
+ assert.equal(portraits.length,1)
+ assert.equal(portraits[0].parentNode,target)
+ assert.equal(target.style.background,gameBackground)
+ glEvents.webglcontextrestored();await settle()
+ assert.equal(target.dataset.render,'live')
+ assert.equal(portraits[0].isConnected,false)
+ assert.equal(target.style.background,gameBackground)
+ lose();await settle()
+ assert.equal(portraits[1].parentNode,target)
+ c.mgNativeHome26();await settle()
+ assert.equal(portraits[1].isConnected,false)
+ assert.equal(target.style.background,gameBackground)
+ start();await settle()
+ lose();c.mgNativeHome26();await settle()
+ assert.equal(portraits.length,2) // late image callback after handoff
+ assert.equal(target.style.background,gameBackground)
+ start();await settle()
  change('CharaCollection');change('MyPage')
  const late=[...timers.values()].find(x=>x.ms===650)
  c.mgNativeHome26();late.f();await settle()

@@ -6,8 +6,9 @@ import json
 import unittest
 
 from audit_cn_captions7114 import export_path, master_messages, table
-from cn_caption_data7114 import (EXTRA, NATIVE, add_home, group_modes, recorded, stage_native_groups,
-                                 verified, verify_recordings)
+from cn_caption_data7114 import (DUPLICATES, EXTRA, NATIVE, add_home, adventure_rows, episode_pairs,
+                                 group_modes, recorded, stage_native_groups, verified,
+                                 verify_episode_recordings, verify_recordings)
 from cn_general42 import stage_general42
 
 
@@ -101,11 +102,44 @@ class CaptionData(unittest.TestCase):
             stage_general42(web)
             raw = path.read_text('utf8')
             extra = table(raw, EXTRA)
-            self.assertEqual(extra, {'vo_char_1001_00_47': '选择', 'vo_char_1003_00_94': '对白'})
-            self.assertFalse(extra.keys() & table(raw, 'window.mgLines=').keys())
+            lines = table(raw, 'window.mgLines=')
+            additions = json.loads(DUPLICATES.read_bytes())
+            copied = {k: lines[s][0] for k, (s, _) in additions.items() if s in lines}
+            self.assertEqual(extra, {'vo_char_1001_00_47': '选择', 'vo_char_1003_00_94': '对白', **copied})
+            self.assertFalse(extra.keys() & lines.keys())
         msgs = [dict(charaNo=1014, messageId=n, message='原文') for n in (12, 24, 24)]
         self.assertEqual(master_messages({'1014': dict(charaMessageList=msgs)}, verified()),
                          {'vo_char_1014_00_12'})
+
+    def test_episode_requires_matching_scene_speaker_and_recording(self):
+        target, source = 'vo_char_1133_00_03', 'vo_char_1033_00_81'
+        self.assertEqual(episode_pairs()[target][:4], [source, '311331-4', '拉比', None])
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            def pairs(scene='311331-4', name='拉比', actor=None, voices=(source,)):
+                row = [name, '对白', None, actor, 1, voices]
+                (folder / '34.json').write_text(json.dumps({scene: {'group_1': [row]}}))
+                return dict(adventure_rows(folder))
+            self.assertEqual(pairs(), {target: '对白', source: '对白'})
+            self.assertFalse(pairs(name='其他人'))
+            self.assertFalse(pairs(actor=100101))
+            self.assertFalse(pairs(scene='311332-4'))
+            self.assertFalse(pairs(voices=(source, source)))
+            self.assertFalse(pairs(voices=('vo_char_1033_00_82',)))
+        with self.assertRaises(ValueError):
+            verify_episode_recordings(lambda _: b'unrelated' * 256)
+
+    def test_episode_last_narration_is_specific(self):
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            def pairs(actor=220201, another=False):
+                row = ['焰', '呵呵', 'black', None, None, [], [[[1, actor]]]]
+                story = {'group_1': [row] + ([['焰', '下一句']] if another else [])}
+                (folder / '42.json').write_text(json.dumps({'322023-6': story}))
+                return dict(adventure_rows(folder))
+            self.assertEqual(pairs(), {'vo_char_2202_00_05': '呵呵'})
+            self.assertFalse(pairs(actor=100101))
+            self.assertFalse(pairs(another=True))
 
 
 if __name__ == '__main__':

@@ -17,18 +17,15 @@ FRAMES = (
     ('collection/CharaCollection', '#CharaCollection #charaWrap', 133, 118),
     ('memoria/MemoriaSetEquip', '#MemoriaSetEquip #setListWrap', 158, 142),
 )
-REWARDS = ('user/EventRecord',) + tuple(
-    'regularEvent/groupBattle/RegularEventGroupBattle' + part
-    for part in ('Boss', 'Ranking', 'Result', 'Top'))
 
 
 def stage_panels7114(web):
-    frames = FRAMES + tuple((name, '#rewardPopup #rewardListWrap', 150, 138) for name in REWARDS)
-    for name, selector, top, previous in frames:
+    # Exclude #rewardListWrap. Its positioned parent is .popupInner with
+    # 20px borders. The original list ends 8px inside the visible frame.
+    for name, selector, top, previous in FRAMES:
         path = web / 'css' / (name + '.css')
         css = path.read_text(encoding='utf8')
         rule = selector + '{'
-        # Ranking also has a separate 64px-high header and a clipped list.
         matches = [s for s in re.findall(re.escape(rule) + r'([^}]+)', css)
                    if f'top:{top}px;' in s and 'position:' in s]
         if len(matches) != 1:

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Index captions by the complete recording ID, without changing any audio requests.
 
-The CN client has three separate sources. General scripts bind textHome directly
-to a cue. charaMessageList indexes the default voice bank only. In compact ADV,
-only a named actor and a single recording in the *same* row can identify a line.
+General scripts bind textHome directly to a cue. charaMessageList indexes the
+default bank only. For episode rewards a different actor ID may own exactly
+the same recording. Use only verified audio pairs and their source dialogue.
 """
 from collections import defaultdict
 from hashlib import sha256
@@ -16,6 +16,8 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 PHYSICAL = ROOT / 'original/cn-offline/VoiceKeys43.json.gz'
 REVIEWED = Path(__file__).with_name('cn_caption_lines7114.json')
+EPISODES = Path(__file__).with_name('cn_episode_voices7115.json')
+DUPLICATES = Path(__file__).with_name('cn_voice_duplicates7115.json')
 EXTRA = 'window.mgCaptionOnly7114='
 NATIVE = 'window.mgNativeGroups7114='
 
@@ -58,6 +60,40 @@ def verify_recordings(read):
         digest.update(f'{source} {target} {sha256(raw).hexdigest()}\n'.encode())
     if digest.hexdigest() != '2048df86821f1eebc80209f7fc12a5960d441a2ce2f487fe651f158677b3400d':
         raise ValueError('Unexpected CN voice data')
+    return verify_episode_recordings(read)
+
+
+def episode_pairs():
+    # target -> [source recording, episode, speaker, compact actor, source
+    # SHA256, optional target SHA256]. Different encodings are only listed
+    # after listening to the same line in both recordings.
+    return json.loads(EPISODES.read_bytes())
+
+
+def verify_episode_recordings(read):
+    identical = reviewed = 0
+    entries = {k: [source, *hashes] for k, (source, _, _, _, *hashes) in episode_pairs().items()}
+    entries.update(json.loads(DUPLICATES.read_bytes()))
+    for target, (source, digest, *other) in entries.items():
+        original, current = read(source), read(target)
+        if sha256(original).hexdigest() != digest:
+            raise ValueError('Unverified source recording: ' + source)
+        if other:
+            if other != [sha256(current).hexdigest()] or current == original:
+                raise ValueError('Unexpected alternate encoding: ' + target)
+            reviewed += 1
+        elif original != current:
+            raise ValueError('Unverified episode recording: ' + target)
+        else:
+            identical += 1
+    return identical, reviewed
+
+
+def last_narration(row):
+    try:
+        return (row[:2] == ['焰', '呵呵'] and not row[5] and row[6][0][0][1] == 220201)
+    except (IndexError, TypeError, KeyError):
+        return False
 
 
 def message_rows(path):
@@ -72,22 +108,37 @@ def message_rows(path):
 
 
 def adventure_rows(folder):
+    pairs = {data[0]: (target, *data[1:4]) for target, data in episode_pairs().items()}
     for path in sorted(folder.glob('[0-9]*.json')):
         raw = path.read_bytes()
-        if b'vo_char_' not in raw:
+        if b'vo_char_' not in raw and b'322023-6' not in raw:
             continue
-        for story in json.loads(raw).values():
-            for group in story.values():
+        for scenario, story in json.loads(raw).items():
+            for group_id, group in story.items():
+                # The compact export omits the next frame's audio on this
+                # final narration. The unabridged script shows the same
+                # speaker at 117/118, then clears the line at 119.
+                if scenario == '322023-6' and group_id == 'group_1' and group and last_narration(group[-1]):
+                    yield 'vo_char_2202_00_05', group[-1][1]
                 for row in group:
                     if not isinstance(row, list) or len(row) < 6:
                         continue
                     name, text, _, actor, _, voices = row[:6]
-                    if (not name or type(actor) is not int or not isinstance(voices, list)
+                    if (not name or not isinstance(voices, list)
                             or len(voices) != 1 or not isinstance(voices[0], str)):
                         continue
-                    match = re.fullmatch(r'vo_char_(\d{4})_00_[89]\d', voices[0])
-                    if match and actor // 100 == int(match[1]):
-                        yield voices[0], text
+                    source = voices[0]
+                    pair = pairs.get(source)
+                    if pair and group_id == 'group_1' and pair[1:] == (scenario, name, actor):
+                        # Eight rows lost the actor in the compact export,
+                        # four use the original outfit. Both forms were
+                        # checked against the full story, never by slot.
+                        yield pair[0], text
+                        yield source, text
+                    else:
+                        match = re.fullmatch(r'vo_char_(\d{4})_00_[89]\d', source)
+                        if match and type(actor) is int and actor // 100 == int(match[1]):
+                            yield source, text
 
 
 def add_home(root, lines, added, physical, reviewed):
@@ -129,7 +180,17 @@ def supplemental(root, lines, added):
         for key, text in rows:
             if key in physical and key not in lines and usable(text):
                 candidates[key].add(text.replace('\r\n', '\n').replace('\n', '@'))
-    return {key: next(iter(texts)) for key, texts in sorted(candidates.items()) if len(texts) == 1}
+    extra = {key: next(iter(texts)) for key, texts in sorted(candidates.items()) if len(texts) == 1}
+    # Some out-of-gallery story and battle cues have an identical HCA.
+    # Keep physical keys independent and never override text or resolve a
+    # conflict by borrowing another line.
+    for target, (src, _) in json.loads(DUPLICATES.read_bytes()).items():
+        if target in lines or target in candidates or target not in physical or src not in physical:
+            continue
+        text = lines[src][0] if src in lines else extra.get(src)
+        if usable(text):
+            extra[target] = text
+    return extra
 
 
 def encode(obj):

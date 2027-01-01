@@ -63,7 +63,7 @@ def main():
             script = TOOLS / ('test_cn_' + name + ('.js' if name == 'boot' else '.cjs'))
             print('Running', script.name, flush=True)
             subprocess.run(['node', str(script), str(web)], cwd=TOOLS.parent, check=True)
-    print('V71.14 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
+    print('V71.15 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
 
 
 if __name__ == '__main__':
