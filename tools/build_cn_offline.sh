@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-71.8-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-71.9-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -56,7 +56,7 @@ sources=( ../../original/cn-offline/MagiaTlsServer.m ../../original/cn-offline/M
 for name in MagiaOffline.m MagiaEngine.m MagiaInterceptor.m MagiaURLProtocol.m \
   MagiaSdkReplies.m MagiaConnectObserve.m MagiaRedirect.m MagiaRebind.c \
   MagiaH2Server.m MagiaLog.m MagiaSlots.mm MagiaSpy.mm MagiaSdkLogin.m MagiaStage.m \
-  MagiaStartupTrace.mm MagiaReplay60.mm MagiaFrames63.mm MagiaAudio64.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
+  MagiaStartupTrace.mm MagiaReplay60.mm MagiaFrames63.mm MagiaStory719.mm MagiaAudio64.mm MagiaWebHost.m MagiaWebHTTP.c MagiaPackBridge.m MagiaInventory.m; do
   sources+=("../../original/cn-offline/$name")
 done
 # MagiaResScan only installs a file observer and performs diagnostic scans.
@@ -71,7 +71,7 @@ echo "Building $BUILD"
 tmp=$(mktemp -d "$PWD"/v51-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 lib="$tmp/MagiaOffline.dylib"
-"$PY" ../../tools/cn_battle_v68.py "$GAME" "$tmp/MagiaCN53"
+"$PY" ../../tools/cn_story719.py "$GAME" "$tmp/MagiaCN53" "$tmp/MagiaStorySource719.h"
 "$PY" - ../../original/cn-offline/MagiaWebBoot.js "$tmp/MagiaBootSource.h" <<'PYBOOT'
 import json, os, pathlib, sys
 script = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -97,7 +97,7 @@ for source in "${sources[@]}"; do
   objects+=("$object")
 done
 xcrun -sdk iphoneos clang++ -dynamiclib -arch arm64 -mios-version-min=12.0 -fobjc-arc \
-  -weak_framework UniformTypeIdentifiers -framework UIKit -framework CoreFoundation -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
+  -weak_framework UniformTypeIdentifiers -framework UIKit -framework CoreFoundation -framework QuartzCore -framework OpenGLES -framework ImageIO -framework CoreGraphics -framework Foundation -framework JavaScriptCore -framework WebKit -framework Network -framework Security -lcompression -lz -lsqlite3 \
   -Wl,-install_name,@executable_path/MagiaOffline.dylib \
   "${objects[@]}" nghttp2-1.72.0/lib/.libs/libnghttp2.a -o "$lib"
 codesign -f -s - "$lib"
@@ -259,7 +259,7 @@ for marker in ("summary49", "previous_fault49", "layer_tree", "[MagiaSample]", "
 for marker in ("mode=diagnostic", "const diagnostics56=true;") if diagnostic else ("mode=standard", "const diagnostics56=false;"):
     if not present56(marker):
         sys.exit("Missing V56 mode marker " + marker)
-for marker in [build, "monitor56", "close30", "memory_warning46", "resources51", "lifetime497", "inventory_cache497", "fallback=lazy497", "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "check_observer", "stream_closed", "receiver_verified", "connect_result", "routes_ready", "client_preface", "binding_verified", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
+for marker in [build, "story_model719", "mgStoryMeshes719", "monitor56", "close30", "memory_warning46", "resources51", "lifetime497", "inventory_cache497", "fallback=lazy497", "index_built", "story_probe31", "mini40", "spfx_stage261", "voiceShow261", "spfx_probe251", "spfx_file251", "background23", "path221_install", "path221_lookup", "native_art22", "movie22", "check_observer", "stream_closed", "receiver_verified", "connect_result", "routes_ready", "client_preface", "binding_verified", "dns=D%u host=", "cn_game", "client_port=", "V31 session", "tls_setup", "alpn_config", "tls_handshake_failed", "alpn_selected", "h2_session_ready", "write_failed", "settings_received", "api_response", "engine_wait", "backend=network", "first_api", "maintenance_response", "/maintenance/magica/config", "resourceLocation", "index_snapshot", "web_listener", "web_asset", "web_navigation", "web_js_state", "127.0.0.1:8982", "mgWebVisibility15", "web_visibility", "web_boot_modules", "web_boot_errors", "web_bridges", "__mg15", "pack_bridge", "pack_lookup", "web_v16", "web_api", "ajax_popup", "inventory_done", "mgTrace17", "web_story", "__mgStory18", "cn_audio", "__mgSound19", "image_missing", "cn_display", "__mgDisplay20"]:
     if not present56(marker):
         sys.exit("Missing package marker " + marker)
 PY

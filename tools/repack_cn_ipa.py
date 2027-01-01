@@ -88,6 +88,7 @@ def stage_pages(web):
     from cn_dialogue717 import stage_dialogue717
     from cn_mission717 import stage_mission717
     from cn_story717 import stage_story717
+    from cn_raid719 import stage_raid719
     from cn_rewards715 import stage_rewards715
     stage_accomplish715(web)
     stage_dailytower715(web)
@@ -99,6 +100,7 @@ def stage_pages(web):
     stage_dialogue717(web)
     stage_mission717(web)
     stage_story717(web)
+    stage_raid719(web)
 
 
 def main():

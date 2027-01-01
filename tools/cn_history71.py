@@ -103,7 +103,7 @@ def verify_flow71(ipa, prefix):
         "js/event/dailytower/EventDailyTowerTop.js": ("actorKey717(d,z)", "showDialogue717(f.section,cnAtom)", "d.cnOfflineNaviList?d.cnOfflineNaviList.slice():", 'opening716:"EventDailyTowerTop"'),
         "template/event/dailytower/EventDailyTowerTop.html": ('class="cnOfflineEventTitle"', 'model.cnMissionEvents717.indexOf(', '魔法少女史记'),
         "js/view/user/GlobalMenuView.js": ("this.storyBadge715=",),
-        "js/event/singleraid/EventSingleRaidTop.js": ("function bindRaidMap715(",),
+        "js/event/singleraid/EventSingleRaidTop.js": ("function bindRaidMap715(", "function raidTouch719(", "removeEventListener('touchend', raidTouch719"),
         "js/event/accomplish/EventAccomplishTop.js": ("function rewardPopup715(",),
         "js/top/TopPage.js": ("function startTutorial68(",),
         "js/util/TutorialUtil.js": ("function saveStep68(",),

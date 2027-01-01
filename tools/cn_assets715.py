@@ -92,7 +92,7 @@ def _checked(raw, expected, key):
 
 def _read(z, name, expected):
     info = z.getinfo(name)
-    if not 0 < info.file_size <= 1024 * 1024:
+    if not 0 < info.file_size <= (2 if "/image_web/gacha/" in name else 1) * 1024 * 1024:
         raise ValueError('Unexpected event image size ' + name)
     return _checked(z.read(info), expected, name)
 
@@ -253,6 +253,8 @@ def stage_assets715(web):
     print('V71.5 original PNGs staged', len(staged), 'already available',
           sum(map(len, rows.values())) - len(staged))
     _banners717(images, existing, install)
+    from cn_gacha719 import stage_gacha719
+    stage_gacha719(images, existing, install)
     return staged
 
 
