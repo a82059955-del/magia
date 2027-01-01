@@ -87,11 +87,21 @@ static inline int mg494assemble(MG251Span file,MG251Span side,uint8_t **out,size
         if(embedded && good==expected && !split)*embedded=1;
         return good==expected?1:0;
     }
-    if(!side.n)return !expected&&end>begin?1:0;
+    if(!side.n){
+        if(expected||end==begin)return 0;
+        if(embedded&&!split&&mg68schedule(pack))*embedded=1;
+        return 1;
+    }
     if(side.n>67108864||!mg251tag(side,"CxeT"))return 0;
     MG251Span t=side;
     if(!mg251next(&t,&v)||v.n!=4)return 0;
     uint32_t count=mg251u(v.p);
+    // Some Android V2 exports (e.g. 105100) store the Pack verbatim
+    // while the external textures still use Hash/ASTC/ETC. Use the
+    // same CN envelope as compressed V2 only with both V2 markers.
+    if(end==begin&&count&&mg251tag(t,"xeT\0")&&t.n>=16&&
+       mg251tag((MG251Span){t.p+8,t.n-8},"hsaH"))
+        return mg261split(file,side,out,length);
     if(!count||count>512||(expected&&expected!=count)||(entries&&entries!=count))return 0;
     size_t prefix=(size_t)(begin-file.p),tail=file.n-(size_t)(end-file.p);
     size_t size=prefix+side.n+tail;

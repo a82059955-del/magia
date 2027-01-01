@@ -47,7 +47,7 @@ static inline int mg54previous(int dst,int src,const char *file,const char *side
     if(result==1&&mg521embedded(model)){
         built=raw;raw=NULL;n=model.n;
     }
-    if(!match&&built&&mg621particles(built,&n)==2)match=mg485matches(dst,file,&st,built,n);
+    if(!match&&built&&mg68owned(&built,&n,NULL)==2)match=mg485matches(dst,file,&st,built,n);
     int ok=match&&mg521unchanged(dst,file,current)&&
         mg521unchanged(src,file,source)&&mg521unchanged(dst,side,legacy);
     free(raw);free(tex);free(built);

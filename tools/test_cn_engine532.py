@@ -10,7 +10,7 @@ import sys
 from uuid import UUID
 from zipfile import ZipFile
 
-from cn_battle_v67 import stage
+from cn_battle_v68 import stage
 from test_cn_resume532 import check as check_resume
 from test_cn_timing531 import word
 
@@ -72,7 +72,7 @@ def addresses(source, game):
 def main():
     here=Path(__file__).resolve().parent
     mm=(here.parent/'original/cn-offline/MagiaStartupTrace.mm').read_text()
-    assert 'tools/cn_battle_v67.py' in (here/'build_cn_offline.sh').read_text()
+    assert 'tools/cn_battle_v68.py' in (here/'build_cn_offline.sh').read_text()
     original=Path(sys.argv[1]).read_bytes()
     game=stage(original)
     slots,calls,checks=addresses(mm,game)

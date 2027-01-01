@@ -10,7 +10,7 @@ typedef struct {
     MG494Stamp source,side,output;
     uint64_t format;
 } MG521Proof;
-enum { MG621_FORMAT=670 };
+enum { MG621_FORMAT=680 };
 
 static inline void mg66report(const char *file,MG66ParticleAudit audit){
 #ifdef __OBJC__
@@ -19,6 +19,11 @@ static inline void mg66report(const char *file,MG66ParticleAudit audit){
         magiaStage(@"resource",@"spfx_dynamic67",YES,[NSString stringWithFormat:
             @"file=%s constant=%u easing=%u curve=%u loop=%u distance=%u",
             file,audit.dynamic[0],audit.dynamic[1],audit.dynamic[2],audit.dynamic[3],audit.distance]);
+    }
+    if(audit.flipbook||audit.rendered68){
+        magiaStage(@"resource",@"spfx_flip68",!audit.flipbook,[NSString stringWithFormat:
+            @"file=%s pending=%u stretch=%u nativeMass=%u invalid=%u",
+            file,audit.flipbook,audit.stretch68,audit.rendered68,audit.invalid68]);
     }
     if(audit.flipbook||audit.fluid||audit.unknown||audit.variable){
         magiaStage(@"resource",@"spfx_pending66",NO,[NSString stringWithFormat:
@@ -145,7 +150,7 @@ static inline int mg54paired(int dst,int src,const char *file,MG521Proof *proof,
         // Keep independent standalone files and unchanged aliases intact.
         length=model.n;
         int convert=hasSide==1||(hasSide==0&&mg66modern(model,0));
-        int converted=convert?mg66particles(raw,&length,&audit):1;
+        int converted=convert?mg68owned(&raw,&length,&audit):1;
         mg66report(file,audit);
         if(!converted){status=MG521_INVALID;goto done;}
         if(!managed&&converted==1){status=MG521_SKIP;goto done;}

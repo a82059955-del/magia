@@ -51,10 +51,10 @@ int main(int argc,char **argv){
         close(dst);close(src);close(bundle);
         return 0;
     }
-    if(!strcmp(argv[2],"v65")||!strcmp(argv[2],"v66")){
+    if(!strcmp(argv[2],"v65")||!strcmp(argv[2],"v66")||!strcmp(argv[2],"v67")){
         MG521Proof proof={0};
         assert(mg54proof(dst,argv[1],&proof,0));
-        proof.format=!strcmp(argv[2],"v66")?660:621;
+        proof.format=!strcmp(argv[2],"v67")?670:!strcmp(argv[2],"v66")?660:621;
         assert(mg54proof(dst,argv[1],&proof,1));
         assert(!mg54inputs(src,argv[1],&proof));
     }
@@ -115,6 +115,18 @@ int main(int argc,char **argv){
 """
 
 
+def build_driver(runner):
+    lib = '-lcompression' if sys.platform == 'darwin' else '-l:liblz4.so.1'
+    sanitize = []
+    if os.getenv('SANITIZE66') == '1':
+        sanitize = ['-fsanitize=address,undefined', '-fno-sanitize-recover=all']
+        if sys.platform.startswith('linux'):
+            sanitize.append('-no-pie')
+    subprocess.run([os.getenv('CC', 'cc'), *sanitize, '-Wall', '-Wextra', '-Werror', '-I', str(INCLUDE),
+                        '-x', 'c', '-', '-o', str(runner), lib, '-lz'],
+                       input=DRIVER, text=True, check=True)
+
+
 class Effects54(unittest.TestCase):
     apk = None
 
@@ -123,10 +135,7 @@ class Effects54(unittest.TestCase):
         tmp = TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.runner = Path(tmp.name)/'driver'
-        lib = '-lcompression' if sys.platform == 'darwin' else '-l:liblz4.so.1'
-        subprocess.run([os.getenv('CC', 'cc'), '-Wall', '-Wextra', '-Werror', '-I', str(INCLUDE),
-                        '-x', 'c', '-', '-o', str(cls.runner), lib, '-lz'],
-                       input=DRIVER, text=True, check=True)
+        build_driver(cls.runner)
 
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -146,6 +155,40 @@ class Effects54(unittest.TestCase):
         result = subprocess.check_output([self.runner,MODEL,op],cwd=self.root,text=True)
         self.assertEqual(result.strip(),expected)
         self.assertFalse([x for x in self.dst.iterdir() if x.name.startswith('.mg')])
+
+    def test_plain_v2_and_schedule(self):
+        head = self.raw.split(b'SPMC')[0]
+        rev = chunk(b'.veR', word(1))
+        model = chunk(b'CldM', word(0))
+        replace(self.src/MODEL,head+chunk(b'kcaP',rev+model+chunk(b'unit',b'keep')))
+        self.output.unlink()
+        self.stage('written')
+        self.assertEqual(self.output.read_bytes(),self.built)
+        self.stage('written','v67')
+        self.stage('cached')
+        zero = chunk(b'CxeT',word(0))
+        # A real CN schedule retains the trigger even without emitters.
+        def packed(extra=b'', count=1):
+            unit = chunk(b'efiL',word(60))+extra
+            plain = rev+model+chunk(b'CinU',word(count))+chunk(b'tinU',unit)
+            compressed = bytes([0xf0,len(plain)-15])+plain
+            return head+chunk(b'SPMC',b'PCPS'+word(1)+word(len(plain))+word(len(compressed))+compressed)
+        replace(self.src/SIDE,zero)
+        replace(self.src/MODEL,packed())
+        self.stage('written')
+        self.stage('cached')
+        old=snapshot(self.output)
+        self.assertIn(zero+model+chunk(b'CinU',word(1)), old[-1])
+        self.assertIn(chunk(b'efiL',word(60)),old[-1])
+        for raw in (packed(chunk(b'lctP',b'')),packed(chunk(b'timE',b'')),packed(count=0)):
+            replace(self.src/MODEL,raw)
+            self.stage('invalid')
+            self.assertEqual(old,snapshot(self.output))
+        replace(self.src/MODEL,packed())
+        for table in (zero[:-1],zero+b'!',chunk(b'CxeT',word(1)),chunk(b'bad!',word(0))):
+            replace(self.src/SIDE,table)
+            self.stage('invalid')
+            self.assertEqual(old,snapshot(self.output))
 
     def test_upgrade_and_rollback(self):
         self.stage('written')
@@ -181,6 +224,12 @@ class Effects54(unittest.TestCase):
         return head+chunk(b'kcaP',pack[4:]+unit+extra)+tail
 
     def test_particle_types_tables_bill_and_padding(self):
+        # The table below references index 127. Keep the package consistent
+        # now that conversion also checks bounds against its actual TexC.
+        head, pack = self.built.split(b'kcaP', 1)
+        rev, textures = pack[4:].split(b'CxeT', 1)
+        tex, rest = textures[8:].split(b'CldM', 1)
+        self.built = head + chunk(b'kcaP', rev + chunk(b'CxeT',word(128)) + tex*128 + b'CldM' + rest)
         tags=(b'1oCT',b'2oCT',b'3oCT',b'1sDT',b'2sDT',b'tlPT',b'mrNT',b'feRT')
         table=chunk(b'lbT\0',b'\xff\xff\x80\xff\x7f\x00\x01\x00\x00\x00')
         fixed=chunk(b'tsiL',b'\xff\x80\x7f\x01\x00')

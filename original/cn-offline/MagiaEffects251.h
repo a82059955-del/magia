@@ -10,6 +10,7 @@ static NSData *part251(int dir,NSString *name,off_t max){
 }
 #include "MagiaEffectSource54.h"
 #include "MagiaBattleForms54.h"
+#include "MagiaReferences68.h"
 static BOOL alias251(int dir,int src,NSString *name,NSData *bytes){
     return mg261alias(dir,src,name.UTF8String,bytes.bytes,bytes.length,NULL);
 }
@@ -99,7 +100,7 @@ static BOOL effect251(int dir,int src,int bundle,NSString *name,MG261Change *cha
         magiaStage(@"resource",@"spfx_file251",ok,[NSString stringWithFormat:@"name=%@ source=%@ bytes=%lu",name,mode,(unsigned long)raw.length]);
     return ok;
 }
-static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrderedSet *effects,BOOL *readable){
+static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrderedSet *effects,BOOL *readable,NSMutableOrderedSet *deferred){
     NSData *raw=part251(bundle,name,2097152)?:part251(dir,name,2097152)?:part251(src,name,2097152);
     *readable=raw!=nil;
     const unsigned char *bytes=raw.bytes;
@@ -116,7 +117,15 @@ static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrdered
         if(![items isKindOfClass:NSArray.class])return NO;
         for(NSDictionary *item in items){
             NSString *file=[item isKindOfClass:NSDictionary.class]?item[@"name"]:nil;
-            if(![file isKindOfClass:NSString.class]||file.length>128||!mg221safe(file.UTF8String)||
+            // This literal placeholder is part of both published configs.
+            // Do not pass a wildcard to a file operation or edit the config.
+            if(deferred&&[name isEqual:@"mini_710300_l.vfxj"]&&
+               [file isEqual:@"mini_******_l_ef03.vfxb"]){
+                [deferred addObject:file];
+                continue;
+            }
+            if(![file isKindOfClass:NSString.class]||file.length>128||
+               !mg221safe(file.UTF8String)||strlen(file.UTF8String)!=file.length||
                [file containsString:@"/"]||![file hasSuffix:@".vfxb"])return NO;
             [effects addObject:file];
             if(effects.count>64)return NO;
@@ -165,6 +174,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
     NSMutableOrderedSet *effects=[NSMutableOrderedSet orderedSet];
+    NSMutableOrderedSet *deferred=mini&&battle?[NSMutableOrderedSet orderedSet]:nil;
     NSMutableArray *paths=[NSMutableArray array];
     NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_%@%@.vfxj",ident,tag,enemy?@"l":@"r"]]:
         @[@"Gacha_ef00.vfxj",@"Gacha_ef01.vfxj",@"Gacha_ef02.vfxj",@"Gacha_ef03.vfxj",
@@ -189,7 +199,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
                 break;
             }
         }
-        if(!config251(dir,localConfig?-1:src,cfgRoot,cfg,effects,&readable)){
+        if(!config251(dir,localConfig?-1:src,cfgRoot,cfg,effects,&readable,deferred)){
             // These skeletons declare no SparkGear file in either the pack
             // or CN manifest. Still honor new configs and numbered effects.
             BOOL plain=battle&&([cfg isEqual:@"mini_699999_l.vfxj"]||[cfg isEqual:@"mini_750100_l.vfxj"])&&
@@ -199,6 +209,7 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
             // When a battle config cannot be parsed (e.g. 710300_l), leave
             // interpretation to CN, but prepare its exact numbered siblings.
             [effects removeAllObjects];
+            [deferred removeAllObjects];
             for(int i=0;i<64;i++){
                 NSString *file=[NSString stringWithFormat:@"%@_ef%02d.vfxb",cfg.stringByDeletingPathExtension,i];
                 if(mg221has(bundle,file.UTF8String)||mg221has(original,file.UTF8String)||mg221has(dir,file.UTF8String)||mg221has(src,file.UTF8String))
@@ -213,6 +224,10 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     size_t count=0;
     if(ok)for(NSString *file in effects){
         @autoreleasepool {
+            if(deferred&&mg68defer(dir,src,bundle,original,file.UTF8String)){
+                [deferred addObject:file];
+                continue;
+            }
             int root=effectRoot55(bundle,original,file);
             if(!effect251(dir,src,root,file,changes,&count,battle)){ok=NO;break;}
             if(localConfig&&!mg621effectSibling(dir,root,file.UTF8String)){
@@ -223,6 +238,9 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
             [paths addObject:[prefix stringByAppendingString:file]];
         }
     }
+    if(deferred.count)magiaStage(@"resource",@"spfx_fallback68",ok,[NSString stringWithFormat:
+        @"config=%@ prepared=%lu deferred=%lu files=%@",configs.firstObject,
+        (unsigned long)paths.count,(unsigned long)deferred.count,[deferred.array componentsJoinedByString:@","]]);
     // A list of sibling filenames is not proof that their effects staged.
     // Report the outcome only after each required file has been checked.
     if(fallback)magiaStage(@"resource",@"spfx_siblings34",ok,[NSString stringWithFormat:

@@ -1,4 +1,4 @@
-// Input: version 2 CMPS/PCPS and the matching mobile texture table.
+// Input: version 2 CMPS/PCPS or plain Pack and the matching mobile texture table.
 // Output: CN envelope with embedded textures. Never change the inner revision
 // or the animation, model, timeline and unit data. The CN probe is mandatory.
 #pragma once
@@ -63,6 +63,36 @@ static inline int mg261dds(MG261Buffer *b,MG251Span k){
     }
     return pos==k.n;
 }
+// Android includes a 12-byte zero-count table for a schedule-only Pack.
+// Require the actual model and unit records to agree before accepting this.
+// The CN dummy effect is never substituted for a damaged table.
+static inline int mg68schedule(MG251Span pack){
+    MG251Span v;
+    int models=0,expected=-1,units=0;
+    if(!mg251tag(pack,".veR"))return 0;
+    while(pack.n){
+        MG251Span key=pack;
+        if(!mg251next(&pack,&v))return 0;
+        if(mg251tag(key,"CldM")){
+            if(models++||v.n!=4||mg251u(v.p))return 0;
+        }else if(mg251tag(key,"CinU")){
+            if(expected!=-1||v.n!=4||mg251u(v.p)>1)return 0;
+            expected=(int)mg251u(v.p);
+        }else if(mg251tag(key,"tinU")){
+            int life=0;
+            if(++units>expected)return 0;
+            while(v.n){
+                MG251Span field=v,body;
+                if(!mg251next(&v,&body)||mg251tag(field,"lctP")||mg251tag(field,"timE"))return 0;
+                if(mg251tag(field,"efiL")&&(life++||body.n!=4))return 0;
+            }
+            if(!life)return 0;
+        }else if(mg251tag(key,"ldM\0")||mg251tag(key,"xeT\0")||
+                 mg251tag(key,"timE")||mg251tag(key,"lctP"))return 0;
+    }
+    return models==1&&units==expected;
+}
+
 static inline int mg261table(MG261Buffer *b,MG251Span side){
     MG251Span v;
     if(!mg251tag(side,"CxeT")||!mg251next(&side,&v)||v.n!=4)return 0;
@@ -90,29 +120,37 @@ static inline int mg261table(MG261Buffer *b,MG251Span side){
 }
 static inline int mg261split(MG251Span file,MG251Span side,uint8_t **out,size_t *length){
     MG261Buffer b={0};
-    MG251Span s=file,v,cm={0};
+    MG251Span s=file,v,cm={0},plain={0};
     uint8_t *raw=NULL;
     int ok=0,major=0,external=0;
     while(s.n){
         MG251Span key=s;
         if(!mg251next(&s,&v))goto done;
         if(mg251tag(key,"SPMC")){if(s.n)goto done;cm=v;break;}
+        if(mg251tag(key,"kcaP")){if(s.n||!v.n)goto done;plain=v;break;}
         if(mg251tag(key,"rjaM")){if(v.n!=4||mg251u(v.p)!=2)goto done;major=1;continue;}
         if(mg251tag(key,"RxeT")){if(v.n!=4||mg251u(v.p)!=1)goto done;external=1;continue;}
         if(mg251tag(key,"rniM")||mg251tag(key,"rVaP")||mg251tag(key,"HtiG"))continue;
-        if(mg251tag(key,"kcaP")||mg251tag(key,"CxfV")||!mg261copy(&b,key.p,key.n-s.n))goto done;
+        if(mg251tag(key,"CxfV")||!mg261copy(&b,key.p,key.n-s.n))goto done;
     }
-    if(!major||!external||cm.n<17||memcmp(cm.p,"PCPS",4)||mg251u(cm.p+4)!=1||
-       mg251u(cm.p+12)!=cm.n-16)goto done;
-    size_t n=mg251u(cm.p+8);
-    if(n<24||n>16777216||n%4)goto done;
-    raw=malloc(n+1);if(!raw)goto done;
+    if(!major||!external)goto done;
+    if(plain.p){
+        if(plain.n>16777216||plain.n%4)goto done;
+        s=plain;
+    }else{
+        if(cm.n<17||memcmp(cm.p,"PCPS",4)||mg251u(cm.p+4)!=1||
+           mg251u(cm.p+12)!=cm.n-16)goto done;
+        size_t n=mg251u(cm.p+8);
+        if(n<24||n>16777216||n%4)goto done;
+        raw=malloc(n+1);if(!raw)goto done;
 #ifdef __APPLE__
-    if(compression_decode_buffer(raw,n+1,cm.p+16,cm.n-16,NULL,COMPRESSION_LZ4_RAW)!=n)goto done;
+        if(compression_decode_buffer(raw,n+1,cm.p+16,cm.n-16,NULL,COMPRESSION_LZ4_RAW)!=n)goto done;
 #else
-    if(LZ4_decompress_safe((const char *)cm.p+16,(char *)raw,(int)cm.n-16,(int)n+1)!=(int)n)goto done;
+        if(LZ4_decompress_safe((const char *)cm.p+16,(char *)raw,(int)cm.n-16,(int)n+1)!=(int)n)goto done;
 #endif
-    s=(MG251Span){raw,n};
+        s=(MG251Span){raw,n};
+    }
+    MG251Span body=s;
     if(!mg251tag(s,".veR")||!mg261head(&b,"CxfV",4)||!mg261copy(&b,(const uint8_t *)"\0\0\0",4)||
        !mg261head(&b,"kcaP",0))goto done;
     size_t pack=b.n;
@@ -121,7 +159,10 @@ static inline int mg261split(MG251Span file,MG251Span side,uint8_t **out,size_t 
         MG251Span key=s;
         if(!mg251next(&s,&v)||mg251tag(key,"CxeT")||mg251tag(key,"xeT\0"))goto done;
         if(mg251tag(key,"CldM")){
-            if(inserted||v.n!=4||!mg261table(&b,side))goto done;
+            if(inserted||v.n!=4)goto done;
+            if(side.n==12&&mg251tag(side,"CxeT")&&mg251u(side.p+4)==4&&!mg251u(side.p+8)){
+                if(!mg68schedule(body)||!mg261copy(&b,side.p,side.n))goto done;
+            }else if(!mg261table(&b,side))goto done;
             inserted=1;
         }
         if(!mg261copy(&b,key.p,key.n-s.n))goto done;

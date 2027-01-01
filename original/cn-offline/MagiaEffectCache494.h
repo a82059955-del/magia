@@ -23,7 +23,13 @@ static inline int mg494stamp(int dir,const char *file,MG494Stamp *stamp){
     struct stat st;
     if(dir<0||fstatat(dir,file,&st,AT_SYMLINK_NOFOLLOW)!=0)
         return dir<0||errno==ENOENT?0:-1;
-    if(!S_ISREG(st.st_mode)||st.st_size<24||st.st_size>67108864)return -1;
+    // The only shorter input is a complete TexC=0 mobile table.
+    // mg261split validates its contents and the matching schedule.
+    if(!S_ISREG(st.st_mode)||st.st_size>67108864)return -1;
+    if(st.st_size<24){
+        size_t n=strlen(file);
+        if(st.st_size!=12||n<12||strcmp(file+n-12,".mobile.vfxt"))return -1;
+    }
     stamp->device=st.st_dev;
     stamp->inode=st.st_ino;
     stamp->bytes=st.st_size;

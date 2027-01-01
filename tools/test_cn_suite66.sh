@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Run from the repo root. Keep the staged image and host binaries private.
 set -euo pipefail
-if [[ $# -lt 3 || ! -f tools/cn_battle_v67.py || ! -f $1 || ! -f $2 || ! -f $3 ||
+if [[ $# -lt 3 || ! -f tools/cn_battle_v68.py || ! -f $1 || ! -f $2 || ! -f $3 ||
       $2 != *.apk || $3 != *.zip ]]; then
   echo 'usage: bash tools/test_cn_suite66.sh CN92 Android185.apk cn_js_update_v2.zip [character folders ...]' >&2
   exit 2
@@ -13,7 +13,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/cn66.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONOPTIMIZE
-python3 tools/cn_battle_v67.py "$cn" "$tmp/game"
+python3 tools/cn_battle_v68.py "$cn" "$tmp/game"
 passed=0
 check66() {
   echo "Checking $1"
@@ -35,6 +35,10 @@ check66 boot node tools/test_cn_boot.js
 check66 catalog66 python3 tools/test_cn_tables532.py "$cn" "$apk" --android185
 check66 checkpoint node tools/test_cn_checkpoint532.cjs
 check66 spfx python3 tools/test_cn_spfx54.py "$apk"
+check66 effects68 python3 tools/test_cn_effects68.py "$cn" "$apk"
+check66 texture68 python3 tools/test_cn_texture68.py "$cn" "$apk"
+check66 flipbook68 python3 tools/test_cn_flipbook68.py
+check66 ramp68 python3 tools/test_cn_ramp68.py
 check66 quest python3 tools/test_cn_quest_effects521.py "$apk" "$update"
 check66 particle python3 tools/test_cn_particle621.py "$apk" "$update" "$@"
 
@@ -48,4 +52,4 @@ for t in icons67 active531 active_native531 audio64 auto66 bad532 battle_effects
   "${CXX:-c++}" "${flags[@]}" "tools/test_cn_$t.cpp" -lz -o "$tmp/$t"
   check66 "$t.cpp" "$tmp/$t" < "$tmp/game"
 done
-echo "V67 passed $passed checks"
+echo "V68 passed $passed checks"

@@ -1,5 +1,7 @@
 #pragma once
 #include "MagiaSPFX251.h"
+#include "MagiaTexture68.h"
+#include "MagiaFlipbook68.h"
 
 // CN92 reads PrV1, even inside a valid container with all DDS entries.
 // FourCCs here are in disk order. Only descend through known chunk parents.
@@ -9,7 +11,7 @@ static inline int mg621texture(MG251Span key){
            mg251tag(key,"mrNT")||mg251tag(key,"feRT");
 }
 
-static inline int mg621table(MG261Buffer *b,MG251Span fields,int model){
+static inline int mg621table(MG261Buffer *b,MG251Span fields,int model,unsigned textureCount){
     MG251Span value;
     while(fields.n){
         MG251Span key=fields;
@@ -19,7 +21,8 @@ static inline int mg621table(MG261Buffer *b,MG251Span fields,int model){
             continue;
         }
         // Android texture Tbl and ModelParticle List store signed shorts.
-        // CN reads signed bytes under the same List tag for both. Preserve
+        // CN reads bytes under the same List tag. Wide texture IDs use the
+        // V68 Package lookup. Model indices remain signed. Preserve
         // negative sentinels and the separate animated TxNo selector.
         size_t count=value.n/2,padded=(count+3)&~(size_t)3;
         if(value.n%2||count>255||!mg261head(b,"tsiL",(uint32_t)count))return 0;
@@ -30,8 +33,7 @@ static inline int mg621table(MG261Buffer *b,MG251Span fields,int model){
         for(size_t i=0;i<count;i++){
             int16_t index;
             memcpy(&index,value.p+2*i,2);
-            if(index<INT8_MIN||index>INT8_MAX)return 0;
-            dst[i]=(uint8_t)index;
+            if(!mg68index(index,model,textureCount,&dst[i]))return 0;
         }
     }
     return 1;
@@ -80,9 +82,10 @@ static inline int mg621mesh(MG261Buffer *b,MG251Span fields,int model){
 typedef struct {
     unsigned flipbook,fluid,unknown,variable;
     unsigned dynamic[4],distance,unhandledType,unhandledBytes;
+    unsigned stretch68,invalid68,rendered68;
 } MG66ParticleAudit;
 
-static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit){
+static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit,unsigned textureCount){
     // Projection, Model, Laser, Quad, Polygon, Ring, Polyline, Trail,
     // Flipbook, Fluid, Simple, Mass, BuiltInModel. Leave unknowns opaque.
     static const uint8_t typeMap[]={0,10,5,3,9,8,7,6,12,0,0,2,4,13};
@@ -105,9 +108,14 @@ static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudi
     }
     if(modern&&(legacy||type>=sizeof typeMap||!typeMap[type])){
         // Neither Flipbook nor Fluid has a CN92 data layout or shader.
-        // Preserve it, and report exactly which asset needs that renderer.
+        // Preserve for the owned Stretch pass and report anything left over.
         if(audit){
-            if(!legacy&&type==9)audit->flipbook++;
+            if(!legacy&&type==9){
+                int kind=mg68flipbook(data,textureCount);
+                audit->flipbook++;
+                if(kind==1)audit->stretch68++;
+                if(kind<0)audit->invalid68++;
+            }
             else if(!legacy&&type==10)audit->fluid++;
             else audit->unknown++;
         }
@@ -133,7 +141,7 @@ static inline int mg621particle(MG261Buffer *b,MG251Span fields,MG66ParticleAudi
             if(!p)return 0;
             mg261put(p,typeMap[type]);
         }else if(mg621texture(key)||(type==2&&mg251tag(key,"PtaD"))){
-            if(!mg261copy(b,key.p,8)||!mg621table(b,value,mg251tag(key,"PtaD")))return 0;
+            if(!mg261copy(b,key.p,8)||!mg621table(b,value,mg251tag(key,"PtaD"),textureCount))return 0;
             mg261put(b->p+start+4,(uint32_t)(b->n-start-8));
         }else if(type==13&&mg251tag(key,"PtaD")){
             if(!mg261copy(b,key.p,8)||!mg621mesh(b,value,0))return 0;
@@ -356,7 +364,7 @@ static inline int mg621emitter(MG261Buffer *b,MG251Span fields,int timeline,MG66
     return 1;
 }
 
-static inline int mg621unit(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit){
+static inline int mg621unit(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *audit,unsigned textureCount){
     while(fields.n){
         MG251Span key=fields,value;
         size_t start=b->n;
@@ -364,7 +372,7 @@ static inline int mg621unit(MG261Buffer *b,MG251Span fields,MG66ParticleAudit *a
         int particle=mg251tag(key,"lctP");
         if(particle||mg251tag(key,"timE")){
             if(!mg261copy(b,key.p,8)||
-               !(particle?mg621particle(b,value,audit):mg621emitter(b,value,0,audit)))return 0;
+               !(particle?mg621particle(b,value,audit,textureCount):mg621emitter(b,value,0,audit)))return 0;
             mg261put(b->p+start+4,(uint32_t)(b->n-start-8));
         }else if(!mg261copy(b,key.p,key.n-fields.n))return 0;
     }
@@ -389,6 +397,8 @@ static inline int mg66particles(uint8_t *bytes,size_t *length,MG66ParticleAudit 
             written+=top.n-file.n;
             continue;
         }
+        unsigned textureCount;
+        if(!mg68textureCount(pack,&textureCount))goto reject;
         size_t start=written;
         memmove(bytes+written,top.p,8);
         written+=8;
@@ -403,7 +413,7 @@ static inline int mg66particles(uint8_t *bytes,size_t *length,MG66ParticleAudit 
             }
             scratch.n=0;
             if(!mg261copy(&scratch,key.p,8)||
-               !(unit?mg621unit(&scratch,body,audit):mg621mesh(&scratch,body,1))||
+               !(unit?mg621unit(&scratch,body,audit,textureCount):mg621mesh(&scratch,body,1))||
                scratch.n>key.n-pack.n)goto reject;
             mg261put(scratch.p+4,(uint32_t)(scratch.n-8));
             if(scratch.n!=key.n-pack.n||memcmp(scratch.p,key.p,scratch.n))status=2;
@@ -419,6 +429,8 @@ reject:
     free(scratch.p);
     return 0;
 }
+
+#include "MagiaStretch68.h"
 
 static inline int mg621particles(uint8_t *bytes,size_t *length){
     return mg66particles(bytes,length,NULL);
@@ -437,7 +449,7 @@ static inline int mg66assemble(MG251Span file,MG251Span side,uint8_t **out,size_
         memcpy(*out,file.p,file.n);
         *length=file.n;
     }
-    int converted=mg66particles(*out,length,audit);
+    int converted=mg68owned(out,length,audit);
     if(converted==2||(converted==1&&assembled==2))return 2;
     free(*out);*out=NULL;*length=0;
     return converted;

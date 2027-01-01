@@ -109,7 +109,8 @@ def compare(before, after, stats, parent='file', kind=None):
             stats['PrV2'] += 1
         elif (parent == 'texture' and key == 'Tbl') or (parent == 'DatP' and kind == 2 and key == 'List'):
             values = struct.unpack(f'<{len(src)//2}h', src)
-            assert target == 'List' and struct.unpack(f'<{len(dst)}b', dst) == values
+            assert all(-128 <= x <= (127 if key == 'List' else 252) for x in values)
+            assert target == 'List' and dst == bytes(x & 255 for x in values)
             stats[key] += 1
         elif parent == 'GeTI' and key == 'GCnt':
             fields = list(chunks(src))
