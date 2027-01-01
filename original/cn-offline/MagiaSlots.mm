@@ -18,7 +18,7 @@ static NSString *legacyPath(){
 }
 static bool validKey(NSString *k){
     return [k isKindOfClass:NSString.class]&&k.length<=64&&
-        [k rangeOfString:@"^(index|(auto|backup|reset)_[a-f0-9]{32})$" options:NSRegularExpressionSearch].location==0;
+        [k rangeOfString:@"^(index|(auto|backup|reset|edit)_[a-f0-9]{32})$" options:NSRegularExpressionSearch].location==0;
 }
 struct DB33 {
     sqlite3 *db=nullptr;
@@ -54,6 +54,13 @@ struct DB33 {
         sqlite3_finalize(q);
         return ok;
     }
+    bool erase(NSString *key){
+        sqlite3_stmt *q=nullptr;
+        if(sqlite3_prepare_v2(db,"DELETE FROM slots WHERE k=?",-1,&q,nullptr)!=SQLITE_OK)return false;
+        bool ok=sqlite3_bind_text(q,1,key.UTF8String,-1,SQLITE_TRANSIENT)==SQLITE_OK&&sqlite3_step(q)==SQLITE_DONE;
+        sqlite3_finalize(q);
+        return ok;
+    }
 };
 extern "C" NSMutableDictionary *magiaBootstrap33(void){
     DB33 db;
@@ -83,8 +90,35 @@ static id store33(NSDictionary *b){
     NSDictionary *changes=b[@"values"];
     bool ok=[db.get(@"rev") isEqual:b[@"rev"]]&&changes.count>0;
     NSString *next=NSUUID.UUID.UUIDString;
+    // A removed slot and its backups must disappear in the same index CAS.
+    // Only allow deleting all four records of the previously active slot.
+    NSMutableSet *removed=[NSMutableSet set];
     for(NSString *name in changes){
-        if(!ok||!validKey(name)||!db.put(name,changes[name])){ok=false;break;}
+        if(!ok||!validKey(name)){ok=false;break;}
+        if([changes[name] isEqual:@""])[removed addObject:name];
+    }
+    if(ok&&removed.count){
+        NSString *before=db.get(@"index"),*after=changes[@"index"];
+        if(!before.length||![after isKindOfClass:NSString.class])ok=false;
+        if(ok){
+            NSDictionary *old=[NSJSONSerialization JSONObjectWithData:[before dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+            NSDictionary *updated=[NSJSONSerialization JSONObjectWithData:[after dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+            NSString *slot=[old isKindOfClass:NSDictionary.class]?old[@"active"]:nil;
+            ok=[slot isKindOfClass:NSString.class]&&[updated isKindOfClass:NSDictionary.class]&&
+               [updated[@"items"] isKindOfClass:NSArray.class]&&removed.count==4&&changes.count==5;
+            for(NSString *prefix in @[@"auto_",@"backup_",@"reset_",@"edit_"]){
+                if(!ok||![removed containsObject:[prefix stringByAppendingString:slot]]){ok=false;break;}
+            }
+            bool active=false;
+            if(ok)for(NSDictionary *item in updated[@"items"]){
+                if(![item isKindOfClass:NSDictionary.class]||[item[@"id"] isEqual:slot]){ok=false;break;}
+                if([item[@"id"] isEqual:updated[@"active"]])active=true;
+            }
+            ok=ok&&active;
+        }
+    }
+    if(ok)for(NSString *name in changes){
+        if(!([removed containsObject:name]?db.erase(name):db.put(name,changes[name]))){ok=false;break;}
     }
     if(ok&&db.put(@"rev",next)&&db.sql("COMMIT"))return next;
     db.sql("ROLLBACK");
@@ -154,6 +188,7 @@ static NSDictionary *unzip33(NSURL *url){
 @interface MagiaSlotPicker : NSObject<UIDocumentPickerDelegate>
 @property(nonatomic,copy) SlotReply reply;
 @property(nonatomic,strong) NSURL *temporary;
+@property(nonatomic,assign) BOOL verifyExport69;
 @end
 static MagiaSlotPicker *picker33;
 @implementation MagiaSlotPicker
@@ -168,6 +203,26 @@ static MagiaSlotPicker *picker33;
     [self finish:@0 error:nil];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if(self.temporary&&self.verifyExport69&&urls.count){
+        // Verify the provider's copy against the temporary export before
+        // clearing any history. Unreadable exports leave the source untouched.
+        NSURL *url=urls.firstObject;
+        dispatch_async(slotQueue(),^{
+            BOOL scoped=[url startAccessingSecurityScopedResource];
+            NSFileCoordinator *coordinator=[[NSFileCoordinator alloc] initWithFilePresenter:nil];
+            __block BOOL verified=NO;
+            NSError *error=nil;
+            [coordinator coordinateReadingItemAtURL:url options:0 error:&error byAccessor:^(NSURL *copyURL){
+                verified=[NSFileManager.defaultManager contentsEqualAtPath:self.temporary.path andPath:copyURL.path];
+            }];
+            if(scoped)[url stopAccessingSecurityScopedResource];
+            BOOL ok=verified&&!error;
+            dispatch_async(dispatch_get_main_queue(),^{
+                [self finish:@(ok) error:ok?nil:@"无法校验导出的备份，未清理记录。请换用本机可读的文件夹。"];
+            });
+        });
+        return;
+    }
     if(self.temporary||!urls.count){[self finish:@(urls.count>0) error:nil];return;}
     NSURL *url=urls.firstObject;
     dispatch_async(slotQueue(),^{
@@ -231,6 +286,7 @@ extern "C" void magiaSlots33(WKWebView *view,NSDictionary *body,SlotReply reply)
         if(picker33){reply(nil,@"已有存档操作进行中");return;}
         MagiaSlotPicker *picker=[MagiaSlotPicker new];
         picker.reply=reply;
+        picker.verifyExport69=[body[@"verify69"] isEqual:@YES];
         picker33=picker;
         if([op isEqual:@"import"]){[picker show:view];return;}
         dispatch_async(slotQueue(),^{

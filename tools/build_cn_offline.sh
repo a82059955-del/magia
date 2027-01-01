@@ -12,7 +12,7 @@ case "${MG_DIAGNOSTICS56-0}" in
   *) echo 'MG_DIAGNOSTICS56 must be 0 or 1' >&2; exit 2 ;;
 esac
 export MG_DIAGNOSTICS56="${MG_DIAGNOSTICS56-0}"
-BUILD="boot-diag-68.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
+BUILD="boot-diag-71.0-$REV-$profile56-$(date -u +%Y%m%d%H%M%S)"
 PY="${PYTHON:-python3}"
 AUDIT="${MG_RESOURCE_AUDIT24:-0}"
 [[ "$AUDIT" == 1 || "$AUDIT" == 0 ]] || exit 2
@@ -204,6 +204,8 @@ with zipfile.ZipFile(ipa) as z:
         sys.exit("Missing V67 diagonal motion, icons or dynamic emission")
     if any(m not in data for m in (b"spfx_fallback68", b"spfx_flip68")):
         sys.exit("Missing V68 battle effect diagnostics")
+    from cn_history71 import verify_flow71
+    verify_flow71(z, prefix)
     if any(m not in data for m in (b"frame_bind63", b"frame_events63", b"battle_movie63")):
         sys.exit("Missing V63 battle frame handlers or movie playback")
     if (b"mgBattleText61" not in z.read(prefix+"js/libs/jquery-3.7.1.min.js") or

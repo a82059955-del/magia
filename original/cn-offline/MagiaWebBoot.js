@@ -26,9 +26,16 @@
   let displayCount=0;
   window.__mgDisplay20=function(c) {
     if(typeof c!=='string'||c.length>2097152)return false;
-    const m=/^game:(5|6|7|8|23[13]|251|27|26[1-4]|31[12]|34[123]|35[123]|361|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
+    const m=/^game:(5|6|7|8|23[13]|251|27|26[1-4]|31[12]|331|34[123]|35[123]|361|36[3-9]|37[1-3]|38[1-5]|39[123567]|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
     if(!m)return false;
     const op=Number(m[1]);
+    // The native prologue owns three local battles. Only the current
+    // opening checkpoint can push it, never an arbitrary page argument.
+    if(op===331){
+      const start=window.iosGame?.openingId68?.();
+      if(location.hash!=='#/TopPage'||!/^OP0[2-8]0$/.test(start)||
+         c!=='game:331,'+JSON.stringify({beginningId:start}))return false;
+    }
     if([351,353,361].includes(op)&&!/^game:(351|353|361),(?:resource\/movie\/(?:[a-zA-Z0-9_-]+\/)*)?[a-zA-Z0-9_-]+\.usm$/.test(c))return false;
     if(op===27&&c!=='game:27,saveDataCallback')return false;
     if(op===264&&c!=='game:264')return false;
@@ -49,6 +56,26 @@
       }catch(_){return false}
     }
     if(op===342&&c!=='game:342')return false;
+    if(op>=363&&op<=397){
+      // Only commands registered by the CN92 map scenes. 386, 394, 398
+      // and the newer Puella scene numbers have no corresponding handler.
+      if([364,367,372,373,382,383,384,392,393,396].includes(op)){
+        if(c!=='game:'+op)return false;
+      }else{
+        let d;
+        try{d=JSON.parse(c.slice(9))}catch(_){return false}
+        if(!d||typeof d!=='object'||Array.isArray(d))return false;
+        const rows=k=>Array.isArray(d[k])&&d[k].length<=4096&&d[k].every(x=>x&&typeof x==='object'&&!Array.isArray(x));
+        const size=n=>Number.isSafeInteger(n)&&n>0&&n<=65536;
+        if([363,381,391].includes(op)&&(!size(d.mapWidth)||!size(d.mapHeight)))return false;
+        if(((op===363||op===397)&&!rows('enemyList'))||((op===363||op===366)&&!rows('bossList'))||
+           (op===365&&!rows('rewardList'))||(op===368&&typeof d.message!=='string')||
+           (op===369&&!/^[\w-]{1,100}$/.test(String(d.id??'')))||
+           (op===371&&!rows('questList'))||([381,391].includes(op)&&!rows('pointList'))||
+           (op===385&&typeof d.enable!=='boolean')||(op===395&&(!Number.isFinite(d.hp)||
+            !Number.isFinite(d.hpStart)||typeof d.state!=='string')))return false;
+      }
+    }
     if([251,341,343].includes(op)){
       try{
         const data=JSON.parse(c.slice(9));
@@ -634,7 +661,13 @@
   // QuestBackground is already mounted for a normal launch. Keep its model
   // reference until the result view consumes the very same committed receipt.
   let page47=null,transition47=null,replay48=false;
-  const route48=()=>location.hash.split('?')[0];
+  const route48=()=>{
+    const route=location.hash.split('?')[0];
+    // The original router needs its TU argument. Only normalise the
+    // matching live result for the existing receipt/animation guards.
+    return battle?.tutorialPreparation&&route==='#/QuestResult/'+battle.tutorialResult68?
+      '#/QuestResult':route;
+  };
   // Mirrors spectator sessions have no reservation and cannot enter submit32.
   // Keep the native scene on the current history route until the signed build
   // reports a verified finish, a user cancellation, or a mismatch.
@@ -771,6 +804,17 @@
   function eventRoute50(saved){
     return !!saved?.kind&&route48()===resultRoute50(saved.kind,saved.quest);
   }
+  // FormationQuest falls back to QuestResult for some MAIN and PUELLA
+  // stages. Use the same reservation that will validate the launch URL.
+  window.__mgFormation70=(row,urls)=>{
+    const quest=row?.questBattleId;
+    if(!urls||!row?.id||!(quest===1033044||quest>=1033051&&quest<=1033055||
+        /^(519810|521710)[1-4]$/.test(String(quest))))return;
+    const p=window.iosGame.checkPreparation();
+    if(!p||p.userQuestBattleResultId!==row.id||p.questBattleId!==quest||
+        !['SECONDPARTLAST','PUELLA_RAID'].includes(p.page50))return;
+    urls.resultUrl='/magica/index.html'+resultRoute50(p.page50,quest);
+  };
   // The event pages consume their own model directly on fetch, before
   // endQuest. Keep it available across the router's hashchange event.
   window.__mgEventResult50=app=>{
@@ -935,6 +979,7 @@
   let retiring481=null;
   function retirementPage59(){
     return ['#/QuestBackground','#/MyPage'].includes(route48())||
+      (battle?.tutorialPreparation&&route48()==='#/TopPage')||
       (mirrors64(battle?.recoveryKind)&&route48()===mirrorPage59(battle));
   }
   window.__mgRetired481=async(id,epoch)=>{
@@ -947,7 +992,7 @@
       await window.iosGame.ackResult48(id);
       await window.iosGame.flush();
       if(receipt46!==saved||epoch37!==epoch||!battle||!retirementPage59())return false;
-      const destination=mirrors64(saved.kind)?mirrorPage59(battle):'#/MyPage';
+      const destination=mirrors64(saved.kind)?mirrorPage59(battle):battle.tutorialPreparation?'#/TopPage':'#/MyPage';
       transition47=null;
       receipt46=null;
       closeSession481();
@@ -1070,6 +1115,11 @@
     try{await window.iosGame.flush()}catch(_){trace46('flushError46');window.iosGame.notice?.('存档写入失败，请保留当前页面');return}
     if(epoch!==epoch37||current!==battle)return;
     if(current)nativeQuest32('game:272');
+    if(current?.tutorialPreparation){
+      command('game:400,true');
+      location.replace('#/TopPage');
+      return;
+    }
     home46();
   };
   function resultBody38(body,current,metrics){
@@ -1165,12 +1215,14 @@
       throw Error('read-only replay');
     }
     const row=battle;
-    if(path!=='/magica/api/quest/native/get'||!mirrors64(row?.recoveryKind)||!row.preparationOnly)
+    const event70=row?.preparationOnly&&(row.recoveryKind==='GROUP_BATTLE_EVENT'||row.eventKind50==='EXTERMINATION_EVENT');
+    if(path!=='/magica/api/quest/native/get'||
+       (!row?.tutorialPreparation&&(!(mirrors64(row?.recoveryKind)||event70)||!row.preparationOnly)))
       return battleRequest59(path,body,active,hits);
-    // One native scene owns the initial BP charge. A concurrent read must
+    // One native scene owns the initial BP or attempt charge. A concurrent read must
     // await the same preparation, never close the scene as a stale request.
     if(JSON.parse(body)?.userQuestBattleResultId!==row.userQuestBattleResultId)
-      throw Error('foreign arena request');
+      throw Error(mirrors64(row.recoveryKind)?'foreign arena request':'foreign battle request');
     if(opening59?.row===row)return opening59.reply;
     const pending=opening59={row,reply:battleRequest59(path,body,active,hits)};
     try{return await pending.reply}
@@ -1178,11 +1230,18 @@
       if(opening59===pending)opening59=null;
       // Success replaces row with the paid reservation. If the first load
       // failed, restore the web view and let MyPage inspect the actual save.
-      if(battle===row){
-        trace46('mirrorReadFailed59');
+      if(battle===row&&row.tutorialPreparation){
+        // A failed read keeps the exact CREATED/LOTTERY snapshot. Let the
+        // tutorial router rebuild its UI; MyPage cannot resume a guided quest.
+        nativeQuest32('game:272');
+        command('game:400,true');
+        window.iosGame.notice?.('教学战载入失败，已保留进度。');
+        location.replace('#/TopPage');
+      }else if(battle===row){
+        trace46(event70?'eventReadFailed70':'mirrorReadFailed59');
         nativeQuest32('game:272');
         home46();
-        window.iosGame.notice?.('镜界战斗载入失败，请在首页核对出击记录。');
+        window.iosGame.notice?.((event70?'活动':'镜界')+'战斗载入失败，请在首页核对出击记录。');
       }
     }
   };
@@ -1231,6 +1290,16 @@
           battle=Object.freeze({...next});
           trace46(next.arenaBattleType==='SIMULATE'?'practice59':
             next.recoveryKind==='ARENA_MISSION'?'mission64':ranked64(next.recoveryKind)?'ranking64':'mirror59');
+        }else if(current.tutorialPreparation){
+          const game=window.iosGame,next=game.checkPreparation();
+          const rows=payload.webData?.userQuestBattleResultList,r=rows?.[0];
+          if(!game.tutorial68(next)||next.preparationOnly||next.userQuestBattleResultId!==id||
+             next.questBattleId!==current.questBattleId||next.tutorialResult68!==current.tutorialResult68||
+             payload.battleType!=='TUTORIAL'||payload.webData?.gameUser?.userQuestBattleResultId!==id||
+             rows?.length!==1||r?.id!==id||r.questBattleId!==current.questBattleId||
+             r.battleType!=='TUTORIAL'||r.questBattleStatus!=='LOTTERY'||!payload.playerList?.length||
+             !payload.waveList?.[0]?.enemyList?.length)throw Error('tutorial native reservation mismatch');
+          battle=Object.freeze({...next});
         }else if(current.recoveryKind||current.eventKind50){
           // First native/get commits the charge. Re-bind to the committed
           // revision, never assume a fixed epoch for a heart attempt.
@@ -1330,7 +1399,7 @@
       battle=Object.freeze({...row});
       // A retired Mirrors match returns to its own lobby. Always derive
       // the destination from the verified reservation.
-      req.retireUrl='/magica/index.html'+(mirrors64(row.recoveryKind)?mirrorPage59(row):'#/MyPage');
+      req.retireUrl='/magica/index.html'+(mirrors64(row.recoveryKind)?mirrorPage59(row):row.tutorialPreparation?'#/TopPage':'#/MyPage');
       try{cnPost('game:271,'+JSON.stringify(req))}catch(e){battle=null;handlers().mgTrace17.postMessage({kind:'questSession',id:''});return false}
       sent=true;
       return true;
@@ -1340,12 +1409,18 @@
   // FormationQuest and DeckFormationUtil choose a return URL by section.
   // The result contract and the validated reservation determine the engine.
   function nativeTicket50(game,row){
-    if(row.scene0StoryOnly||row.tutorialPreparation)return false;
+    if(row.scene0StoryOnly)return false;
+    if(row.tutorialPreparation)return game.tutorial68?.(row)===true;
     if(mirrors64(row.recoveryKind))return row.preparationOnly===true&&mirrorTicket64(game,row);
     if(row.recoveryKind||row.eventKind50)return game.special50?.(row)===true;
     return game.canCancelPreparation(row)||game.ordinaryPaid(row);
   }
   function ordinaryRoute481(req,row){
+    if(row?.tutorialPreparation){
+      return req.questLoop===false&&req.retireUrl==='/magica/index.html'&&
+        req.resultUrl==='/magica/index.html#/QuestResult/'+row.tutorialResult68&&
+        !(req.replayId||row.recoveryKind||row.eventKind50);
+    }
     // Never forward the caller's retirement destination. Allow new local
     // section names without maintaining a list of chapters or event IDs.
     const kind=row?.recoveryKind||row?.eventKind50||row?.page50;
@@ -1387,7 +1462,7 @@
       if(battle)return resumed35&&battle.userQuestBattleResultId===questId;
       if(resume46)return resume46.id===questId;
       const row=window.iosGame.checkPreparation();
-      if(!row||mirrors64(row.recoveryKind)||row.userQuestBattleResultId!==questId||!nativeTicket50(window.iosGame,row))return false;
+      if(!row||row.tutorialPreparation||mirrors64(row.recoveryKind)||row.userQuestBattleResultId!==questId||!nativeTicket50(window.iosGame,row))return false;
       const req=resume46={id:questId,quest:row.questBattleId,epoch:row.recoveryEpoch};
       // QuestBackground owns the CN nativeCallback subscription. MyPage must
       // finish removing its handlers before Qb starts consuming commands.

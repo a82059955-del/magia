@@ -63,6 +63,16 @@ def stage_pages(web):
     from cn_mirror_assets64 import map_styles64, stage_images64
     map_styles64(web)
     stage_images64(web)
+    # Keep the original engine/catalog pair intact until the V50 and CN
+    # service patches have run. These hooks share one profile and session.
+    from cn_tutorial68 import stage_tutorial68
+    from cn_slots69 import stage_slots69
+    from cn_special70 import stage_special70
+    from cn_history71 import stage_history71
+    stage_tutorial68(web)
+    stage_slots69(web)
+    stage_special70(web)
+    stage_history71(web)
 
 
 def main():
@@ -162,6 +172,7 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
     T2107 = 4102444799  # 2107-12-31 23:59:59 UTC
     overrides={}
     replay_files={}
+    opening68=None
     skip=set()
     index=None
     publish=None
@@ -170,6 +181,7 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
     if extra and "--web-v31" in sys.argv[6:]:
         from cn_sd44 import native44,verify_native44
         app_prefix=os.path.relpath(app,root)+'/'
+        opening68=app_prefix+'resource/image_native/scene/quest/prologueBattle3.json'
         overrides=native44(app_prefix)
         # Native package assets are outside the imported 15 packs. Add these
         # directly to both IPA variants, even when reusing a V55 split.
@@ -208,7 +220,11 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 zi.external_attr = (st.st_mode & 0xFFFF) << 16
                 with open(full, 'rb') as fh:
-                    z.writestr(zi, fh.read())
+                    if arc==opening68:
+                        from cn_tutorial68 import repair_opening68
+                        z.writestr(zi, repair_opening68(fh.read()))
+                    else:
+                        z.writestr(zi, fh.read())
         if extra and "--web-v31" in sys.argv[6:]:
             native_backgrounds24(z,root,app,skip)
             for path,raw in replay_files.items():

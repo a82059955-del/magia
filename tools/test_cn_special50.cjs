@@ -102,7 +102,7 @@ function create(initial,bank){
  ctx.window=ctx
  vm.runInNewContext(cut(src,' let retry48=null',' const snapshot=')+
    cut(src,' function recovery(action,params){','   support,\n   async setSupport(')+
-   'checkPreparation,ordinaryPaid,canCancelPreparation,flush};'+cut(boot,'  function battleText61','  async function prepareBattle32')+
+   'checkPreparation,ordinaryPaid,canCancelPreparation,abandonPaid,flush};'+cut(boot,'  function battleText61','  async function prepareBattle32')+
    cut(boot,'  let battle=null','  function attach()'),ctx)
  return {g:ctx.iosGame,ctx,sent,app,data,snapshot:()=>store.load('progress').profile}
 }
@@ -121,7 +121,8 @@ async function test(kind){
  ctx.location.hash='#/QuestBackground'
  ctx.__mgBackground47(app)
  const get=async()=>JSON.parse(await ctx.__mgBattleAPI(api+'get',body))
- const first=await get()
+ const [first,second]=await Promise.all([get(),get()])
+ assert.deepEqual(first,second)
  assert.equal(first.status,200,first.body.errorCode)
  assert.equal(first.body.canTripleSpeed,true)
  const entered=g.checkPreparation()
@@ -169,4 +170,6 @@ async function test(kind){
  assert(!g.readResult48())
  console.log(kind,'cancel, native get, resume, abandon, double settlement, result view passed')
 }
-;(async()=>{testRoutes();await testMenu();for(const kind of ['heart','simulate','extermination'])await test(kind)})()
+if(require.main===module){
+ ;(async()=>{testRoutes();await testMenu();for(const kind of ['heart','simulate','extermination'])await test(kind)})()
+}else module.exports={create,cut,cc,profile,now,r,boot,src,api,path}
