@@ -24,6 +24,7 @@ def stage_gacha719(images, existing, install):
 
 def stage_selectable7111(images, existing, install):
     _stage(images, existing, install, SELECTABLE7111, 'V71.11 selection PNGs')
+    _stage(images, existing, install, BUTTON7112, 'V71.12 disabled gacha button')
 
 
 def _stage(images, existing, install, files, label):
@@ -55,4 +56,10 @@ SELECTABLE7111 = {
     'page/gacha/selectable/bg_memoria_name.png': 'ee7e08d9358c88d9529deda7c20b79ae9ab082efdc4050f1c31eba033f2ee931',
     'page/gacha/selectable/memoria_icon_skill.png': '6fe03574f445c552a56698156347268f57fc75ea49ccc5e2a6a708084688929c',
     'page/gacha/selectable/memoria_pop_title.png': 'da8f1214a96b9b2b3cbff71e5095c1e712767cf7e5250568eea6cdb36b6d3698',
+}
+
+
+# Only referenced by CSS on the unavailable state of a draw button.
+BUTTON7112 = {
+    'page/gacha/btn/gacha_btn_gray.png': '24817e8aef887beda1d7185ecbd219adf9569add89a082ed92291b139288bfb5',
 }

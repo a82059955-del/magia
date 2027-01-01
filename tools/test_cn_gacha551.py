@@ -1,4 +1,4 @@
-"""Test the scene owner, then optionally check CN 92, Android 1.8.5 and staged www/magica."""
+"""Test the scene owner, then optionally check CN 92, Android 1.8.9 and staged www/magica."""
 import os
 from pathlib import Path
 import struct
@@ -19,6 +19,56 @@ def native(cn, apk, web):
     with ZipFile(apk) as archive:
         android = archive.read('lib/arm64-v8a/libmadomagi_native.so')
         original = archive.read('assets/magia/offline/frontend/js/gacha/GachaAnimation.js').decode()
+    # SceneCommand::pushSceneGacha requests scene 17 with the normal flags.
+    # CN creates a single MenuItemImage with the same file for both touch
+    # states. onSkipBase replaces both frames on that same item.
+    code(cn, 0x83a14, 0x52800228, 0xb9002688)
+    code(cn, 0x83a38, 0x3901029f, 0xb900469f)
+    code(cn, 0x2da6b4, 0xf941f408, 0xb9400108, 0x7100051f, 0x540002c0, 0x7100091f, 0x540004e1)
+    assert cn[0xe0e39e:].startswith(b'gacha_skip_b01.png\0gacha_skip_b02.png\0')
+    code(cn, 0x2da7ec, 0x900059a1, 0x910e7821, 0x9100a3e0, 0x52800242)
+    code(cn, 0x2da878, 0x9100a3f7, 0x910043e0, 0x910043e1, 0x9100a3e2, 0x941b221b)
+    code(cn, 0x2da8bc, 0xaa1503e0, 0x941b1957)
+    code(cn, 0x2dab94, 0x900059a1, 0x910ec421, 0x910023e0, 0x52800242)
+    code(cn, 0x2dabc8, 0xaa1503e0, 0xaa1603e1, 0x941b2177, 0xaa1503e0, 0xaa1603e1, 0x941b2169)
+    # WaitingForStartState::onSkip returns immediately on both platforms.
+    # CN Menu swallows item touches. A separate screen touch calls nextState
+    # (voiceStop, changeState). Expectation::onSkip only stops the jingle.
+    code(cn, 0x21d85c, 0xd65f03c0)
+    code(cn, 0x9a1088, 0x52800021, 0x97fe8500)
+    code(cn, 0x21ddb4, 0xf9400400, 0x17fffeaa)
+    code(cn, 0x21db5c, 0x97fcd070, 0xf941da60, 0x52800061, 0x97fcb77e)
+    code(cn, 0x27d39c, 0x90007be8, 0xd503201f, 0xf942b900, 0x17fb5395)
+    code(cn, 0x27d53c, 0xf9400408, 0xf941d900, 0x52800081, 0x17fb3906)
+    code(android, 0x9d13f0, 0xd65f03c0)
+    code(android, 0x9d1b9c, 0xf9400400, 0x17f9d894)
+    code(android, 0x9d192c, 0x97f949a1, 0xf942ba60, 0x321e03e1, 0x97f9d34e)
+    code(android, 0x9c70f4, 0xd0009988, 0xf941b108, 0xf9400100, 0x17f96bdc)
+    # GachaStateBase::onSkipBase. Both clients start in mode 1. The
+    # first press keeps queued isNew or rarity enum > 1 (RANK_3 up).
+    # It changes the button to mode 2, which requests the result state.
+    code(cn, 0x124dc4, 0xf941f768, 0x52800029, 0xb9000109)
+    assert cn[0xdfd4cd:].startswith(b'rarity\0') and cn[0xdfd501:].startswith(b'isNew\0')
+    code(cn, 0x1255a4, 0x900066c3, 0x91140463, 0x528000a4, 0x942efd6e, 0x34001280)
+    code(cn, 0x125804, 0x79402f68, 0x36184148, 0x7100291f, 0x1a9f17e8, 0x3903b3e8)
+    code(cn, 0x125944, 0xf94007ea, 0xf9400149, 0xf840514a, 0xf804d2aa, 0xf90026a9)
+    code(cn, 0x1267c8, 0x52800048, 0x14000004, 0x52800068, 0x14000002, 0x52800088, 0xb9000e68)
+    code(cn, 0x2daab0, 0xf941f668, 0xb9400108, 0x7100091f, 0x540004a0, 0x7100051f, 0x54000d61)
+    code(cn, 0x2dac08, 0x394152a9, 0x35ffff69, 0x910042a0, 0xb9400c09, 0x7100053f, 0x54fffeec)
+    code(cn, 0x2dac64, 0xf941f668, 0x52800049, 0xb9000109)
+    code(cn, 0x2dab50, 0xf941da60, 0x528000e1, 0x97f9c3d3)
+    # GachaSceneLayer and parameter vtables, shared mode and queue fields.
+    code(cn, 0x29469c, 0xf0006888, 0x912da108, 0xf9000008)
+    code(cn, 0x29483c, 0xf9017e75)
+    code(cn, 0x2946cc, 0xb9032268)
+    code(cn, 0x181e10, 0xb0007008, 0x911a6108, 0xf9000008)
+    code(cn, 0x2dac30, 0xf9403509, 0xd1000529, 0xf9003509)
+    code(android, 0x9ca7d0, 0xf942db68, 0x320003e9, 0xb9000109)
+    code(android, 0x9cb074, 0x79405d08, 0x7100291f, 0x1a9f17e8, 0x3903f3e8)
+    code(android, 0x9ceedc, 0xf942da68, 0xb9400108, 0x7100091f, 0x540009a0, 0x7100051f, 0x54000a41)
+    code(android, 0x9cefc8, 0x394152a9, 0x35ffff69, 0xb9401ea9, 0x7100053f, 0x54ffff0c)
+    code(android, 0x9cf02c, 0xf942da68, 0x321f03e9, 0xb9000109)
+    code(android, 0x9cf01c, 0xf942ba60, 0x321d03e1, 0x97fa3fa7)
     # GachaCardExpectationDirectionState::nextState checks the item type,
     # character ID and isNew on both clients. A movie is conditional.
     code(cn, 0x149144, 0xb9445aa8, 0x34000148)
@@ -40,8 +90,13 @@ def scene():
     text = (SRC/'MagiaStartupTrace.mm').read_text()
     at = text.index('extern "C" int magiaGachaState551(void)')
     query = text[at:text.index('\n}', at)+2]
+    at = text.index('extern "C" int magiaGachaSkip7112(')
+    snapshot = text[at:text.index('\n}', at)+2].replace('[NSThread isMainThread]', 'mainThread')
     program = '''
 #include <cassert>
+#include <cstdint>
+#include <stddef.h>
+#include <map>
 struct State { bool exists,visible; };
 struct {
     void **manager;
@@ -49,6 +104,26 @@ struct {
     bool (*visible)(void *,int);
 } api;
 ''' + query + '''
+bool mainThread=true;
+std::map<uintptr_t,uintptr_t> words;
+template<typename T> bool field(uintptr_t base, size_t offset, T &value){
+    if(!base||!words.count(base+offset))return false;
+    value=(T)words.at(base+offset);
+    return true;
+}
+bool hasTable(uintptr_t obj,uintptr_t expected){
+    uintptr_t table=0;
+    return field(obj,0,table)&&table==expected;
+}
+void *child(const void *root,int tag){
+    assert(tag==17&&(uintptr_t)root==2000);
+    return (void *)3000;
+}
+decltype(&child) sceneLookup7112(uintptr_t manager,uintptr_t &root){
+    root=2000;
+    return manager==1000?child:nullptr;
+}
+''' + snapshot + '''
 int main(){
     assert(magiaGachaState551()==-1);
     State s={false,false};
@@ -63,6 +138,19 @@ int main(){
     assert(magiaGachaState551()==1);
     manager=nullptr;
     assert(magiaGachaState551()==-1);
+    int pending=-1;
+    assert(magiaGachaSkip7112(&pending)==-1&&pending==-1);
+    words={{(uintptr_t)api.manager,1000},{3000,0xfa7b68},{3000+0x320,1},
+        {3000+0x2f8,4000},{4000,0xf82698},{4000+0x68,10}};
+    assert(magiaGachaSkip7112(&pending)==1&&pending==10);
+    words[3000+0x320]=2;words[4000+0x68]=3;
+    assert(magiaGachaSkip7112(&pending)==2&&pending==3);
+    pending=-1;mainThread=false;
+    assert(magiaGachaSkip7112(&pending)==-1&&pending==-1);
+    mainThread=true;words[4000+0x68]=101;
+    assert(magiaGachaSkip7112(&pending)==-1&&pending==-1);
+    words[4000+0x68]=3;words.erase(4000);
+    assert(magiaGachaSkip7112(&pending)==-1&&pending==-1);
 }
 '''
     with TemporaryDirectory() as tmp:
@@ -96,8 +184,16 @@ const div={
 }
 const $=()=>div
 const data={gachaAnimation:{direction1:2,direction2:1,direction3:2,gachaResultList:[
- {type:'CARD',charaId:1006,isNew:true},{type:'CARD',charaId:1001,isNew:false},
- {type:'PIECE',pieceId:8888,isNew:true}
+ {type:'CARD',charaId:1006,isNew:true,rarity:'RANK_2'},
+ {type:'CARD',charaId:1001,isNew:false,rarity:'RANK_2'},
+ {type:'PIECE',pieceId:8888,isNew:true,rarity:'RANK_1'},
+ {type:'PIECE',pieceId:8889,isNew:false,rarity:'RANK_3'},
+ {type:'ITEM',itemId:'A',isNew:false,rarity:'RANK_1'},
+ {type:'REWARD',isNew:false,rarity:'RANK_1'},
+ {type:'CARD',charaId:1007,isNew:false,rarity:'RANK_4'},
+ {type:'PIECE',pieceId:8888,isNew:false,rarity:'RANK_1'},
+ {type:'CARD',charaId:1006,isNew:false,rarity:'RANK_2'},
+ {type:'CARD',charaId:1008,isNew:true,rarity:'RANK_3'}
 ]}}
 const app={gachaResultJson:data,tutorialUtil:{step(){confirmed++}}}
 const bridge={endGachaAnimation(){popped++},setWebView(x){visible.push(x)}}
@@ -121,12 +217,15 @@ function idle(){assert.equal(events.size+handlers.size+timers.size,0)}
 ;(async()=>{
  start();remove();await advance(1000);idle();assert.equal(posts.length,0)
  start();events.get('hashchange')();await advance(501)
- assert.deepEqual(posts[0],{key:'22',op:'gacha',total:3,cards:2,newIds:[1006],costume:0,cue:0,pose:0,first:2,second:1,third:2})
- assert.equal(commands[0],'game:231,'+JSON.stringify(data))
+ assert.deepEqual(posts[0],{key:'22',op:'gacha',total:10,cards:5,newIds:[1006,1008],newRows:3,firstKeep:5,invalid:0,costume:0,cue:0,pose:0,first:2,second:1,third:2})
+ assert.deepEqual(commands,['game:231,'+JSON.stringify(data)])
  assert.deepEqual(visible,[false])
  const old=callback()
  old({},'Other');probes=[2,1,0,1,2,1]
+ await advance(700)
+ assert.deepEqual(posts.at(-1),{key:'22',op:'gachaState551',phase:0})
  await advance(175000);assert.equal(popped,0);assert.equal(location.href,'#/GachaAnimation')
+ assert.equal(posts.filter(x=>x.phase===0).length,1)
  old({},'GachaResult');old({},'GachaResult');idle()
  assert.equal(location.href,'#/GachaResult');assert.equal(popped,0);assert.deepEqual(visible,[false,true])
  const before=structuredClone(data)
@@ -141,6 +240,18 @@ function idle(){assert.equal(events.size+handlers.size+timers.size,0)}
  assert.deepEqual(shown.gachaResultList,before.gachaAnimation.gachaResultList)
  assert.equal(posts.at(-1).costume,111700)
  assert.equal(posts.at(-1).pose,1)
+ callback()({},'GachaResult');idle()
+ // Already finished: no late initial snapshot on this or the next page.
+ start();await advance(550);remove();idle();await advance(1000)
+ assert.equal(posts.filter(x=>x.phase===0).length,1)
+ assert.equal(popped,1);popped=0
+ // Diagnostics must not rewrite a bad receipt or suppress the animation.
+ const bad={gachaAnimation:{gachaResultList:[
+  {type:'PIECE',rarity:'RANK_3',isNew:'true'},{type:'CARD',rarity:3,isNew:true}]}}
+ app.gachaResultJson=bad
+ location.href='#/GachaAnimation';draw.init();await advance(550)
+ assert.equal(posts.at(-1).invalid,2)
+ assert.equal(commands.at(-1),'game:231,'+JSON.stringify(bad))
  callback()({},'GachaResult');idle()
  // An absent layer, not an elapsed duration, allows callback recovery.
  probes=[0,0];start();await advance(15600);assert.equal(location.href,'#/GachaAnimation')
@@ -173,5 +284,5 @@ if __name__ == '__main__':
         module = patch_draw551('define([],function(f,g,a,e,b,h){var c,k=function(){a.gachaResultJson.tips={type:2};setTimeout(function(){'
             + DRAW + '},500);window.isBrowser};return{init:k,remove:function(a){c&&c.remove();a()}}})')
     else:
-        sys.exit('Expected no arguments or <CN 92> <Android 1.8.5 APK> <staged www/magica>')
+        sys.exit('Expected no arguments or <CN 92> <Android 1.8.9 APK> <staged www/magica>')
     subprocess.run(['node','-'],input=TEST.replace('// MODULE',module),text=True,check=True)

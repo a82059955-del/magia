@@ -6,6 +6,7 @@ const {create,cut,cc,profile,now,r,src,api,path}=require('./test_cn_special50.cj
 const read=rel=>fs.readFileSync(path+'/js/'+rel+'.js','utf8')
 const P=r('./profiles')
 const periods=Function('require',cut(src,'function periods71(','async function activity71(')+'return periods71')(r)(cc)
+const dates=Function('require',cut(src,'function activityDates7112(','async function activity71(')+'return activityDates7112')(r)
 const formation=read('formation/FormationQuest'),deck=read('formation/DeckFormationUtil')
 const common=read('_common/backboneCommon'),top=read('event/singleraid/EventSingleRaidTop')
 const howa=read('event/accomplish/EventAccomplishTop')
@@ -34,7 +35,7 @@ function game(...args){
 function slot(id,kind='progress',when='first'){
   const e=periods.find(x=>x.id===id),p=kind==='progress'?structuredClone(profile):P.createInitial(cc,kind,now)
   if(kind==='new'){delete p.nativePrologue;p.state.user.tutorialId='TU997'}
-  p.contentClock={version:1,mode:'historical',anchor:e[when],selectedAt:now}
+  p.contentClock={version:1,mode:'historical',anchor:e[when],selectedAt:now-46000}
   const x=game(p)
   x.request=(url,args,status=200)=>{
     const reply=x.ctx.session.dispatch(args?'POST':'GET','/magica/api/'+url,JSON.stringify(args||{}))
@@ -168,13 +169,30 @@ async function run(id,key){
   assert.equal(native.body.scenario.questType,'SINGLERAID')
   assert.equal(g.checkPreparation().canAbandon,true)
   assert.equal(g.bindRaid713(app,reply),false)
-  if(id===1096||id===1129){
-    const resume=game(null,x.data)
-    assert(resume.ctx.__mgResumeQuest32(rec.id))
-    await resume.ctx.__mgReady46()
-    assert.deepEqual(JSON.parse(await read(resume)).body.waveList,native.body.waveList)
-  }
   const report=reports(id,ref,native.body)
+  // Recreate the WK context and both empty Backbone collections. The
+  // service alone returning the same waves missed the cold-start defect.
+  {
+    const resume=game(null,x.data),cold=model(rec.userId,q,resume.ctx)
+    delete cold.questBattleModel
+    assert(resume.ctx.__mgResumeQuest32(rec.id))
+    resume.ctx.__mgBackground47(cold)
+    await resume.ctx.__mgReady46()
+    assert.equal(resume.sent.length,1,id+' must start once')
+    assert.equal(cold.questBattleModel.questType,'SINGLERAID',id)
+    assert.equal(cold.storage.userSectionList.findWhere({sectionId:q.sectionId}).get('section').eventId,id)
+    assert.equal(cold.storage.userQuestBattleList.findWhere({questBattleId:q.questBattleId}).get('userId'),rec.userId)
+    assert.equal(resume.g.bindRaid713(cold,reply,0),false)
+    assert.deepEqual(JSON.parse(await read(resume)).body,native.body)
+    assert.deepEqual(resume.snapshot().state.userStatusList,x.snapshot().state.userStatusList)
+    assert(!resume.snapshot().battleSession.startResponse.section713)
+    if(id===1075||id===1122){
+      const result=JSON.parse(await resume.ctx.__mgBattleAPI(api+'result/send',report))
+      assert.equal(result.status,200,id+' resumed '+result.body.errorCode)
+      assert(!resume.snapshot().battleSession)
+      assert.equal(resume.snapshot().state.userQuestBattleList.find(v=>v.questBattleId===q.questBattleId).clearCount,1)
+    }
+  }
   const send=()=>ctx.__mgBattleAPI(api+'result/send',report)
   const [a,b]=await Promise.all([send(),send()])
   assert.equal(a,b)
@@ -191,6 +209,35 @@ async function run(id,key){
   assert(!g.checkPreparation())
   const back=request('page/EventSingleRaidTop')
   assert.equal(back[key].eventId,id)
+  if(id===1075||id===1122){
+    const first=page[key].localSequence.story,after=back[key].localSequence
+    assert.equal(after.stage,'after')
+    const archive=()=>request('page/StoryCollection').eventStoryList.find(e=>e.eventId===id)
+    const opened=()=>archive().storyList.filter(s=>s.isOpen).map(s=>s.storyIds)
+    assert.deepEqual(opened(),[first])
+    request(adventure,{adventureId:after.story,offlineRumorsTicket:after.ticket})
+    const before=x.snapshot().state.userQuestAdventureList
+    assert.deepEqual(opened(),[first,after.story])
+    assert.equal(archive().storyList.length,48)
+    assert.deepEqual(x.snapshot().state.userQuestAdventureList,before)
+  }
+  const period=periods.find(row=>row.id===id),profileAfter=x.snapshot()
+  const times=dates(period,profileAfter)
+  assert.equal(times.first,period.first+46000,id+' activity clock')
+  assert(times.last<=period.to&&times.last>=times.first)
+  if(id===1075||id===1122){
+    const edition=id===1075?1122:1075,other=periods.find(row=>row.id===edition)
+    assert.equal(dates(other,profileAfter).first,other.first)
+    const before=structuredClone(profileAfter)
+    const at=ms=>{
+      const state=structuredClone(profileAfter)
+      state.contentClock={version:1,mode:'historical',anchor:ms,selectedAt:now}
+      return game(state).ctx.session.dispatch('GET','/magica/api/page/EventSingleRaidTop','{}').body[key]
+    }
+    assert(!at(period.first).firstFormationQuest)
+    assert.equal(at(times.first).firstFormationQuest.questBattleId,q.questBattleId)
+    assert.deepEqual(profileAfter,before)
+  }
   if(id===1096)continue1096(x,app,args)
   console.log('raid',id,q.questBattleId,'passed')
 }

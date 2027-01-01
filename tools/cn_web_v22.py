@@ -8,11 +8,12 @@ from cn_web_v21 import stage as previous, between, DRAW, MEDIA
 DRAW22=r"""/* mg22_draw */
 if(cancelDraw551)cancelDraw551();
 var page=location.href,payload=a.gachaResultJson,div=$("#commandDiv");
-var done=false,sent=false,timer,missing=0,unknown=0;
+var done=false,sent=false,timer,sample7112,missing=0,unknown=0;
 cancelDraw551=cancel;
 function clean(){
  done=true;
  clearTimeout(timer);
+ clearTimeout(sample7112);
  if(cancelDraw551===cancel)cancelDraw551=null;
  div.off(".mgDraw551");
  window.removeEventListener("hashchange",moved);
@@ -89,6 +90,11 @@ function start(ready){
  });
  b.setWebView(!1);
  try{sent=window.gameCommand("game:231,"+JSON.stringify(presentation7111(payload)))===true}catch(_){}
+ // A short draw may finish before the first recovery probe. Sample once
+ // for the trace only. The reply must never drive cleanup or navigation.
+ if(sent&&!done)sample7112=setTimeout(function(){
+  if(!done&&location.href===page&&payload===a.gachaResultJson)state(0);
+ },700);
  if(!done)timer=setTimeout(sent?inspect:function(){finish(7)},sent?15000:0);
 }
 function prepare(){
@@ -98,9 +104,18 @@ function prepare(){
  var cards=rows.filter(function(r){return r&&r.type==="CARD"});
  var ids=cards.filter(function(r){return r.isNew===true&&Number.isInteger(r.charaId)&&r.charaId>0})
               .map(function(r){return r.charaId});
+ // Count all result types. firstKeep uses the full receipt, before the
+ // native scene takes the currently displayed entry out of its queue.
+ var newRows=0,firstKeep=0,invalid=0;
+ rows.forEach(function(r){
+  if(!r||typeof r.isNew!=="boolean"||typeof r.rarity!=="string"||!/^RANK_[1-6]$/.test(r.rarity)){invalid++;return}
+  if(r.isNew)newRows++;
+  if(r.isNew||r.rarity>="RANK_3")firstKeep++;
+ });
  try{
   window.webkit.messageHandlers.magiaPacks.postMessage({key:"22",op:"gacha",
    total:rows.length,cards:cards.length,newIds:ids.slice(0,10),
+   newRows:newRows,firstKeep:firstKeep,invalid:invalid,
    costume:g.live2dId||0,cue:g.messageId||0,pose:/^[0-9]{8}$/.test(g.live2dDetail)?1:0,
    first:g.direction1||0,second:g.direction2||0,third:g.direction3||0})
   .then(start,function(){finish(6)})

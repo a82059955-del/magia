@@ -3,7 +3,7 @@
 import argparse
 from collections import defaultdict
 from hashlib import sha256
-from cn_gacha719 import SELECTABLE7111
+from cn_gacha719 import BUTTON7112, SELECTABLE7111
 import json
 from pathlib import Path
 import re
@@ -77,11 +77,14 @@ def check(args):
         assert len(absent) == 241
         assert len({row['history'] for row in rows}) == 565
         assert len(checked) == 1136, len(checked)
-        for key, expected_hash in SELECTABLE7111.items():
+        for key, expected_hash in {**SELECTABLE7111, **BUTTON7112}.items():
             data = (images / key).read_bytes()
             assert sha256(data).hexdigest() == expected_hash and data == update.read(UPDATE_PREFIX + key)
             if key.startswith('gacha/'):
                 assert key in checked and struct.unpack('>II', data[16:24]) == (1424, 768)
+            elif key in BUTTON7112:
+                assert struct.unpack('>II', data[16:24]) == (234, 134)
+                assert key in (args.web / 'css/gacha/GachaTop.css').read_text('utf8')
             else:
                 assert key.startswith('page/gacha/selectable/') and data.startswith(PNG)
         print('Verified', len(absent), 'absent exact history names against', len(selected),

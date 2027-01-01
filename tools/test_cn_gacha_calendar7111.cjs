@@ -84,7 +84,15 @@ const price=top=>top.gachaScheduleList.find(s=>s.id===1573).gachaKindList.find(k
 assert.equal(price(kuro),25)
 assert(!kuro.campaignList.some(row=>row.id===1399))
 assert.equal(api.request('gacha/probability',{gachaScheduleId:1573}).gachaDrawList.length,280)
-const draw=(gachaScheduleId,gachaBeanKind,_offlineDrawId)=>api.request('gacha/draw',{gachaScheduleId,gachaBeanKind,_offlineDrawId})
+function draw(gachaScheduleId,gachaBeanKind,_offlineDrawId){
+  const result=api.request('gacha/draw',{gachaScheduleId,gachaBeanKind,_offlineDrawId})
+  for (const row of result.gachaAnimation.gachaResultList){
+    assert.equal(typeof row.isNew,'boolean')
+    assert.match(row.rarity,/^RANK_[1-6]$/)
+    if(row.type==='CARD')assert(Number.isInteger(row.charaId)&&row.charaId>0)
+  }
+  return result
+}
 const quantity=k=>api.read().profile.state.userItemList.find(row=>row.itemId===k).quantity
 const yell=quantity('YELL'), stones=quantity('PRESENTED_MONEY')
 const free=draw(2051,'NORMAL10','support-free')
@@ -168,3 +176,36 @@ assert.equal(page().gachaScheduleList.find(s=>s.id===1067).enable,false)
 assert.throws(()=>draw(1067,'RARE10','paid7111-6'),/stepup_completed/)
 assert.equal(quantity('MONEY'),320)
 console.log('Kuroe paid 1063–1067: five steps, costs, rewards, restart and completion passed')
+
+// Run the actual result controller with the final API response. A spent
+// pool must not even bind a button to #onceMore. A live kind still can.
+function onceMore(schedule) {
+  const fs=require('node:fs'),vm=require('node:vm')
+  const read=key=>fs.readFileSync(process.argv[2]+'/'+key,'utf8')
+  const env=vm.createContext({})
+  vm.runInContext(read('js/libs/underscore-min.js'),env)
+  let binds=0,controller
+  const btn={style:{}}
+  const app={doc:{getElementById(){},querySelector(){return btn},createDocumentFragment(){}},
+    setStyle(){},gachaDisp:schedule.id,playedGachaPrm:{gachaBeanKind:'RARE10'},
+    playedGachaKindId:schedule.gachaKindList[0].gachaKindId,gachaResultJson:{gachaAnimation:{}},
+    getTotalStone:()=>({userMoney:500})}
+  const Backbone={Model:{extend:()=>function(){}},View:{extend:spec=>function(){
+    if(spec.createView)spec.createView.call({model:{}})
+  }}}
+  env.define=(_,factory)=>{controller=factory(env._,Backbone,app,
+    {getPageJson:()=>({gachaScheduleList:[structuredClone(schedule)]})},
+    {},{createCardList(){}},'','','',function(){++binds})}
+  vm.runInContext(read('js/gacha/GachaResult.js'),env)
+  controller.init()
+  return [binds,btn.style.display]
+}
+const lastStep=api.request('page/GachaResult').gachaScheduleList.find(s=>s.id===1067)
+assert.equal(lastStep.enable,false)
+assert.deepEqual(onceMore(lastStep),[0,undefined])
+for(const enable of [false,true]){
+  const kind={...lastStep.gachaKindList[0],enable}
+  assert.deepEqual(onceMore({...lastStep,enable:true,gachaKindList:[kind]}),
+    enable?[1,'block']:[0,undefined])
+}
+console.log('Completed result and disabled kind suppress the repeat draw button')

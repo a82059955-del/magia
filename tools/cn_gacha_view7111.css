@@ -17,22 +17,9 @@
 #GachaTop #gachaWrap.poster7111 #gachaLargeTitleWrap {
   top:85px;left:0;width:1024px;height:auto;bottom:auto;pointer-events:none;
 }
-#GachaTop #gachaWrap .name7111,
-#GachaTop #gachaWrap .paidSteps7111 {
+#GachaTop #gachaWrap .name7111 {
   text-align:center;color:#fff;font-size:27px;line-height:1.4;
   text-shadow:0 0 4px #642366,0 0 6px #642366,0 2px 2px #51183e;
 }
 #GachaTop #gachaWrap #gachaTitleWrap .name7111 {margin:90px 40px;width:390px}
 #GachaTop #gachaWrap.poster7111 #gachaPickUpWrap {pointer-events:none}
-#GachaTop #gachaWrap.paid7111 #gachaTitleWrap {width:774px;pointer-events:none}
-#GachaTop #gachaWrap.paid7111 #gachaTitleWrap img {display:block}
-#GachaTop #gachaWrap.paid7111 .paidSteps7111 {
-  margin:10px 0 0 264px;width:408px;font-size:20px;
-  background:linear-gradient(90deg,transparent,#301947cb 12%,#301947cb 88%,transparent);
-  padding:12px 0;
-}
-#GachaTop #gachaWrap.paid7111 .paidSteps7111 div {color:white;line-height:1.6}
-#GachaTop #gachaWrap.paid7111 .paidSteps7111 div:first-child {color:#ffe39e;font-size:24px}
-#GachaTop #gachaWrap.paid7111 .paidSteps7111 span {padding:0 8px;font-size:23px}
-#GachaTop #gachaWrap.paid7111 .paidSteps7111 span.c_pink {background:#fff1d5;border-radius:10px;text-shadow:none;color:#b62c68}
-#GachaTop #gachaWrap.paid7111 #gachaBtnWrap .btnText {font-size:21px}

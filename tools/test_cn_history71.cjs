@@ -11,8 +11,8 @@ global.document={cookie:''}
 global.__MAGIACN_REQUIRE_TIMEOUT_WATCH__=true
 global.mg97={response(){},saved(){},failed(){}}
 Date.now=()=>Date.UTC(2027,0,1,10)
-const {P,S,decode,slots33,setupGame,chooseHistory71,periods71,clock}=Function('return '+prefix+
-  'return {P:require("./profiles"),S:require("./session"),decode,slots33,setupGame,chooseHistory71,periods71,clock:require("./content-clock")}})()')()
+const {P,S,decode,slots33,setupGame,chooseHistory71,periods71,activityDates7112,clock}=Function('return '+prefix+
+  'return {P:require("./profiles"),S:require("./session"),decode,slots33,setupGame,chooseHistory71,periods71,activityDates7112,clock:require("./content-clock")}})()')()
 const c=decode(new Uint8Array(read('master.bin')).buffer)
 const periods=periods71(c)
 assert.equal(new Set(periods.map(r=>r.id)).size,168)
@@ -22,6 +22,19 @@ for(const r of periods){
 }
 assert.equal(clock.format(periods.find(r=>r.id===1035).from),'2018/09/10 16:00:00')
 assert.equal(clock.format(periods.find(r=>r.id===1096).from),'2020/04/22 17:00:00')
+// Only the active owner's current edition should move the suggested date.
+for(const row of periods){
+  const userId='test',eventId=row.id,at=clock.format(row.first+1000)
+  const p={kind:'progress',state:{gameUser:{userId},userQuestBattleList:[
+    {userId,eventId,lastClearedAt:at},
+    {userId:'other',eventId,lastClearedAt:clock.format(row.to)},
+    {userId,eventId:eventId+1,createdAt:clock.format(row.to)},
+    {userId,eventId,firstClearedAt:clock.format(row.to+1000),completedAt:'bad date'}]}}
+  const result=activityDates7112(row,p)
+  assert.equal(result.first,row.first+1000)
+  assert.equal(result.last,row.last)
+  assert.equal(activityDates7112(row,{...p,kind:'full-unlock'}).first,row.first)
+}
 const db=new Map()
 let rev='',pack,blocked=false
 async function send(op,b){

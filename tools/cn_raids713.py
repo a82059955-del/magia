@@ -10,9 +10,9 @@ from cn_web_v17 import once
 # creates them inside quest/start and supplies its own sliced catalog. Read that
 # transaction, not the global master, and never modify the frozen start receipt.
 _PROJECT = r"""
-    function projectRaid713(tx,source,catalog){
+    function projectRaid713(tx,source,catalog,phase='CREATED'){
       const p=tx.profile||source,a=p.battleSession;
-      if(a?.native?.scenario?.questType!=='SINGLERAID'||a.kind||a.phase!=='CREATED')return;
+      if(a?.native?.scenario?.questType!=='SINGLERAID'||a.kind||a.phase!==phase)return;
       const q=a.quest,record=tx.body.userQuestBattleResultList?.[0],st=p.state,owner=st.gameUser.userId;
       if(!q||!owner||!record||record.id!==a.id||record.userId!==owner||
          record.questBattleId!==q.questBattleId||record.questBattle?.sectionId!==q.sectionId||
@@ -33,15 +33,18 @@ _PROJECT = r"""
 # Use the original Backbone merge and keep the complete pre-battle mission
 # status for QuestResult. Ignore a late answer from a previous reservation.
 _BIND = r"""
- function bindRaid713(app,reply){
+ function bindRaid713(app,reply,resumeEpoch){
    const s=reply?.section713;
    if(!s)return true
-   const active=checkPreparation(),model=app.questBattleModel,q=model?.questBattle,
+   const active=checkPreparation(),model=app.questBattleModel,
+     q=resumeEpoch===undefined?model?.questBattle:reply.quest,
      rec=reply.userQuestBattleResultList?.[0],section=s.userSectionList?.[0],
      progress=s.userQuestBattleList?.[0],uid=app.storage.gameUser.get('userId')
-   if(!uid||!rec||!q||!active?.preparationOnly||active.userQuestBattleResultId!==rec.id||
-      active.questBattleId!==q.questBattleId||model.questType!=='SINGLERAID'||
-      model.eventId!==q.eventId||rec.userId!==uid||rec.questBattleId!==q.questBattleId||
+   const valid=resumeEpoch===undefined?
+     active?.preparationOnly&&model?.questType==='SINGLERAID'&&model.eventId===q?.eventId:
+     ordinaryPaid(active)&&active.recoveryEpoch===resumeEpoch
+   if(!uid||!rec||!q||!valid||active.userQuestBattleResultId!==rec.id||
+      active.questBattleId!==q.questBattleId||rec.userId!==uid||rec.questBattleId!==q.questBattleId||
       rec.questBattle?.eventId!==q.eventId||rec.questBattle.sectionId!==q.sectionId||
       s.userSectionList?.length!==1||s.userQuestBattleList?.length!==1||
       section.userId!==uid||section.sectionId!==q.sectionId||section.section?.questType!=='SINGLERAID'||
@@ -67,6 +70,19 @@ def stage_raids713(web):
         source = once(source, save, """          const raidReply713=path==='/magica/api/quest/start'&&projectRaid713(transaction,saved.profile,catalog);
           if (transaction.changed) save(id,transaction.profile,saved.revision);
           return ok(raidReply713||transaction.body);""")
+        # Cold QuestBackground asks only for user and gameUser. Rehydrate the
+        # exact two rows on the committed read, using the same edition catalog
+        # as quest/start. Never add display rows to the persisted reservation.
+        marker = '      restart.body.offlineRecoveryStartParams=clone(pendingRequest);'
+        source = once(source, marker, marker + """
+      if(committedRestart && pending.native?.scenario?.questType==='SINGLERAID'){
+        const raid=projectRaid713(restart,saved.profile,catalog,'LOTTERY');
+        if(!raid)return failure('offline_recovery_state_mismatch');
+        restart.body=raid;
+      }""")
+        source = once(source, 'return {reply,params,quest:record.questBattle}',
+                      'return {reply,params,quest:record.questBattle,section713:start.section713,'
+                      'userQuestBattleResultList:start.userQuestBattleResultList}')
         target = " window.iosGame={\n   special50,"
         return once(source, target, _BIND + target + "\n   bindRaid713,")
 

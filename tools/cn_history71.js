@@ -32,6 +32,64 @@ function periods71(c){
  return [...rows.values()].sort((a,b)=>b.from-a.from||a.id-b.id)
 }
 
+// The period menu selects an active date, while the manual clock remains
+// free to visit earlier dates. Reopening at 20:00:00 must not predate a
+// settlement at 20:00:01. Only take progress belonging to this edition.
+function activityDates7112(row,p){
+ const clock=require('./content-clock'),state=p.state,uid=state.gameUser.userId,e=row.id
+ let latest=row.from
+ function observe(stamp){
+   if(typeof stamp!=='string'||!/^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d$/.test(stamp))return
+   let n
+   try{n=clock.parse(stamp)}catch{return}
+   if(n>latest&&n<=row.to&&clock.format(n)===stamp)latest=n
+ }
+ if(p.kind!=='full-unlock'&&uid){
+   for(const key of ['userQuestBattleList','userSectionList','userEventSingleRaidPointList']){
+     for(const r of state[key]||[]){
+       if(r?.userId!==uid||r.eventId!==e)continue
+       for(const k of ['createdAt','firstClearedAt','lastClearedAt','clearedAt','completedAt'])observe(r[k])
+     }
+   }
+   // Several Android raid handlers also check a failed attempt, partial
+   // objective or multi-rank room. The common clear date can be wall time.
+   const book={
+     1008:p.dazeLocalAreas?.[5008111],1023:p.cross18Point11,1061:p.offlineBell1061FirstClock,
+     1063:p.local1063Area11,1065:p.local1065Area11,1072:p.offlineCross1072FirstArea,
+     1075:p.localRumors11?.[1075],1096:p.offlineNanoha1096First,1101:p.local1101Area11,
+     1102:p.legendFirst1102,1109:p.dazeLocalAreas?.[5109111],1122:p.localRumors11?.[1122],
+     1123:p.flower2021,1129:p.localBlue2021,1158:p.legendFirst1158
+   }[e]
+   function room(r){
+     if(!r||r.owner!=null&&r.owner!==uid||r.event!=null&&r.event!==e)return
+     for(const k of ['seen','opened','first','last','start','startAt','won','completed','winAt'])observe(r[k])
+   }
+   if(book?.owner===uid){
+     room(book)
+     for(const r of Object.values(book.rooms||{}))room(r)
+     if(e===1075||e===1122)for(const r of Object.values(p.localRumorsChapter?.[e]||{}))room(r)
+     if(e===1109)room(p.dazeLocalAreas?.[5109121])
+     if(e===1102||e===1123){
+       const trials=e===1102?p.jeanneTrials:p.flowerTrials1123
+       for(const r of Object.values(trials||{}))if(r?.owner===uid&&r.event===e)room(r)
+     }
+     // 1061 records milliseconds. A 0 means undated imported progress.
+     if(e===1061&&book.quest===5061011){
+       for(const n of [book.seen,book.start,book.winAt].concat(book.killAt,book.starAt))
+         if(Number.isSafeInteger(n)&&n>latest&&n<=row.to)latest=n
+     }
+     // 1096 records map dates separately from the wall-clock receipt.
+     if(e===1096)for(const area of [book,book.area12,book.area21]){
+       if(area?.owner!==uid)continue
+       for(const mark of Object.values(area.cn1096MapTimes||{})){
+         if(mark?.event===e&&mark.owner===uid)observe(mark.at)
+       }
+     }
+   }
+ }
+ return {first:Math.max(row.first,latest),last:Math.max(row.last,latest)}
+}
+
 // The sidecar and clock share the same atomic auto-slot publication. The
 // mirror, shop and special selections survive a date change independently.
 async function activity71({arg,catalog,now,p,m,obj,store,revision,id,next,values,observed,commit,encode,read,date,fail}){
@@ -47,7 +105,7 @@ async function activity71({arg,catalog,now,p,m,obj,store,revision,id,next,values
    const row=periods71(catalog).find(r=>r.id===arg.eventId)
    if(!row||!['first','last'].includes(arg.when))fail('无效的活动时间')
    if(p.state.user.tutorialId!=='TU997')fail('请先完成新手教学')
-   const anchor=date(new Date(row[arg.when]).toISOString().slice(0,19))
+   const anchor=date(new Date(activityDates7112(row,p)[arg.when]).toISOString().slice(0,19))
    p.contentClock={version:1,mode:'historical',anchor,selectedAt:now()}
    axis='ordinary'
    selectionId='auto'
@@ -121,9 +179,11 @@ async function chooseHistory71(h,ask,catalog,p){
      row.id===1096?'\n本期收录第 1 章区域 1、2 的首战和第 2 章区域 1 的三档难度。':
      row.kind==='单人讨伐'?'\n可从剧情页的活动标签或主页活动横幅进入。关卡按档案时间、剧情和区域目标开放，部分仅供回顾。':
      row.archive?'\n历史关卡按已收录的地图和本档进度开放，部分仅供回顾。':''
-   const dates=row.last>row.first?['first','last']:['first']
-   const ok=await ask(row.name,row.kind+' · '+row.id+'\n将开启普通活动并修改本档时间。已有进度、镜界、特殊活动和指定商店保留。'+note,
-     [...dates.map(k=>clock.format(row[k])),'取消'])
+   const times=activityDates7112(row,p)
+   const dates=times.last>times.first?['first','last']:['first']
+   const ok=await ask(row.name,row.kind+' · '+row.id+'\n将开启普通活动并修改本档时间。已有进度、镜界、特殊活动和指定商店保留。'+note+
+     (times.first>row.first?'\n已按本档的活动进度调整可选时间。':''),
+     [...dates.map(k=>clock.format(times[k])),'取消'])
    if(dates[ok.index])await save({axis:'period',eventId:row.id,when:dates[ok.index]})
    return
  }

@@ -44,24 +44,27 @@ for (const model of schedules) {
     const draw = state => top.call(state,{model:{displayCardList:[], ...model}, campaignLink:false})
     const html = draw({})
     const art = images(html)
-    if (gachaType==='RARE' && model.imageChara && !model.offlineMissingOriginalChara &&
+    const base=id>=1063&&id<=1067 ? 1063 : id>=1072&&id<=1076 ? 1072 : 0
+    if (!base && gachaType==='RARE' && model.imageChara && !model.offlineMissingOriginalChara &&
         /^gacha_[0-9]+_card$/.test(model.imageChara) && !['gacha_001_card','gacha_210_card'].includes(model.imageChara)) {
         assert.doesNotMatch(html, /class=['"]displayCard['"]/)
         assert.ok(art.includes('gacha/'+model.imageChara+'.png'))
         composite++
     }
-    const base=id>=1063&&id<=1067 ? 1063 : id>=1072&&id<=1076 ? 1072 : 0
+    assert.doesNotMatch(html,/paidSteps7111/)
     if (base) {
         const i=id-base, price=[30,50,100,200,200][i]
-        assert.match(html,/class="paidSteps7111"/)
+        assert.equal(gachaType,'RARE')
+        assert.equal(model.viewParameterMap.IMAGE_DETAIL,undefined)
+        assert.match(html,/class='displayCard'/)
+        assert.match(html,/id="charaData"/)
+        assert.ok(html.includes('card_'+model.displayCardList[0].cardId+'_l.png'))
         assert.deepEqual(art,['gacha/gacha_'+base+'_banner.png','gacha/gacha_'+base+'_card.png'])
         assert.equal(model.gachaKindList.length,1)
         assert.equal(model.gachaKindList[0].needQuantity,price)
-        const steps=Array.from(html.matchAll(/<span class="(c_pink|c_white)">([0-9]+)<.span>/g))
-        assert.deepEqual(steps.map(x=>Number(x[2])),[30,50,100,200,200])
-        assert.deepEqual(steps.map(x=>x[1]),steps.map((_,j)=>i===j?'c_pink':'c_white'))
+        assert.equal(model.gachaKindList[0].displayTitle,'STEP '+(i+1)+'/5 有偿十连')
         paid++
-    } else assert.doesNotMatch(html,/class="paidSteps7111"/)
+    }
     if (gachaType.startsWith('SELECTABLE')) {
         const selected = draw({selectableCardId:40444,selectablePieceIdList:[1001]})
         art.push(...images(selected))
@@ -102,7 +105,7 @@ for (const model of schedules) {
     if (id === 1181) assert.equal(history,'banner/gacha/gachabanner_0730_m.png')
     result.push({id,gachaType,imageBanner,history,art})
 }
-assert.deepEqual([paid,composite,posters],[10,35,8])
+assert.deepEqual([paid,composite,posters],[10,25,8])
 assert.deepEqual([missing.size,replaced,borrowed,blank],[241,249,480,481])
 assert.equal(render({gachaType:'SELECTABLE_PICKUP'},216),'banner/announce/banner_0200_m.png')
 assert.equal(render({id:999999,gachaType:'SELECTABLE_PICKUP'}),undefined)

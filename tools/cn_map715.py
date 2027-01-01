@@ -7,8 +7,8 @@ import re
 # The archive routes have different unlock/intro/return handlers. Keep them as
 # the sole source of available buttons. The regular server map route is intact.
 _ROUTES = {
-    'openRumorsFirst': 'defs',
-    'openRumorsReplay': 'defs',
+    'openRumorsFirst': 'defs, null, ret',
+    'openRumorsReplay': 'defs, null, ret',
     'openRebel1101': 'defs',
     'openRebel1065': 'defs',
     'openRebel1061': 'defs',
@@ -90,7 +90,13 @@ def stage_map715(web):
         if len(matches) != 1 or body.count('a.content.append(root)') != 1:
             raise ValueError('unexpected archive lifecycle ' + name)
         pos = matches[0]
-        src = (src[:m.start() + pos.start()] + hook + _ROUTES[name] + ');\n   '
+        head = body[:pos.start()]
+        if name in ('openRumorsFirst', 'openRumorsReplay'):
+            marker = 'function ret(){if(dead)return;'
+            if head.count(marker) != 1:
+                raise ValueError('unexpected Rumors return handler ' + name)
+            head = head.replace(marker, 'function ret(e){if(dead||map715?.consumeBack?.(e)||rumorsBusy)return;')
+        src = (src[:m.start()] + head + hook + _ROUTES[name] + ');\n   '
                + pos.group() + 'map715.disconnect();' + src[m.start() + pos.end():])
     src = src[:slots[0].start()] + impl + '\n' + src[slots[0].start():]
     path.write_text(src, encoding='utf-8')

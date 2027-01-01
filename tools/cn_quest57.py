@@ -150,6 +150,17 @@ def stage_quest57(web):
             code = code.replace(old, new)
         p.write_text(code, encoding='utf8')
 
+    # Completed story-only rows are marked "comp", yet have no mission
+    # reward. The CN stylesheet hides .treasure on these rows, but WebKit
+    # still requests the hidden image with an empty filename. Omit only
+    # that element, retaining the story's completed state and tap target.
+    patch('template/quest/QuestBattleSelect.html',
+          ('<span class="treasure">',
+           r"""<%="<% if(model.questBattle.questBattleType !== 'NONE'){ %\>"%>
+		<span class="treasure">"""),
+          ('<span class="touchObj"></span>',
+           r"""<%="<% } %\>"%>
+		<span class="touchObj"></span>"""))
     patch('js/_common/backboneCommon.js',
           ('a.responseSetStorage=function(b){', _INDEX),
           ('d=a.storage[c].findWhere(f);', 'd=find57(c,f);'))

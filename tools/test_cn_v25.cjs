@@ -123,5 +123,23 @@ const flush=()=>new Promise(r=>setImmediate(r))
  c.cmd(squad);await flush();c.cmd('game:433');reply(1);await flush()
  assert.equal(sent.at(-1),'game:433')
  assert.equal(sent.filter(v=>v===squad).length,1)
+ const team=[1,2,3,4,5].map(i=>({index:i,id:'100'+i+'00',x:100*i,y:100,animeList:['stance']}))
+ const command=rows=>'game:432,'+JSON.stringify(rows)
+ for(const route of ['PatrolResult','PatrolLumpResult']){
+  loc.hash='#/'+route;events.hashchange()
+  const packs=c.webkit.messageHandlers.magiaPacks
+  packs.postMessage=({id})=>id==='100200'?Promise.reject(Error('unavailable')):
+   id==='100400'?0:id==='100500'?1:true
+  c.cmd(command(team));await flush()
+  assert.equal(sent.at(-1),command([team[0],team[2],team[4]]))
+  c.cmd('game:433')
+  packs.postMessage=()=>false
+  c.cmd(command(team));await flush()
+  assert.equal(sent.at(-1),'game:433')
+  packs.postMessage=()=>true
+  c.cmd(command(team));await flush()
+  assert.equal(sent.at(-1),command(team))
+  c.cmd('game:433')
+ }
  console.log('V29 stock home/shop, background order, branch, compose, stale replies and native mini/draw passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -25,6 +25,27 @@ def visit(browser, origin, ident, check_base, check_native=False):
                             user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148')
     boot = (ROOT / 'original/cn-offline/MagiaWebBoot.js').read_text('utf8')
     bridge = BRIDGE.replace('DAY715 20:00:00', day + ' 12:00:00')
+    # Exercise preparation and the actual CN relay. Only the native scene
+    # itself is stubbed. Keep the exact final wire rows for comparison.
+    bridge += """
+    (()=>{
+      const h=window.webkit.messageHandlers, pack=h.magiaPacks.postMessage, send=h.gameCommand.postMessage
+      qa715.draws=[];qa715.ends=0
+      h.magiaPacks.postMessage=async b=>{
+        if(b.key==='22'&&b.op==='gacha'){qa715.prep=b;return 1}
+        if(b.key==='22'&&b.op==='gachaState551')return 1
+        return pack(b)
+      }
+      h.gameCommand.postMessage=cmd=>{
+        if(cmd.startsWith('game:231,')){
+          qa715.draws.push(JSON.parse(cmd.slice(9)).gachaAnimation.gachaResultList)
+          setTimeout(()=>$('#commandDiv').trigger('nativeCallback',['GachaResult']),0)
+        }
+        if(cmd.startsWith('game:233'))qa715.ends++
+        return send(cmd)
+      }
+    })();
+    """
     page.add_init_script(bridge + boot.replace('http://127.0.0.1:8982', origin))
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -107,12 +128,12 @@ def visit(browser, origin, ident, check_base, check_native=False):
             if ident in (1063, 1072):
                 assert decoded('banner') == [774, 180]
                 assert decoded('card') == [910, 768]
-                assert page.locator('.displayCard,#charaDataWrap').count() == 0
-                assert not page.evaluate('qa715.mini')
-                assert page.locator('#gachaWrap.STEPUP .paidSteps7111 span.c_pink').inner_text() == '30'
+                assert page.locator('#gachaWrap.RARE .displayCard').count() == 1
+                assert page.locator('.paidSteps7111,#gachaWrap.STEPUP').count() == 0
+                assert page.evaluate('qa715.mini')[-1] == ('114300' if ident == 1063 else '210600')
                 btn = page.locator('#GachaTop .gachaBtn')
                 assert btn.count() == 1 and '1/5' in btn.inner_text()
-                assert '付费十连' in btn.inner_text()
+                assert '有偿十连' in btn.inner_text()
                 btn.tap(trial=True)
                 page.locator('#rightArrow').tap(trial=True)
             else:
@@ -169,6 +190,11 @@ def visit(browser, origin, ident, check_base, check_native=False):
         page.wait_for_selector('.gachaResultWrap.single')
         trace = page.evaluate('qa715')
         assert not errors and not trace['errors'], (errors, trace['errors'])
+        assert len(trace['draws']) == 1 and trace['ends'] == 0, trace
+        rows = trace['draws'][0]
+        assert len(rows) == 1
+        assert type(rows[0]['isNew']) is bool and rows[0]['rarity'] in ('RANK_2','RANK_3','RANK_4')
+        assert trace['prep']['invalid'] == 0 and trace['prep']['newRows'] == int(rows[0]['isNew'])
         for endpoint in ('gacha/draw', 'page/GachaResult', 'page/GachaHistory', 'gacha/result/_'):
             assert trace['api'].count(['/magica/api/' + endpoint, 200]) == 1, trace['api']
         if ident == 216:

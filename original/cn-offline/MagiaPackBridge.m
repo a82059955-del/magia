@@ -5,6 +5,7 @@
 #import "MagiaNative22.h"
 extern int magiaMovieVisible22(void);
 extern int magiaGachaState551(void);
+extern int magiaGachaSkip7112(int *pending);
 #import <math.h>
 #include <dirent.h>
 extern int magiaPictureOpen(long long);
@@ -119,6 +120,8 @@ static void gachaSummary551(NSDictionary *body) {
     if(![ids isKindOfClass:NSArray.class]||ids.count>10)return;
     for(NSString *key in @[@"total",@"cards",@"first",@"second",@"third"])
         if(!numberInRange(body[key],100))return;
+    for(NSString *key in @[@"newRows",@"firstKeep",@"invalid"])
+        if(body[key]&&!numberInRange(body[key],100))return;
     for(NSString *key in @[@"costume",@"cue",@"pose"])
         if(body[key]&&!numberInRange(body[key],999999))return;
     unsigned movies=0;
@@ -129,12 +132,13 @@ static void gachaSummary551(NSDictionary *body) {
         if(fd>=0){if(mg34usm(fd))movies++;close(fd);}
     }
     magiaStage(@"scene",@"gacha_draw551",movies==ids.count,[NSString stringWithFormat:
-        @"total=%u cards=%u new=%lu movieFiles=%u direction=%u,%u,%u costume=%u cue=%u pose=%u",
+        @"total=%u cards=%u new=%lu movieFiles=%u direction=%u,%u,%u costume=%u cue=%u pose=%u newRows=%u firstKeep=%u invalid=%u",
         [body[@"total"] unsignedIntValue],[body[@"cards"] unsignedIntValue],
         (unsigned long)ids.count,movies,[body[@"first"] unsignedIntValue],
         [body[@"second"] unsignedIntValue],[body[@"third"] unsignedIntValue],
         [body[@"costume"] unsignedIntValue],[body[@"cue"] unsignedIntValue],
-        [body[@"pose"] unsignedIntValue]]);
+        [body[@"pose"] unsignedIntValue],[body[@"newRows"] unsignedIntValue],
+        [body[@"firstKeep"] unsignedIntValue],[body[@"invalid"] unsignedIntValue]]);
 }
 
 static id packRequest(NSDictionary *body) {
@@ -389,8 +393,9 @@ API_AVAILABLE(ios(14.0))
     if ([@"22" isEqual:body[@"key"]] && [@"gachaState551" isEqual:body[@"op"]]) {
         if(!numberInRange(body[@"phase"],7)){reply(nil,@"invalid_phase");return;}
         int layer=magiaGachaState551(),phase=[body[@"phase"] intValue];
-        magiaStage(@"scene",@"gacha_scene551",phase==1||phase==2||phase==4,
-            [NSString stringWithFormat:@"phase=%d layer=%d",phase,layer]);
+        int pending=-1,mode=layer>0?magiaGachaSkip7112(&pending):-1;
+        magiaStage(@"scene",@"gacha_scene551",phase<=2||phase==4,
+            [NSString stringWithFormat:@"phase=%d layer=%d skipMode=%d pending=%d",phase,layer,mode,pending]);
         reply(@(layer),nil);
         return;
     }

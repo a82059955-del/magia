@@ -91,7 +91,7 @@
     }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}
-    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311)&&++displayCount<=120)try{
+    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311||op===432||op===433)&&++displayCount<=120)try{
       handlers().mgTrace17.postMessage({kind:'display',op,sent})
     }catch(_){}
     return sent;
@@ -1510,10 +1510,14 @@
              next.recoveryEpoch!==req.epoch+1)throw Error('restart changed');
           if(page47){
             const q=restored.quest,store=page47.storage;
+            // Restore the formation's transient raid rows after a cold launch.
+            // Home and QuestBackground don't necessarily carry the raid master.
+            if(restored.section713&&!game.bindRaid713(page47,restored,next.recoveryEpoch))
+              throw Error('stale raid section');
             const section=store?.userSectionList?.findWhere?.({sectionId:q.sectionId})?.toJSON()?.section;
             const progress=store?.userQuestBattleList?.findWhere?.({questBattleId:req.quest})?.toJSON();
             page47.questBattleModel={...q,...progress,questBattle:q,questType:section?.questType??q.questType,
-              ap:q.ap??section?.ap,isLoop:false,cleared:false};
+              ap:q.ap??section?.ap,isLoop:false,cleared:restored.section713?progress?.cleared===true:false};
             page47.resumeData=null;
             page47.questHelperId=restored.params.helperUserId||null;
             page47.apiQuestPrm=restored.params;

@@ -27,3 +27,28 @@ for(const c of ['game:261,{}','game:262,{"storyId":"../bad"}','game:263,[]','gam
  assert.equal(ctx.__mgDisplay20(c),false)
 assert.deepEqual(sent,cmds)
 console.log('Native story relay, resume, save query and legacy UI checks passed')
+
+// The outer quest page emits a second Underscore template for each row.
+// Use both passes so a hidden request for item/main/.png cannot regress.
+const _=require(require('node:path').resolve(process.argv[2],'js/libs/underscore-min.js'))
+const select=_.template(read('template/quest/QuestBattleSelect.html'))({model:{}})
+const render=_.template(select.split('id="QuestListParts">')[1].split('</script>')[0])
+function questRow(type,cleared,itemCode,rewardType){
+ const questBattle={questBattleType:type,sectionIndex:1},model={cleared,questBattle,
+  chestColor:'bronze_close',missionRewardCode:{itemCode,rewardType}}
+ for(let i=1;i<=3;i++){
+  questBattle['missionMaster'+i]={description:''}
+  if(cleared&&type!=='NONE')model['missionStatus'+i]='CLEARED'
+ }
+ return render({model,userName:''})
+}
+for(const clear of [false,true]){
+ const row=questRow('NONE',clear,'','')
+ assert(!row.includes('class="treasure"')&&!row.includes('item/main/.png'))
+ assert(row.includes('class="touchObj"')&&row.includes(clear?'questState comp':'questState new'))
+}
+assert(questRow('NORMAL',false,'','').includes('/common/treasure/bronze_close.png'))
+assert(questRow('NORMAL',true,'PRESENTED_MONEY','ITEM').includes('/item/main/presented_money.png'))
+assert(questRow('NORMAL',true,'ITEM_GIFT_1','GIFT').includes('/gift/item_gift_1.png'))
+assert(questRow('NORMAL',true,'1001','LIVE2D').includes('/item/main/live2d.png'))
+console.log('Story-only quest icons, tap area and normal mission rewards passed')

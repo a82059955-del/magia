@@ -86,13 +86,14 @@ def render(web, chromium=None):
                     assert page.locator('#EventSingleRaidSelect li[data-quest="5061011"]').count(), errors
                 page.evaluate("document.querySelector('.rback,.dbReturn,.foot button').click()")
                 page.wait_for_selector('#EventSingleRaidTop',timeout=2000)
-            page.evaluate("document.getElementById('archiveBtn').click()")
+            preview = '.preview7112' if event in ('1075', '1122') else '#archiveBtn'
+            page.evaluate("selector => document.querySelector(selector).click()", preview)
             page.wait_for_timeout(25)
             reviewed = page.evaluate("document.querySelectorAll('.group715 [data-area715]').length")
             assert reviewed >= metrics['rows'] - page.locator('.rworld [data-lock]').count(), event
             if event == '1061':
                 assert reviewed == 53 and page.locator('.pin715').count() == 45
-            page.evaluate("document.getElementById('archiveBtn').click()")
+            page.evaluate("selector => document.querySelector(selector).click()", preview)
             page.wait_for_timeout(25)
             assert page.locator('.group715 [data-area715]').count() == metrics['rows'], event
             page.evaluate('raid.remove(()=>{})')

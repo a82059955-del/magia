@@ -63,12 +63,43 @@ template<typename T> static bool field(uintptr_t p, size_t offset, T &out) {
         (vm_address_t)&out,&size)==KERN_SUCCESS && size==sizeof(T);
 }
 
-#if MG_DIAGNOSTICS56
 static bool hasTable(uintptr_t object, uintptr_t relative) {
     uintptr_t table = 0;
     return field(object,0,table) && table == (uintptr_t)_dyld_get_image_header(0)+relative;
 }
 
+using SceneLookup7112 = void *(*)(const void *,int);
+static SceneLookup7112 sceneLookup7112(uintptr_t manager, uintptr_t &root) {
+    uintptr_t table=0, child=0;
+    // Same const getChildByTag call as SceneLayerManager::isExist. The method
+    // is local to this image. Check both the actual dispatch slot and the RVA.
+    if (!field(manager,8,root) || !hasTable(root,0xf9ed68) ||
+        !field(root,0,table) || !field(table,552,child) ||
+        child != (uintptr_t)_dyld_get_image_header(0)+0x960d88)
+        return nullptr;
+    return (SceneLookup7112)child;
+}
+
+// Build 92 only. Sample at the existing layer check/callback, with no
+// touch interception or scene changes. Mode 2 is the result button, not
+// a tap count. Read only the queue length, never the linked list.
+extern "C" int magiaGachaSkip7112(int *pending) {
+    uintptr_t manager=0,root=0,param=0;
+    if (!pending || ![NSThread isMainThread] ||
+        !field((uintptr_t)api.manager,0,manager)) return -1;
+    auto lookup=sceneLookup7112(manager,root);
+    if (!lookup) return -1;
+    uintptr_t layer=(uintptr_t)lookup((const void *)root,17);
+    int mode=-1;
+    uint64_t count=0;
+    if (!hasTable(layer,0xfa7b68) || !field(layer,0x320,mode) || mode<0 || mode>2 ||
+        !field(layer,0x2f8,param) || !hasTable(param,0xf82698) ||
+        !field(param,0x68,count) || count>100) return -1;
+    *pending=(int)count;
+    return mode;
+}
+
+#if MG_DIAGNOSTICS56
 // Build 92 getURI and getDomain return copies of Apple libc++ strings at
 // +40 and +64. Read bounded snapshots. Never log userinfo, query or fragment.
 static NSString *sessionText(uintptr_t session, size_t offset) {
@@ -116,15 +147,9 @@ static NSString *endpoint(uintptr_t session) {
 
 static NSString *nativeState(void *manager, BOOL enter, BOOL error) {
     if (!enter && !error) return @"inactive";
-    uintptr_t root=0, table=0, child=0;
-    // Same const getChildByTag call as SceneLayerManager::isExist. The method
-    // is local to this image. Check both the actual dispatch slot and the RVA.
-    if (!field((uintptr_t)manager,8,root) || !hasTable(root,0xf9ed68) ||
-        !field(root,0,table) || !field(table,552,child) ||
-        child != (uintptr_t)_dyld_get_image_header(0)+0x960d88)
-        return @"unsupported_layout";
-    using Lookup = void *(*)(const void *,int);
-    auto lookup = (Lookup)child;
+    uintptr_t root=0;
+    auto lookup=sceneLookup7112((uintptr_t)manager,root);
+    if (!lookup) return @"unsupported_layout";
     uintptr_t session=0, failed=0;
     NSMutableString *s=[NSMutableString stringWithString:@"sample"];
     if (enter) {

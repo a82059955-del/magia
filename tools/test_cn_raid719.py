@@ -8,6 +8,61 @@ import sys
 from playwright.sync_api import sync_playwright
 
 
+def rumors_menu(page, web, fixtures):
+    # Use CN's real button, direct back handler and delegated menu handler.
+    # The template starts disabled, then is made interactive after init.
+    common = (web / 'js/_common/backboneCommon.js').read_text('utf8')
+    handlers = common[common.index('a.addBackHandler=function'):common.index('var M={GachaTop:')]
+    view = (web / 'js/view/user/GlobalMenuView.js').read_text('utf8')
+    delegate = view[view.index('backLinkHandler:function'):view.index(',apPopup:function')]
+    template = (web / 'template/base/GlobalMenu.html').read_text('utf8')
+    button = template[template.index('<span id="globalBackBtn"'):template.index('<div id="status">')]
+    page.evaluate('''button=>{
+      const a=app,l=$,y={startSe:id=>sounds.push(id)};
+      ''' + handlers + '''
+      const menu=$('<div id="globalMenuContainer"><div id="globalMenu"></div></div>').appendTo(document.body);
+      app.backLinkHandler=()=>{throw Error('duplicate back')};
+      menu.on(a.cgti,'.backLinkBtn',({''' + delegate + '''}).backLinkHandler);
+      app.setGlobalView=()=>menu.find('#globalMenu').html('<div class="user">'+button+'</div>');
+      app.tapBlock=value=>{window.blocked=value};
+    }''', button)
+    for event in ('1075', '1122'):
+        for prefix in ('#', '#/'):
+            page.evaluate("""([p,prefix])=>{
+              location.hash=prefix+'EventSingleRaidTop';
+              window.model=p;window.rumors=p.offlineRumorsFirst||p.offlineRumorsReplay;
+              delete rumors.localSequence;
+              window.posts=[];window.isBrowser=false;
+              app.questBattleModel=null;app.routeSerial716++;
+              raid.init();
+            }""", [fixtures[event], prefix])
+            assert page.locator('#globalBackBtn.off').count() == 1
+            assert not page.locator('.home715:visible,.rback:visible').count()
+            page.evaluate("document.querySelector('#globalBackBtn').classList.remove('off')")
+            page.locator('.pin715:visible,.group715:visible [data-area715]').first.tap()
+            page.locator('#EventSingleRaidSelect').wait_for()
+            page.evaluate("app.setGlobalView()")
+            assert not page.locator('.home715:visible,.rback:visible').count()
+            page.evaluate("sounds.length=0")
+            page.locator('#globalBackBtn').tap()
+            page.locator('.raid715:visible').wait_for()
+            assert page.evaluate('sounds') == [1003]
+            assert page.evaluate('location.hash') == prefix + 'EventSingleRaidTop'
+            page.locator('#archiveBtn').tap()
+            assert page.evaluate('location.hash') == '#/StoryCollection/' + event
+            assert page.evaluate('!posts.length')
+            page.evaluate('raid.remove(()=>{})')
+            page.evaluate("""prefix=>{
+              location.hash=prefix+'EventSingleRaidTop';
+              app.routeSerial716++;raid.init();
+              document.querySelector('#globalBackBtn').classList.remove('off');
+            }""", prefix)
+            page.locator('#globalBackBtn').tap()
+            assert page.evaluate('location.hash') == '#/MyPage'
+            page.evaluate("raid.remove(()=>{})")
+            assert page.evaluate('!app.eventBackHandler')
+
+
 def check(web, executable=None):
     fixtures = json.loads(subprocess.check_output(
         ['node', str(Path(__file__).with_suffix('.cjs')), str(web), '--pages']))
@@ -146,12 +201,18 @@ def check(web, executable=None):
                 row.tap()
                 assert page.evaluate('notices[2]==="仅供回顾" && !blocked && !hidden7111 && !posts.length'), event
             page.locator('.rback:visible,.dbReturn:visible,.foot button:visible').first.tap()
-            for label in ('返回存档', '回看关区'):
-                page.locator('#archiveBtn').tap()
-                assert page.locator('#archiveBtn').text_content() == label, event
+            if rumors and not page.locator('.list715').is_visible():
+                page.locator('#helpBtn').tap()
+            preview = page.locator('.preview7112' if rumors else '#archiveBtn')
+            for label in ('返回存档', '预览关区' if rumors else '回看关区'):
+                preview.tap()
+                assert preview.text_content() == label, event
             page.evaluate('raid.remove(()=>{})')
             assert not page.locator('.raid715').count() and not errors, (event, errors)
             print(event, 'mission, sound, return and review passed', flush=True)
+        rumors_menu(page, web, fixtures)
+        assert not errors, errors
+        print('Rumors native menu replacement, both entrances, single back and story links passed')
         browser.close()
 
 

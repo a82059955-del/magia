@@ -8,14 +8,13 @@ def inner(js):
     return r"""<%='<%""" + ('' if js.startswith('=') else ' ') + js + r""" %\>'%>"""
 
 
-# Android tools/swimsuit-solo-2022.js inherits RARE, then assigns a full
-# composition to imageChara. It does not provide viewParameterMap.IMAGE_DETAIL.
-# Do not invent a file name, set that key, or change the bean, group or odds.
-STEP = '''function swimsuit7111(m){
-  var base=m.id>=1063 && m.id<=1067 ? 1063 : m.id>=1072 && m.id<=1076 ? 1072 : 0;
-  return base && m.gachaType==="RARE" && m.imageChara==="gacha_"+base+"_card" &&
-    m.gachaGroupId===1600000000+base && m.offlineSimulation &&
-    m.offlineSimulation.contractPolicy==="jp-swimsuit-solo-2022-v1" ? m.id-base+1 : 0;
+# The two 2022 swimsuit ladders inherit RARE on Android and have no
+# IMAGE_DETAIL. Keep the original RARE portrait, SD, footer and label.
+# Restrict the alternate composition to the other historical posters.
+PICKUP = '''function pickupArtwork7112(m){
+  return m.gachaType==="RARE" && m.id!==210 && !m.offlineMissingOriginalChara &&
+    !(m.offlineSimulation && m.offlineSimulation.contractPolicy==="jp-swimsuit-solo-2022-v1") &&
+    m.imageChara && m.imageChara!=="gacha_001_card" && /^gacha_[0-9]+_card$/.test(m.imageChara);
 }'''
 
 # The old selection posters include probability or end-date claims that
@@ -26,22 +25,8 @@ var select7111 = /^SELECTABLE_(MEMORIA_)?PICKUP$/.test(model.gachaType);
 var poster7111 = select7111 && model.offlineMissingOriginalBanner &&
   [1569,1570,1571,1572,1583,1614,1804,1836].indexOf(model.id)!==-1;
 var group7111 = poster7111 && model.id<=1572 && !chosen7111;
-var specialty7111 = model.gachaType==="RARE" && model.id!==210 && !model.offlineMissingOriginalChara &&
-  model.imageChara && model.imageChara!=="gacha_001_card" && /^gacha_[0-9]+_card$/.test(model.imageChara);
-var paid7111 = swimsuit7111(model);
+var specialty7111 = pickupArtwork7112(model);
 '''
-
-DETAIL = '''
-<div class="paidSteps7111">
-  <div>付费限定 · 五阶十连</div>
-  <div>''' + inner('_.each([30,50,100,200,200],function(cost,i){') + '''
-    <span class="''' + inner('= i+1===paid7111 ? "c_pink" : "c_white"') + '''">''' + inner('= cost') + '''</span>
-  ''' + inner('})') + ''' 魔法石</div>
-  <div>每阶赠调整屋币 ×10</div>
-  <div>第 3～5 阶各赠日常币 ×10</div>
-  <div>第 4、5 阶各赠彩虹宝珠 ×1</div>
-  <div>第 5 阶必得随机★4魔法少女一位</div>
-</div>'''
 
 TITLE = '''<div class="name7111">''' + inner('= _.escape(model.displayTitle || "")') + '''</div>'''
 
@@ -52,13 +37,22 @@ GROUP = '''<div class="lineup7111">''' + inner('_.each(model.displayCardList,fun
 ''' + inner('})') + '''</div>'''
 
 
-def paid_labels7111(src):
-    # The same schedule label is also printed in the confirmation dialog.
-    # Keep line breaks and the STEP number supplied by the active schedule.
-    value = '(model.displayTitle || "").replace(/有[償偿]/g, "付费")'
-    src = once(src, inner('= model.displayTitle'), inner('= ' + value))
-    return once(src, 'var displayTitle = model.displayTitle.replace(',
-                'var displayTitle = ' + value + '.replace(')
+def guard_redraw7112(web):
+    # The last step is still present in the refreshed list with enable=false.
+    # GachaResult normally matches only the bean and id, then binds GachaBtnView
+    # directly to #onceMore, outside GachaTop's disabled-button CSS.
+    result = web / 'js/gacha/GachaResult.js'
+    src = result.read_text('utf8')
+    match = 'if(b.playedGachaPrm.gachaBeanKind==d.beanKind)'
+    src = once(src, match, 'if(c.enable!==false&&d.enable!==false&&b.playedGachaPrm.gachaBeanKind==d.beanKind)')
+    result.write_text(src, 'utf8')
+    button = web / 'js/view/gacha/GachaBtnView.js'
+    src = button.read_text('utf8')
+    src = once(src, 'a=this.model.toJSON();if(!(this.checkCapacity()',
+               'a=this.model.toJSON();if(a.enable===false)return;if(!(this.checkCapacity()')
+    src = once(src, 'gachaStart:function(a){var c=this.model.toJSON();if(!this.drawFlg)',
+               'gachaStart:function(a){var c=this.model.toJSON();if(c.enable!==false&&!this.drawFlg)')
+    button.write_text(src, 'utf8')
 
 
 def stage_view7111(web):
@@ -74,11 +68,7 @@ def stage_view7111(web):
 
     template = web / 'template/gacha/GachaTop.html'
     src = template.read_text('utf8')
-    src = once(src, 'var promo210 =', ' '.join((STEP + FLAGS).split()) + ' var promo210 =')
-    src = once(src, 'var isStepup = (gachaModelJson.viewParameterMap',
-               ' '.join(STEP.split()) + ' var isStepup = swimsuit7111(gachaModelJson) || (gachaModelJson.viewParameterMap')
-    src = once(src, inner('if(isStepup) {'), inner('if(paid7111) {') + DETAIL + inner('} else if(isStepup) {'))
-    src = once(src, 'if(!isStepup)', 'if(!isStepup && !paid7111)')
+    src = once(src, 'var promo210 =', ' '.join((PICKUP + FLAGS).split()) + ' var promo210 =')
     src = once(src, 'if(model.gachaType.indexOf("RARE")',
                'if(!specialty7111 && model.gachaType.indexOf("RARE")')
     src = once(src, inner('if(!promo210 && !promo216 && !model.offlineMissingOriginalChara) {'),
@@ -103,20 +93,16 @@ def stage_view7111(web):
                  and ('displayCard' in line or '_c.png' in line)]
         value = line.split(needle, 1)[1].rsplit('>', 1)[0]
         src = once(src, line, line.replace(needle, 'src='+value[0]+'/magica/'+value[1:]+' '+needle))
-    template.write_text(paid_labels7111(src), 'utf8')
+    template.write_text(src, 'utf8')
+    guard_redraw7112(web)
 
     js = web / 'js/view/gacha/GachaTopView2.js'
     src = js.read_text('utf8')
-    src = once(src, 'var u=n.Model.extend', STEP + '\nvar u=n.Model.extend')
+    src = once(src, 'var u=n.Model.extend', PICKUP + '\nvar u=n.Model.extend')
     src = once(src, 'a=a+b.gachaType;', '''a=a+b.gachaType;
-        if(swimsuit7111(b))a="STEPUP paid7111";
-        else if(b.gachaType==="RARE" && b.id!==210 && !b.offlineMissingOriginalChara &&
-          b.imageChara!=="gacha_001_card" && /^gacha_[0-9]+_card$/.test(b.imageChara))a="PICKUP";
+        if(pickupArtwork7112(b))a="PICKUP";
         if(b.offlineMissingOriginalBanner && /^SELECTABLE_/.test(b.gachaType))a+=" poster7111";
         ''')
-    src = once(src, '0>=this.gachaView.dispCharaDataList.length||', 'swimsuit7111(a)||0>=this.gachaView.dispCharaDataList.length||')
-    src = once(src, '$(b.doc.querySelector("#charaData")).html();',
-               'if(swimsuit7111(a))return;$(b.doc.querySelector("#charaData")).html();')
     # Use the CN pickup rotation for pools which have a composite poster,
     # including the two-character pickups. No animationend on a missing card.
     src = once(src, 'if("PICKUP"===this.gachaModel.toJSON().gachaType||',

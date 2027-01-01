@@ -33,6 +33,14 @@ for(const s of Object.values(c.tables.section).filter(s=>s.questType==='DAILYTOW
 }
 assert.deepEqual(counts,[49,49,47])
 assert.equal(mapped.size,49)
+const e1164=c.dailyTowerEvents[1164].event
+for(const [section,key] of [[516410,516410],[516420,516420],[516490,516430],[516495,516440],[516498,516450]]){
+ const s=c.tables.section[section]
+ assert.equal(s.eventId,1164)
+ assert(!s.message&&!s.cnSelectionAtoms,'Review new 1164 captions before changing the empty-state checks')
+ assert.equal(keyOf(e1164,section),String(key))
+ checkKey(key)
+}
 const d=c.dailyTowerEvents[1199].event
 assert.equal(keyOf(d,519910),'519910')
 assert.equal(keyOf(d,519190),'519190')
@@ -47,7 +55,7 @@ const select=Function('b','d','g','n','cnAtoms','p','k','document',helpers+
 const _=require(path.join(web,'js/libs/underscore-min.js'))
 const all=process.argv.includes('--all')
 let tabs=0,captions=0
-for(const row of periods.filter(p=>p.kind==='剧情活动'&&(all||[1050,1057,1159,1191,1199,1216].includes(p.id)))){
+for(const row of periods.filter(p=>p.kind==='剧情活动'&&(all||[1050,1057,1159,1164,1191,1199,1216].includes(p.id)))){
  for(const anchor of [row.first,row.last]){
   const state=new Map(),save=structuredClone(profile)
   save.contentClock={version:1,mode:'historical',anchor,selectedAt:now}

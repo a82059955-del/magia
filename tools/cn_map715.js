@@ -2,7 +2,7 @@
 // The archive supplies sections, often without a server pointId, pointList or
 // native atlas. Never pass section IDs / screen measurements to scene 381.
 // Reuse EventSingleRaidTop's own template, styles and web-map button classes.
-function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
+function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   const doc = root.ownerDocument, id = cap.eventId;
   const find = s => root.querySelector(s);
   const owner = find('.rover, .menu, .rworld-scroll, .dbMap');
@@ -96,7 +96,7 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
     return view;
   }
   const bar = make('div','raidNav715');
-  const home = proxy(back,'返回');
+  const home = proxy(back,'返回','sb_gold_02 TE se_cancel');
   const archive = ui('#archiveBtn'), change = ui('#helpBtn');
   const plus = ui('#scaleChangePlus'), minus = ui('#scaleChangeMinus'), reset = ui('#resetPosition');
   const hint = make('div','hint715 c_white');
@@ -141,7 +141,11 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
     plus.hidden = minus.hidden = reset.hidden = showingList;
     frame.hidden = !focus;
   }
-  control(archive,'回看关区',() => mode.click());
+  // The CN archive is an actual StoryCollection link. The Android archive's
+  // mode button only previews map pins, dialogue and locked combat rows.
+  const preview = raidBack ? make('div','sb_gold_02 TE se_tabs preview7112') : archive;
+  if (raidBack) list.appendChild(preview);
+  control(preview,'回看关区',() => mode.click());
   control(change,'关区',() => toggleList(!showingList));
   control(plus,'放大',() => scale(zoom+0.25));
   control(minus,'缩小',() => scale(zoom-0.25));
@@ -212,7 +216,7 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
     });
     if (target && (!focus || focus.key !== last)) focus = target;
     if (!buttons.length) items.appendChild(make('p','c_gold',note.textContent || '暂无已开放的关区'));
-    toggleList(!focus);
+    toggleList(!focus || !!raidBack && showingList);
     scale(zoom,true);
   }
   function sync() {
@@ -221,11 +225,12 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
     root.classList.toggle('raidVisible715', !owner.hidden);
     if (owner.hidden) return;
     const buttons = source(), review = reviewing();
-    const current = doc.querySelector('#globalBackBtn:not(.off)');
-    home.hidden = !!(current && current.offsetWidth);
-    archive.hidden = mode.hidden;
-    archive.textContent = review ? '返回存档' : '回看关区';
-    archive.setAttribute('aria-label',archive.textContent);
+    // A new GlobalMenu always starts with .off, even when its parent is
+    // still fading in. Neither that class nor a zero width means "absent".
+    home.hidden = !!doc.getElementById('globalBackBtn');
+    preview.hidden = mode.hidden;
+    preview.textContent = review ? '返回存档' : raidBack ? '预览关区' : '回看关区';
+    preview.setAttribute('aria-label',preview.textContent);
     bar.replaceChildren();
     root.querySelectorAll('[data-act="instructions"],[data-act="prologue"]').forEach(b => {
       if (!b.hidden) bar.appendChild(proxy(b,b.textContent));
@@ -248,6 +253,45 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
   root.appendChild(shell);
   const observer = new MutationObserver(sync);
   original.forEach(el => observer.observe(el, {childList:true,subtree:true,attributes:true,attributeFilter:['hidden']}));
+  const visit = a.routeSerial716;
+  const current = () => root.isConnected && (!a.onScreen716 || a.onScreen716('EventSingleRaidTop',visit));
+  // GlobalMenuView.render() replaces its child nodes. The stock back
+  // handler is installed on the button itself, so reattach it on replacement.
+  const menu = doc.getElementById('globalMenuContainer');
+  let header = doc.getElementById('globalBackBtn');
+  function headerChanged() {
+    if (!current()) return;
+    const btn = doc.getElementById('globalBackBtn');
+    if (btn === header) return;
+    const active = header && !header.classList.contains('off');
+    header = btn;
+    root.classList.toggle('raidHeader7112', !!btn);
+    home.hidden = !!btn;
+    if (btn && a.addBackHandler && a.removeBackHandler) {
+      a.addBackHandler(raidBack);
+      if (active && !a.tutorialId && doc.getElementById('tapBlock')?.style.display !== 'block')
+        btn.classList.remove('off');
+    }
+  }
+  const headerObserver = raidBack && menu && new MutationObserver(headerChanged);
+  if (raidBack) root.classList.toggle('raidHeader7112', !!header);
+  if (headerObserver) headerObserver.observe(menu, {childList:true,subtree:true});
+  function consumeBack(event) {
+    if (event) {
+      // Prevent GlobalMenuView from also consuming this tap after ret()
+      // recreates the detail/map button or clears data-noLink.
+      event.preventDefault();
+      event.stopPropagation();
+      if (!current() || event.currentTarget !== header || header.classList.contains('off') ||
+          a.isScrolled() || a.isDoubleTouch()) return true;
+      d.startSe(1003);
+    }
+    if (!owner.hidden && showingList && focus) {
+      toggleList(false);
+      return true;
+    }
+    return false;
+  }
   sync();
   // At init the router can still have #content at display:none. Scrolling
   // a zero-sized viewport is a no-op in WKWebView and Chromium.
@@ -259,15 +303,19 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds) {
   const raf = requestAnimationFrame(recenter);
   return {disconnect:function(){
     observer.disconnect();
+    if (headerObserver) headerObserver.disconnect();
     if (resize) resize.disconnect();
     cancelAnimationFrame(raf);
-  }};
+  },consumeBack};
 }
 const raidMapCss715 = `
 .raidVisible715>.raidSource715,.raid715[hidden],.raid715 [hidden]{display:none!important}
 .raid715{position:absolute;inset:0;pointer-events:none}
 .raid715 #EventSingleRaidTop{margin:auto;pointer-events:none}
 .raid715 #EventSingleRaidTop [role=button],.raid715 .shopBtn{pointer-events:auto;cursor:pointer}
+.raid715 #EventSingleRaidTop #archiveBtn.linkBtn{pointer-events:auto}
+.raidHeader7112>.rback{display:none!important}
+.raid715 .list715 .preview7112{position:absolute;right:16px;top:3px;width:112px}
 .raid715 #EventSingleRaidTop #mapWrap{inset:0;width:100%;height:100%;padding:0;overflow:auto;pointer-events:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .raid715 #mapWrap::-webkit-scrollbar,.raid715 .rows715::-webkit-scrollbar{display:none}
 .raid715 .terrain715{overflow:hidden;position:relative}

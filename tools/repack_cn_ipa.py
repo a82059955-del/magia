@@ -103,6 +103,8 @@ def stage_pages(web):
     stage_story717(web)
     stage_raid719(web)
     stage_gacha7110(web)
+    from cn_announce7112 import stage_announce7112
+    stage_announce7112(web)
 
 
 def main():

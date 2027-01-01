@@ -59,6 +59,10 @@ def stage_raid7111(web):
     marker = 'if(!cap||!rumorsAllowed(p,x,cap))return response;'
     body = once(body, marker, """if(!cap||!rumorsAllowed(p,x,cap)){
         if(cap&&p.kind==='full-unlock')cap.lock7111='全解锁档仅供回顾本期活动。请使用进度档或已完成教学的新号档出击。';
+        else if(cap&&(p.battleSession||p.scene0Session||p.state.gameUser.userQuestBattleResultId))
+          cap.lock7111='请先在主页处理未完成的战斗。';
+        else if(cap&&old&&old.owner===p.state.gameUser.userId&&old.last>contentTime())
+          cap.lock7111='活动进度已到 '+old.last+'。请在历史活动中重新选择本期，或将档案时间调到该时间以后。';
         return response;
       }""")
     marker = 'profiles.localSupportAccess(p.state,c,c.battle.localHelpers[k],contentTime());}))return response;'
