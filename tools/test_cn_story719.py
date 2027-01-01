@@ -29,9 +29,30 @@ def check(path):
     methods = unpack_from('<34Q', after, 0xf9a0b8)
     for index, offset in {14:0x22530c, 15:0x225374, 16:0x225644, 17:0x225728,
                           18:0x225790, 19:0x2257f4, 20:0x225850,
-                          25:0x2259dc, 31:0x225900}.items():
+                          25:0x2259dc, 27:0x225ad0, 28:0x225b2c, 31:0x225900}.items():
         assert methods[index] == BASE+offset
-    for offset in (code, site, 0xf9a0b8, story.SPRITE, 0x93f59c):
+    # Both nested voice variants dispatch through the actor's slot 27.
+    for site_ in (0xb07e0, 0xb0a84):
+        assert unpack_from('<I', after, site_-8)[0] == 0x91002001  # x1 = &cue
+        assert unpack_from('<I', after, site_)[0] == 0xf9400108 | (27 << 10)
+    # Verify the original LAppModel calls refer to the same SoundManager
+    # singleton and entry points as the regular Sprite's voice callbacks.
+    for offset, target, link in ((0x12f718,0x151bd0,True),(0x12f74c,0x151d50,False)):
+        page, _, load = unpack_from('<III', after, offset)
+        assert page & 0x9f00001f == 0x90000008 and load & 0xffc003ff == 0xf9400100
+        pages = ((page >> 29) & 3) | (((page >> 5) & 0x7ffff) << 2)
+        assert (offset & ~4095) + pages * 4096 + ((load >> 10) & 4095)*8 == 0x11f9570
+        # Same small/long libc++ string conversion into x1 in both methods.
+        assert unpack_from('<4I', after, offset+12) == (0x39c05c28,0xf9400029,0x7100011f,0x9a81b121)
+        call = offset+28
+        assert unpack_from('<I', after, call)[0] == story._branch(call, target, link)
+    # StoryCharaUnit already dispatches voiceStop and voiceFullStop by cue.
+    # Neither path should be replaced by a global stop on actor destruction.
+    for call in (0xb0ca4, 0xb0e28):
+        assert unpack_from('<I', after, call)[0] == story._branch(call, 0x151d50, True)
+    assert unpack_from('<I', after, 0x151c90)[0] == 0x52800121  # play, command 9
+    assert unpack_from('<I', after, 0x151e10)[0] == 0x52800161  # named stop, command 11
+    for offset in (code, site, 0xf9a0b8, story.SPRITE, 0x93f59c, 0xb07e0, 0x12f718, 0x151bd0):
         before[offset] ^= 1
         try:
             story.apply(before)

@@ -24,8 +24,13 @@ const setup=eval(prefix+`
     bank.save('progress',profile,0)
     bank.select('progress')
     let slot=JSON.stringify({format:1,at:Date.now(),records:[...data]})
-    profileStore=async()=>({gameIO:async(op,key,v)=>op==='write'?(slot=v):slot})
-    connectStorage=async()=>null
+    // Both Web 46 and 48 use the bound slot bridge. Only 48 has profileStore.
+    window.__mgIO33=async(op,key,value)=>{
+      if(key==='auto'&&op==='read')return slot
+      if(key!=='auto'||op!=='write'||!value)throw Error('unexpected slot request '+op+' '+key)
+      slot=value
+      return ''
+    }
     const session=await setupGame(P,S,catalog)
     const root=window,options={session},stats={api:0}
     ${guard}

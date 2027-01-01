@@ -200,4 +200,31 @@ b.release()
 assert.equal(b.model,null)
 assert.equal(b.step(1,q),null)
 assert.equal(packet(),null)
-console.log('V71.9 story models passed: 6 real MOCs, 403200 motion, expressions, queues, mesh updates and release')
+
+// Force a real Core heap expansion. The first actor and packet must survive
+// the move, even after the actor that triggered the allocation is released.
+const bytes=read('100100','model.moc3')
+const descriptor=JSON.parse(read('100100','model.model3.json'))
+const spawn=()=>create(core,bytes,descriptor,file=>read('100100',file).toString('utf8'))
+const firstActor=spawn(),firstPacket=context.mgStoryMeshes719(firstActor)
+const before=firstActor.model.parameters.values.buffer
+const flat=Buffer.from(firstPacket())
+const others=[]
+let heap=before
+while(heap===before&&others.length<48){
+  const next=spawn()
+  others.push(next)
+  heap=next.model.parameters.values.buffer
+}
+assert(heap.byteLength>before.byteLength)
+for(const next of others)next.release()
+firstActor.step(0,{params:{ParamAngleX:18}})
+assert.equal(firstActor.model.parameters.values.buffer,heap)
+assert.equal(firstActor.model.parts.opacities.buffer,heap)
+assert.equal(firstActor.model.drawables.vertexPositions[0].buffer,heap)
+assert(!flat.equals(Buffer.from(firstPacket())))
+firstActor.step(0,{})
+assert(flat.equals(Buffer.from(firstPacket())))
+firstActor.release()
+assert.equal(firstPacket(),null)
+console.log('V71.9 story models passed: 6 real MOCs, 403200 motion, expressions, queues, heap growth, mesh updates and release')

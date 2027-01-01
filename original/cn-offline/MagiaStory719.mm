@@ -310,7 +310,7 @@ struct Actor {
 };
 
 // Only the v4 actor gets the alternate animation methods. The class table,
-// ordinary v2 actors, effect/voice methods and the node destructor are unchanged.
+// ordinary v2 actors, effects and the node destructor are unchanged.
 // The node's scheduler owns the actor. Commands never retain its scene.
 static Actor *find(void *self){
     auto it=actors.find(field<void *>(self,8));
@@ -344,6 +344,17 @@ static void cheek(void *self,float value){if(auto a=find(self))a->cmd[@"cheek"]=
 static void mouth(void *self,bool value){if(auto a=find(self))a->cmd[@"mouth"]=@(int(value));}
 static void gem(void *self,float value){if(auto a=find(self))a->cmd[@"soulGem"]=@(value);}
 static void eyes(void *self,bool value){if(auto a=find(self))a->cmd[@"eyeClose"]=@(int(value));}
+// CN92 routes voice cues nested under chara through the actor, separately
+// from top-level StorySoundUnit cues. The original actor calls LAppModel
+// only after a successful LAppSprite cast. A v4 node is a regular Sprite.
+// Replay those two native SoundManager calls without touching LAppModel.
+static void voice(void *self,const std::string& cue,bool play){
+    if(!find(self))return;
+    auto manager=field<void *>(native<const void *>(0x11f9570),0);
+    if(manager)native<void(*)(void *,const char *)>(play?0x151bd0:0x151d50)(manager,cue.c_str());
+}
+static void playVoice(void *self,const std::string& cue){voice(self,cue,true);}
+static void stopVoice(void *self,const std::string& cue){voice(self,cue,false);}
 static void param(void *self,const std::string& name,float value){
     if(auto a=find(self)){
         NSString *key=[NSString stringWithUTF8String:name.c_str()];
@@ -401,7 +412,8 @@ static void bindStory(){
     base=reinterpret_cast<uintptr_t>(image);
     std::memcpy(methods,native<const void *>(0xf9a0a8),sizeof methods);
     auto slots=methods+2;
-    if(slots[14]!=base+0x22530c||slots[31]!=base+0x225900)return;
+    if(slots[14]!=base+0x22530c||slots[27]!=base+0x225ad0||
+       slots[28]!=base+0x225b2c||slots[31]!=base+0x225900)return;
     slots[14]=(uintptr_t)motion;
     slots[15]=(uintptr_t)sequence;
     slots[16]=(uintptr_t)face;
@@ -410,6 +422,8 @@ static void bindStory(){
     slots[19]=(uintptr_t)mouth;
     slots[20]=(uintptr_t)gem;
     slots[25]=(uintptr_t)eyes;
+    slots[27]=(uintptr_t)playVoice;
+    slots[28]=(uintptr_t)stopVoice;
     slots[31]=(uintptr_t)param;
     auto factory=&provide;
     std::memcpy(native<void *>(0x1203060),&factory,sizeof factory);

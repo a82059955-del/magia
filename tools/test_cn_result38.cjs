@@ -2,6 +2,9 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path')
 const dir=process.argv[2],slots=new Map()
 global.window=global
+// CN battles no longer use a JS simulator. Feed a representative native
+// result into the real receipt handler, using the waves from native/get.
+require('./test_cn_accomplish716.cjs')
 global.document={cookie:''}
 window.webkit={messageHandlers:{magiaSaves:{postMessage:async({op,slot,value})=>op==='read'?slots.get(slot)||'':slots.set(slot,value)}}}
 window.mg97={saved(){},failed(){},response(){}}
@@ -18,7 +21,7 @@ const boot=fs.readFileSync(path.join(__dirname,'../original/cn-offline/MagiaWebB
  Function('window','handlers','row',boot.slice(boot.indexOf('const suspect32'),boot.indexOf('function nativeQuest32'))+'battle=row;')(window,()=>({}),row)
  const response=JSON.parse(await window.__mgBattleAPI(base+'native/get',JSON.stringify({userQuestBattleResultId:row.userQuestBattleResultId}),true,{}))
  assert.equal(response.status,200)
- const report=await window.resolveNativeBattle(response.body)
+ const report=window.report716(row.userQuestBattleResultId,response.body)
  report.userQuestBattleResultId=''
  const send=r=>window.__mgBattleAPI(base+'native/result/send',JSON.stringify(r))
  await assert.rejects(send({...report,userQuestBattleResultId:'unrelated'}))

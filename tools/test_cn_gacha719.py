@@ -16,7 +16,7 @@ LOG = {'gacha/gacha_%d_%s.png' % (i, suffix)
 
 
 def referenced(master):
-    # Mirror GachaTemp's two image slots, the step detail, the unselected
+    # V71.9 baseline, before presentation aliases. Mirror both slots, the step detail, the unselected
     # title and the history row. A schedule id need not be its artwork id.
     data = parse(master)
     schedules = [data['gacha']['schedule']]
@@ -93,7 +93,7 @@ def check(root, update, base, master):
         unresolved = used - available - existing
         assert {k for k in unresolved if not k.endswith('_s.png')} == {
             'gacha/gacha_210_banner.png', 'gacha/gacha_210_card.png', 'gacha/gacha_001_banner_l.png'}
-        assert len(unresolved) == 244  # includes 241 absent GachaHistory thumbnails
+        assert len(unresolved) == 244  # exact filenames only. See test_cn_gacha7110.py for rendered paths.
 
 
 def browser_check(web):

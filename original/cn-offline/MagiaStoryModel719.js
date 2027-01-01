@@ -64,8 +64,13 @@
    }
  }
  function parse(value){return typeof value==='string'?JSON.parse(value):value}
- function prepare(model,spec,readJson){
+ // Core's JS heap grows by copying into a new ArrayBuffer. Previously
+ // created models keep views into the old buffer until those views are
+ // rebuilt. Keep each object's identity for the existing mesh packer.
+ const heaps=new WeakMap()
+ function prepare(core,model,spec,readJson){
    const refs=spec.FileReferences,p=model.parameters,parts=model.parts
+   heaps.set(core,p.values.buffer)
    const lookup=ids=>new Map(ids.map((name,i)=>[name,i]))
    const pi=lookup(p.ids),bi=lookup(parts.ids)
    // Older stories still pass names such as PARAM_BRACELET to v4 actors.
@@ -143,7 +148,7 @@
      if(!Number.isInteger(id)||id<0||id>999)return null
      return clip(id===0?idle:motions.get(id)||{File:'mtn/motion_'+String(id).padStart(3,'0')+'.motion3.json'})
    }
-   const params=p.values,opacity=parts.opacities
+   let params=p.values,opacity=parts.opacities
    const base=params.slice(),prior=params.slice(),priorParts=opacity.slice()
    const set=(id,value)=>{
      if(!finite(value))return
@@ -179,6 +184,14 @@
      age=0
    }
    return function step(dt,o){
+     if(params.buffer!==heaps.get(core)){
+       Object.assign(p,new core.Parameters(model._ptr))
+       Object.assign(parts,new core.Parts(model._ptr))
+       Object.assign(model.drawables,new core.Drawables(model._ptr))
+       params=p.values
+       opacity=parts.opacities
+       heaps.set(core,params.buffer)
+     }
      o=o||{}
      dt=finite(dt)&&dt>0?dt:0
      const id=Number.isInteger(o.motion)?o.motion:motion
@@ -260,11 +273,7 @@
    if(!spec||!spec.FileReferences||typeof readJson!=='function')throw Error('Invalid story model settings')
    if(!bytes||bytes.byteLength<64||bytes[0]!==77||bytes[1]!==79||bytes[2]!==67||bytes[3]!==51)
      throw Error('Invalid story model header')
-   if(core.Moc.prototype.hasMocConsistency&&!core.Moc.prototype.hasMocConsistency(bytes))
-     throw Error('Inconsistent story model')
-   const moc=core.Moc.fromArrayBuffer(bytes)
-   if(!moc)throw Error('Unsupported story model')
-   let model,sample
+   let moc,model,sample
    function release(){
      if(!model&&!sample)return
      if(model)model.release()
@@ -273,14 +282,20 @@
      moc._release()
    }
    try{
+     if(core.Moc.prototype.hasMocConsistency&&!core.Moc.prototype.hasMocConsistency(bytes))
+       throw Error('Inconsistent story model')
+     moc=core.Moc.fromArrayBuffer(bytes)
+     if(!moc)throw Error('Unsupported story model')
      model=core.Model.fromMoc(moc)
      if(!model)throw Error('Cannot allocate story model')
-     sample=prepare(model,spec,readJson)
+     sample=prepare(core,model,spec,readJson)
      sample(0,{})
      return {get model(){return model},step(dt,o){return sample?sample(dt,o):null},release}
    }catch(error){
+     // Even a rejected allocation can have grown the shared heap.
+     heaps.delete(core)
      if(model)model.release()
-     moc._release()
+     if(moc)moc._release()
      throw error
    }
  }
