@@ -176,16 +176,8 @@ DISPLAY=r"""const mgDisplay20=(()=>{
    if(backgroundTask){backgroundTask.then(show,()=>{});return}
    if(send(c)){layers.add(433);sync()}
   }
-  // A single unavailable model must not hide the rest of the party.
-  // Keep the original positions and indices, including gaps in the deck.
   Promise.all(rows.map(r=>Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage(
-   {key:'22',op:'mini',id:String(r.id)})).then(v=>v===1||v===true,()=>false))).then(ok=>{
-    if(!valid())return
-    const ready=rows.filter((_,i)=>ok[i])
-    if(!ready.length)return
-    if(ready.length!==rows.length)c='game:432,'+JSON.stringify(ready)
-    show()
-  })
+   {key:'22',op:'mini',id:String(r.id)})))).then(ok=>{if(ok.every(v=>v===1))show()}).catch(()=>{})
  }
  function dispatch(c){
   const op=Number(c.split(',',1)[0].slice(5))
@@ -486,8 +478,29 @@ def stage(root,audit=False,native_catalog=None):
         common=once(common,'a.hideMiniChara=function(a){d.hideMiniChara();',
                     'a.hideMiniChara=function(a){clearTimeout(miniWait291);d.hideMiniChara();')
         p.write_text(common)
-    from cn_patrol7112 import stage_patrol7112
-    stage_patrol7112(d)
+    p=d/'js/patrol/PatrolResult.js'
+    patrol=p.read_text()
+    # Only arm on the start receipt. The original end/reward path owns settlement.
+    patrol=once(patrol,'h.showMultiMiniChara(this.sdCharaList);a.ready.hide()',r"""if(n==="start"){
+ var view=this;
+ this.exit29=setTimeout(function(){
+  if(p===view&&n==="start"&&a.location==="PatrolResult"&&location.hash.split("?")[0]==="#/PatrolResult")
+   view.removeView()
+ },4800)
+}
+h.showMultiMiniChara(this.sdCharaList);a.ready.hide()""")
+    patrol=once(patrol,'removeView:function(){h.hideMultiMiniChara();',r"""removeView:function(){
+if(this.closed29)return;
+this.closed29=true;clearTimeout(this.exit29);
+h.hideMultiMiniChara();""")
+    patrol=once(patrol,'l=n=null;p&&p.removeView();',"""if(p){clearTimeout(p.exit29);p.closed29=true;p.off();p.remove();p=null}
+l=n=null;""")
+    patrol=once(patrol,'a.patrolStartResponse=null;a.patrolEndResponse=null;window.isLocal',r"""a.patrolStartResponse=null;a.patrolEndResponse=null;
+if(n==="start"&&(!Array.isArray(l.userPatrolResultList)||!l.userPatrolResultList[0])){
+ location.replace("#/PatrolTop");return
+}
+window.isLocal""")
+    p.write_text(patrol)
     p=d/'js/view/chara/CharaImgView.js'
     p.write_text(once(p.read_text(),'this.$el.html(this.template({model:this.model.toJSON()}));',r"""var m=this.model.toJSON();
 m.displayCardId=m.displayCardId||m.cardId||m.card?.cardId;

@@ -91,7 +91,7 @@
     }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}
-    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311||op===432||op===433)&&++displayCount<=120)try{
+    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311)&&++displayCount<=120)try{
       handlers().mgTrace17.postMessage({kind:'display',op,sent})
     }catch(_){}
     return sent;

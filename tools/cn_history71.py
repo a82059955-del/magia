@@ -110,8 +110,6 @@ def verify_flow71(ipa, prefix):
         "js/_common/routes.js": ('c.onScreen716("PuellaHistoriaTop",serial716)',),
         "js/quest/QuestUtil.js": ("var archive7111=",),
         "js/quest/puellaHistoria/Top.js": ('opening716:"PuellaHistoriaTop"',),
-        "js/patrol/PatrolResult.js": ("watch7112:function(",),
-        "js/patrol/PatrolLumpResult.js": ("watch7112:function(",),
         "js/user/MyPage.js": ("announcePopup:function(b){if(f!==this||", "function home716()", "b=Array.isArray(b.storyIds)?b.storyIds.slice()", "nativeCallback.login715"),
         "js/event/tower/EventTowerTop.js": ("nativeCallback.tower715",),
         "js/event/dailytower/EventDailyTowerTop.js": ("actorKey717(d,z)", "showDialogue717(f.section,cnAtom)", "d.cnOfflineNaviList?d.cnOfflineNaviList.slice():", 'opening716:"EventDailyTowerTop"'),
