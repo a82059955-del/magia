@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Add a model provider to CN92's missing-story-sprite factory only."""
+"""Bind CN92's optional story model provider and stage the ADV adapters."""
 from hashlib import sha256
 from pathlib import Path
 from struct import pack_into, unpack_from
@@ -9,6 +9,7 @@ import sys
 from cn_battle_v68 import stage as previous
 from cn_draws60 import BASE, _branch
 from cn_layout66 import check_area
+from cn_story_cues7117 import STOP_SLOT, apply_story_cues
 
 SITE, SPRITE = 0x224ad8, 0x9b7ea0
 CODE, END, SLOT = 0x2300, 0x2318, 0x1203060
@@ -41,12 +42,13 @@ def apply(image):
         cmd, size = unpack_from('<II', image, off)
         if cmd == 25:
             name, vm, length, _, disk, _, prot = unpack_from('<16s4Q2I', image, off+8)
-            if name.rstrip(b'\0') == b'__DATA' and prot == 3 and vm+disk <= BASE+SLOT <= vm+length-8:
+            # Both optional callbacks must be in unoccupied zero-fill space.
+            if name.rstrip(b'\0') == b'__DATA' and prot == 3 and vm+disk <= BASE+SLOT < BASE+STOP_SLOT <= vm+length-8:
                 slot = True
             for p in range(off+72, off+size, 80):
                 address, span = unpack_from('<QQ', image, p+32)
-                if address < BASE+SLOT+8 and address+span > BASE+SLOT:
-                    raise ValueError('Occupied story model slot')
+                if address < BASE+STOP_SLOT+8 and address+span > BASE+SLOT:
+                    raise ValueError('Occupied story callback slot')
         off += size
     if not slot or unpack_from('<I', image, SITE)[0] != _branch(SITE, SPRITE, True):
         raise ValueError('Unexpected story model provider layout')
@@ -67,7 +69,6 @@ def stage(game):
     from cn_viewport7113 import apply_frame
     from cn_story_text7114 import apply_story_text
     from cn_story_items7116 import apply_story_items
-    from cn_story_cues7117 import apply_story_cues
     from cn_opening7117 import apply_opening
     apply(image)
     apply_frame(image)

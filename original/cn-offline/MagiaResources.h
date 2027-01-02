@@ -117,6 +117,7 @@ static inline int mgGlassRules712(const char *path){
 }
 static inline int mgWebImage27(const char *path){
     if(!mgResourceAllowed(path))return 0;
+    if(!strcmp(path,"resource/image_native/scene/event/evt_raid_anime0.png"))return 1;
     if(mgGlassRules712(path)||
        !strcmp(path,"resource/image_native/effect/story/bg_mirror_battle0.png")||
        !strcmp(path,"resource/image_native/effect/story/boss_mirror_battle0.png")||

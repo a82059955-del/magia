@@ -117,6 +117,10 @@ def stage_pages(web):
     from cn_group_guide7116 import stage_group_guide7116
     stage_character7116(web)
     stage_group_guide7116(web)
+    from cn_result_pages62 import stage_retry7118
+    stage_retry7118(web)
+    from cn_shop7118 import stage_shop7118
+    stage_shop7118(web)
 
 
 def main():

@@ -162,7 +162,10 @@ def stage_map715(web):
         if len(matches) != 1 or body.count('a.content.append(root)') != 1:
             raise ValueError('unexpected archive lifecycle ' + name)
         pos = matches[0]
-        head = body[:pos.start()]
+        # Like the CN view's K(), replace the previous page's global
+        # stylesheet. The Android archive installs CSS below root, leaving
+        # MyPage's #globalBackBtn{display:none} in #headStyle otherwise.
+        head = once(body[:pos.start()], 'a.setGlobalView();', 'a.setStyle(T + U);a.setGlobalView();')
         if name in ('openRumorsFirst', 'openRumorsReplay'):
             marker = 'function ret(){if(dead)return;'
             if head.count(marker) != 1:

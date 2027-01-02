@@ -2,6 +2,7 @@
 """Apply the Android 1.8.9 Daily Tower UI rules to the same Web46/48 code."""
 from hashlib import sha256
 from pathlib import Path
+import re
 
 from cn_web_v17 import once
 
@@ -47,7 +48,8 @@ def _template(source, web):
     # Keep the quantity binding, shopId guard and alternate routes intact.
     items = json.loads((web / 'js/libs/itemList.json').read_bytes())
     names = {row['itemCode']: row['name'] for row in items}
-    labels = {str(i): names['EVENT_DAILYTOWER_%d_EXCHANGE_1' % i] for i in _TEXT_IDS}
+    labels = {match[1]: name for key, name in names.items()
+              if (match := re.fullmatch(r'EVENT_DAILYTOWER_(\d+)_EXCHANGE_1', key))}
     logo = '<img src="/magica/resource/image_web/event/dailytower/<%= eventId %>/logo.png" alt="">'
     # The original Puella button is a Japanese wordmark baked into a PNG.
     # Use the same small gold control as Help/Archive with the CN title
@@ -79,11 +81,10 @@ def _template(source, web):
         #EventDailyTower #puellaHistoriaTopBtn {margin-left:18px}
     </style><div id='eventLogo'>""")
     image = '<img class="shopItemImg" src="/magica/resource/image_web/item/event/event_dailytower_<%= eventId %>_exchange_1.png">'
-    coin = ('<% var coin715=' + json.dumps(labels, ensure_ascii=False) + '[eventId];'
-            'if(coin715 && model.eventMaster.cnOfflineTextHeader){ %>'
-            '<span class="shopItemImg c_gold" style="display:flex;align-items:center;justify-content:center;'
-            'text-align:center;font-size:15px;line-height:19px"><%- coin715 %></span>'
-            '<% }else{ %>' + image + '<% } %>')
+    # The header flag describes logos, not item art. Always let the
+    # installed coin image load. Use the official item name only on error.
+    coin = ('<% var coin715=' + json.dumps(labels, ensure_ascii=False) + '[eventId]; %>' +
+            image.replace('src=', 'data-cn-missing-label="<%- coin715 || "" %>" src='))
     return once(source, image, coin)
 
 

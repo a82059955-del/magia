@@ -6,7 +6,7 @@ from collections import Counter
 import json
 import re
 from pathlib import Path
-from struct import pack, unpack, unpack_from
+from struct import pack, pack_into, unpack, unpack_from
 import sys
 from zipfile import ZipFile
 
@@ -14,10 +14,12 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 from unicorn.arm64_const import (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
                                  UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5,
                                  UC_ARM64_REG_X6, UC_ARM64_REG_X19, UC_ARM64_REG_X21,
-                                 UC_ARM64_REG_X22, UC_ARM64_REG_X27, UC_ARM64_REG_SP,
+                                 UC_ARM64_REG_X22, UC_ARM64_REG_X23, UC_ARM64_REG_X27,
+                                 UC_ARM64_REG_X29, UC_ARM64_REG_SP,
                                  UC_ARM64_REG_PC, UC_ARM64_REG_LR)
 import cn_story719
 from cn_story_cues7117 import (TURN, FILTER, ACTOR, NEXT, CODE, END, TURN_KEYS,
+                               GROUP, SIMPLE, STOPS, PARSE, STOP_SLOT,
                                ACTOR_HINTS, _inline, apply_story_cues)
 
 BASE, WORK = 0x100000000, 0x101300000
@@ -109,13 +111,15 @@ def check_parser(image, original=False):
                0xce5228, 0xb3ecc, 0x225ad0, 0x151bd0, 0x151d50, 0x26e19c):
         cpu.hook_add(UC_HOOK_CODE, external, begin=BASE+op, end=BASE+op)
 
-    def parse(key, actor, value=CUE):
+    def parse(key, actor, value=CUE, by_ref=False):
         commands.clear()
         freed.clear()
         src = member + 0x200
         cpu.mem_write(src, value.encode()+b'\0')
-        raw = _inline(key.encode()) + (pack('<QQ6xH', len(value), src, 0x405)
-                                       if value else pack('<22xH', 3))
+        if by_ref:
+            cpu.mem_write(src+0x80, key.encode()+b'\0')
+        name = pack('<QQ6xH', len(key), src+0x80, 0x405) if by_ref else _inline(key.encode())
+        raw = name + (pack('<QQ6xH', len(value), src, 0x405) if value else pack('<22xH', 3))
         cpu.mem_write(member, raw)
         cpu.mem_write(member + 0x100, b'0' + bytes(22)+b'\1')
         write(UC_ARM64_REG_SP, stack)
@@ -168,11 +172,46 @@ def check_parser(image, original=False):
             dispatch(actor)
         assert parse('voiceFullStop', actor)[::4] == (b'voiceFullStop', CUE.encode())
         dispatch(actor, stop=True)
+    # Same two non-owning RapidJSON strings as the auto-stop adapter.
+    assert parse('voiceFullStop', False, by_ref=True) == (b'voiceFullStop', 5, 63, 1, CUE.encode())
+    dispatch(False, stop=True)
     assert parse('slideOut', True, '') == parse('effect', True, 'fadeout')
     for alias, (target, bit) in TURN_KEYS.items():
         if bit == 10 and alias.startswith(('textAv', 'nameAv')):
             assert parse(alias, False, 'hello') == parse(target, False, 'hello')
     print('ARM64 actor, sound, stop, exit, command ownership and return paths passed')
+
+
+def check_turn_boundary(image):
+    cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    cpu.mem_map(BASE, WORK + 0x10000 - BASE)
+    cpu.mem_write(BASE, bytes(image[:0x1b0000]))
+    group, rows, fields, frame, callback = (WORK+i for i in (0x100, 0x200, 0x400, 0x800, 0x1000))
+    cpu.mem_write(group + 0x20, pack('<Q', rows))
+    cpu.mem_write(frame - 0x90, pack('<Q', group))
+    for i in range(3):
+        cpu.mem_write(rows+24*i, pack('<QQ6xH', 2, fields+96*i, 3))
+    for site, branch in ((GROUP, 0x97f9a82a), (SIMPLE, 0x97f9a325)):
+        assert unpack_from('<I', image, site)[0] == branch
+        for i in range(3):
+            for j in (0, 1):
+                for provider in (0, callback):
+                    cpu.mem_write(BASE+STOP_SLOT, pack('<Q', provider))
+                    args = {UC_ARM64_REG_X0: WORK, UC_ARM64_REG_X1: fields+96*i+48*j,
+                            UC_ARM64_REG_X2: frame-0xa0, UC_ARM64_REG_X23: i,
+                            UC_ARM64_REG_X22: group if site == GROUP else 0,
+                            UC_ARM64_REG_X29: frame, UC_ARM64_REG_SP: WORK+0xf000}
+                    for reg, value in args.items():
+                        cpu.reg_write(reg, value)
+                    use = provider and i and not j
+                    dest = callback if use else BASE+PARSE
+                    cpu.emu_start(BASE+site, dest, count=20)
+                    assert cpu.reg_read(UC_ARM64_REG_PC) == dest
+                    assert cpu.reg_read(UC_ARM64_REG_LR) == BASE+site+4
+                    assert all(cpu.reg_read(reg) == value for reg, value in args.items())
+                    if use:
+                        assert cpu.reg_read(UC_ARM64_REG_X3) == rows+24*(i-1)
+    print('ARM64 grouped/simple ADV, first member, group boundary and absent provider passed')
 
 
 def check_lookup(image):
@@ -237,7 +276,7 @@ def check_audio_paths(image):
 
 def check_guards(image):
     raw = bytearray(image)
-    for address in (TURN, FILTER, ACTOR, CODE, END-1):
+    for address in (TURN, FILTER, ACTOR, CODE, GROUP, SIMPLE, STOPS, END-1, 0x2f607c, 0x273a08):
         raw[address] ^= 1
         try:
             apply_story_cues(raw)
@@ -246,6 +285,29 @@ def check_guards(image):
         else:
             raise AssertionError(hex(address))
         raw[address] ^= 1
+
+    # The callback follows the existing model slot in the CN92 __DATA
+    # zero-fill tail. Leave the first slot usable and reject either a
+    # truncated segment or a section covering only the second slot.
+    raw = cn_story719.previous(image)
+    pos = 32
+    for _ in range(unpack_from('<I', raw, 16)[0]):
+        cmd, size = unpack_from('<II', raw, pos)
+        if cmd == 25 and raw[pos+8:pos+24].rstrip(b'\0') == b'__DATA':
+            break
+        pos += size
+    else:
+        raise AssertionError('Missing CN92 data segment')
+    vm = unpack_from('<Q', raw, pos+24)[0]
+    for field, value in ((pos+32, BASE+STOP_SLOT-vm), (pos+size-80+32, BASE+STOP_SLOT)):
+        test = bytearray(raw)
+        pack_into('<Q', test, field, value)
+        try:
+            cn_story719.apply(test)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Unsafe ADV callback slot accepted')
 
 
 def check_scripts(path, voices=()):
@@ -288,13 +350,16 @@ def check_scripts(path, voices=()):
             for rows in groups.values():
                 if not isinstance(rows, list):
                     continue
-                for turn in rows:
+                for index, turn in enumerate(rows):
                     if not isinstance(turn, dict):
                         continue
+                    auto = 0
                     for holder in [turn, *(turn.get('chara') or [])]:
                         if not isinstance(holder, dict) or 'voiceFullAuto' not in holder:
                             continue
                         assert 'voiceFull' not in holder
+                        assert index+1 < len(rows) and rows[index+1]
+                        auto += 1
                         cue = holder['voiceFullAuto']
                         assert cue.startswith('fullvoice/section_')
                         if cue in split:
@@ -315,9 +380,12 @@ def check_scripts(path, voices=()):
                         counts['pack'] += relative in physical
                         if stem.startswith('102303-'):
                             assert match and (not voices or relative in physical)
+                    counts['turns'] += bool(auto)
+                    counts['ensemble'] += auto > 1
     assert len([k for k in scripts if k.startswith('102303-')]) == 23
     assert scripts['102303-10_riRcZ'] == 10 and scripts['101101-1'] == 0
     assert (counts['actor'], counts['turn'], counts['stop']) == (46316, 3790, 622), counts
+    assert (counts['turns'], counts['ensemble']) == (50018, 75), counts
     assert split_calls == set(split)
     if voices:
         for cue, (_, speakers) in split.items():
@@ -335,6 +403,7 @@ if __name__ == '__main__':
     check_guards(original)
     check_parser(original, True)
     staged = cn_story719.stage(original)
+    check_turn_boundary(staged)
     check_parser(staged)
     check_lookup(staged)
     check_audio_paths(staged)

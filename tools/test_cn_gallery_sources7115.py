@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Check CN92's standalone gallery separately from the injected game gallery.
 
-python3 tools/test_cn_gallery_sources7115.py CN92.ipa cn_scenario_update.zip WEB
+python3 tools/test_cn_gallery_sources7115.py CN92.ipa cn_scenario_update.zip WEB [ANDROID_1_8_9.apk]
 WEB is the staged offline-web/www/magica directory.
 """
 from collections import defaultdict
@@ -13,7 +13,7 @@ import re
 import sys
 from zipfile import ZipFile
 
-from audit_cn_captions7114 import table
+from audit_cn_captions7114 import audit, table
 from cn_caption_data7114 import EXTRA, episode_pairs
 
 
@@ -85,6 +85,28 @@ def episodes(scenario_zip, web):
         print('Gallery captions verified against story frames', len(seen), 'plus 322023-6')
 
 
+def android_refs(apk, web):
+    # The editor lists cue IDs even for lines without a caption. Check all
+    # exact matches, including alternate speaker records. Never import text
+    # from the editor or interpret its frame references as a transcript.
+    missing = audit(web, gallery='full')
+    with ZipFile(apk) as z:
+        refs = json.loads(z.read('assets/magia/story-studio/story-editor/voice-refs.json'))
+    found = set()
+    for chunks in refs['rows'].values():
+        for chunk in chunks:
+            for row in chunk.splitlines():
+                fields = row.split('\t')
+                if fields[0] not in missing:
+                    continue
+                assert len(fields) == 5 and not fields[2].strip() and not fields[4].strip(), fields[0]
+                found.add(fields[0])
+    assert found == missing, sorted(missing - found)[:10]
+    print('Android editor references without caption fields', len(found))
+
+
 if __name__ == '__main__':
     standalone(Path(sys.argv[1]))
     episodes(Path(sys.argv[2]), Path(sys.argv[3]))
+    if len(sys.argv) == 5:
+        android_refs(Path(sys.argv[4]), Path(sys.argv[3]))

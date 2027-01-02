@@ -19,6 +19,10 @@ BRIDGE = """
   let revision='',step=0
   window.webkit={messageHandlers:{
     gameCommand:{postMessage(cmd){
+      if(trace.media && location.hash==='#/EventAccomplishTop'){
+        if(cmd.startsWith('game:410,'))trace.media.push(JSON.parse(cmd.slice(9)).filename)
+        if(cmd.startsWith('game:100,'))trace.media.push(cmd.slice(9))
+      }
       if(cmd.startsWith('game:261,')){
         trace.stories.push(JSON.parse(cmd.slice(9)).storyId)
         setTimeout(()=>$('#commandDiv').trigger('nativeCallback',[{isSkipped:false}]),0)
@@ -30,6 +34,7 @@ BRIDGE = """
       if(b.kind==='exception21')trace.errors.push([b.file,b.line,b.col,b.type])
     }},
     magiaPacks:{async postMessage(b){
+      if(trace.media && b.key==='23' && b.op==='background')return 1
       if(b.key!=='33')return 0
       if(b.op==='get')return db.get(b.slot)||''
       if(b.op==='legacy')return {}
@@ -53,6 +58,18 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 96
 
 
+def check_media7118(page, period):
+    # Inspect the actual commands sent to the bridge on this visit, not
+    # just the image file or the previous route's pending resource check.
+    page.wait_for_function('qa715.media.some(name=>name.endsWith(".ExportJson")||name.endsWith(".jpg"))')
+    media = page.evaluate('qa715.media')
+    assert not any('undefined' in name for name in media), media
+    if period == 1027:
+        assert 'web_ev_1027_14051.ExportJson' in media and 'bgm05_event08' in media, media
+        assert page.locator('.shopLinkBtn.offlineAccomplishDisabledLink:not([data-href])').count() == 1
+        assert page.evaluate("require('ajaxControl').getPageJson().offlineAccomplishSelection.shop") is False
+
+
 def result716(page, launch, hit):
     """Act as the CN host for 5027011, then use the actual web result buttons."""
     assert launch['resultUrl'] == '/magica/index.html#/QuestResult'
@@ -67,6 +84,7 @@ def result716(page, launch, hit):
       return reply.body.webData.userQuestBattleResultList[0].questBattleId
     }""", launch['questId'])
     assert opened == 5027011
+    page.evaluate('qa715.media=[]')
     page.wait_for_selector('#QuestBackground', state='attached')
     page.wait_for_function("require('backboneCommon').playSection?.section?.questType==='ACCOMPLISH'")
     # Native completion first delivers the receipt, then opens the requested
@@ -89,6 +107,7 @@ def result716(page, launch, hit):
     page.wait_for_function("location.hash==='#/EventAccomplishTop'")
     page.wait_for_selector('.quest.canPlay .touchObj', state='attached')
     assert page.evaluate("require('ajaxControl').getPageJson().offlineAccomplishSelection.battleQuestId") == 5027012
+    check_media7118(page, 1027)
     trace = page.evaluate('qa715')
     assert trace['api'].count(['/magica/api/page/QuestResult', 200]) == 1
     assert trace['api'].count(['/magica/api/page/EventAccomplishTop', 200]) == 2
@@ -108,6 +127,7 @@ def visit(browser, origin, period, result=False):
     page.wait_for_timeout(550)
     page.evaluate("""()=>{
       addEventListener('error',e=>{if(e.error)qa715.errors.push(String(e.error))},true)
+      qa715.media=[]
       location.hash='#/EventAccomplishTop'
     }""")
 
@@ -122,6 +142,7 @@ def visit(browser, origin, period, result=False):
     try:
         page.wait_for_selector('.quest.canPlay .touchObj', state='attached')
         page.wait_for_timeout(600)
+        check_media7118(page, period)
         hit('#schedulePopBtn')
         page.wait_for_selector('.rewardPopup #popScrollOuter .scrollIndicator', state='attached')
         if period == 1027:

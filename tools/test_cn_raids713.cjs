@@ -170,6 +170,40 @@ async function run(id,key){
   assert.equal(g.checkPreparation().canAbandon,true)
   assert.equal(g.bindRaid713(app,reply),false)
   const report=reports(id,ref,native.body)
+  // Real CN92 envelopes have no failedType or explicit battle ID.
+  // Branch from the paid snapshot so no test can consume the next attempt.
+  for(const wipe of [false,true]){
+    const exit=game(null,x.data),early=exit.ctx,markers=[]
+    early.__mgStory18=(phase,name)=>markers.push(name)
+    early.location.hash='#/QuestBackground'
+    assert(early.__mgResumeQuest32(rec.id))
+    early.__mgBackground47(model(rec.userId,q,early))
+    await early.__mgReady46()
+    assert.equal(JSON.parse(await read(exit)).status,200)
+    const failed={...JSON.parse(reports(id,ref,native.body,0)),userQuestBattleResultId:'',
+      result:'FAILED',totalTurn:1,totalWave:1,killNum:0,waveList:[{totalDamage:0,mostDamage:0}]}
+    // The Nanoha objective additionally requires a per-instance ledger.
+    if(id===1096)failed.enemyList=native.body.waveList[0].enemyList.map(
+      ({enemyKey,hpStart})=>({enemyKey,hpRemain:hpStart}))
+    if(wipe){
+      failed.deadNum=failed.playerList.length
+      failed.rateHp=0
+      for(const row of failed.playerList)row.hpRemain=0
+    }
+    const submit=body=>early.__mgBattleAPI(api+'result/send',JSON.stringify({param:JSON.stringify(body)}))
+    if(id===1122&&!wipe){
+      assert.equal(JSON.parse(await submit({...failed,failedType:'INVALID'})).status,409)
+      assert(exit.snapshot().battleSession)
+    }
+    const [one,two]=await Promise.all([submit(failed),submit(failed)])
+    assert.equal(one,two)
+    const reply=JSON.parse(one)
+    assert.equal(reply.status,200,id+' FAILED '+reply.body.errorCode)
+    assert(markers.includes('271_failed7118_'+(wipe?'GAMEOVER':'RETIRE')))
+    assert.equal(reply.body.userQuestBattleResultList[0].questBattleStatus,'FAILED')
+    assert(!exit.snapshot().battleSession)
+    assert(!exit.snapshot().state.userQuestBattleList.some(v=>v.questBattleId===q.questBattleId&&v.cleared))
+  }
   // Recreate the WK context and both empty Backbone collections. The
   // service alone returning the same waves missed the cold-start defect.
   {

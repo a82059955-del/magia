@@ -120,6 +120,13 @@ static BOOL config251(int dir,int src,int bundle,NSString *name,NSMutableOrdered
         if(![items isKindOfClass:NSArray.class])return NO;
         for(NSDictionary *item in items){
             NSString *file=[item isKindOfClass:NSDictionary.class]?item[@"name"]:nil;
+            // The SD export lists a literal editor label for a trigger
+            // with no keyframe. Never use it as a file path. Keep all
+            // named dependencies, including effects shared across outfits.
+            if(deferred&&[group[@"keyframe"] isEqual:@""]&&[file isEqual:@"トリガー.vfxb"]){
+                [deferred addObject:file];
+                continue;
+            }
             // This literal placeholder is part of both published configs.
             // Do not pass a wildcard to a file operation or edit the config.
             if(deferred&&[name isEqual:@"mini_710300_l.vfxj"]&&
@@ -177,7 +184,10 @@ static NSArray *prepareForm34(int parent,int bundle,NSString *ident,BOOL enemy,B
     int dir=mg221child(parent,mini?"anime":"gacha"),src=mg221child(parent,mini?"anime_v2":"gacha_v2");
     NSString *prefix=mini?@"resource/image_native/mini/anime/":@"resource/image_native/scene/gacha/";
     NSMutableOrderedSet *effects=[NSMutableOrderedSet orderedSet];
-    NSMutableOrderedSet *deferred=mini&&battle?[NSMutableOrderedSet orderedSet]:nil;
+    // Command 430/431 and battle share SPFXArmature::parseConfigFile.
+    // An absent numbered mini effect must not discard the entire actor or
+    // prevent the remaining real programs from reaching the CN probe.
+    NSMutableOrderedSet *deferred=mini?[NSMutableOrderedSet orderedSet]:nil;
     NSMutableArray *paths=[NSMutableArray array];
     NSArray *configs=mini?@[[NSString stringWithFormat:@"mini_%@_%@%@.vfxj",ident,tag,enemy?@"l":@"r"]]:
         @[@"Gacha_ef00.vfxj",@"Gacha_ef01.vfxj",@"Gacha_ef02.vfxj",@"Gacha_ef03.vfxj",

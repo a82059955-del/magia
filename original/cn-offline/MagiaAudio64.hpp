@@ -108,6 +108,50 @@ inline Scene context(const void *scene) noexcept {
     result.wave=value(312);result.turn=value(328);result.rapid=value(600);
     return result;
 }
+// Same live onCloseDisc point and list layout as Mirror60::recordOrders.
+// Copy scalar values on the scene thread only. The reader never holds a
+// Qb ticket or unit, and a frame has no sound label to preserve.
+struct Orders7118 {
+    int count=0,charge=0;
+    struct Disc { int type=0,actor=0,donor=0; } disc[3];
+};
+static_assert(sizeof(Orders7118)<=sizeof(Event::name));
+inline bool captureOrders7118(Event& event,const void *scene) noexcept {
+    if(!scene||event.kind!=Frame||event.scene.state!=14||event.scene.turn<=0)return false;
+    if(readField<unsigned char>(scene,153))return false; // menu paused before onCommand
+    using Obj=const void *;
+    const auto ptr=readField<Obj>;
+    const auto val=readField<int>;
+    Obj ui=ptr(scene,104),model=ptr(scene,72),tm=ptr(scene,96);
+    if(!ui||val(ui,112)!=14||!model||!tm)return false;
+    Obj camp=ptr(model,48);
+    if(!camp||ptr(model,504)!=camp)return false;
+    const auto count=readField<size_t>(tm,32);
+    if(!count||count>3)return false;
+    const auto id=[&](Obj unit){
+        if(!unit)return 0;
+        Obj end=static_cast<const unsigned char*>(camp)+32;
+        Obj node=ptr(camp,40);
+        for(unsigned i=0;i<9&&node&&node!=end;++i,node=ptr(node,8))
+            if(ptr(node,16)==unit)return val(unit,16);
+        return -1;
+    };
+    Orders7118 o;
+    o.count=int(count);o.charge=val(camp,236);
+    Obj end=static_cast<const unsigned char*>(tm)+16;
+    Obj node=ptr(tm,24);
+    for(size_t i=0;i<count;++i,node=ptr(node,8)){
+        if(!node||node==end)return false;
+        Obj t=ptr(node,16);
+        if(!t||(val(t,8)!=1&&val(t,8)!=2))return false;
+        auto& d=o.disc[i];
+        d={val(t,72),id(ptr(t,24)),id(ptr(t,40))};
+        if(d.actor<=0||d.donor<0||d.type<1||d.type>8)return false;
+    }
+    if(node!=end)return false;
+    std::memcpy(event.name,&o,sizeof o);
+    return true;
+}
 inline const char *category(unsigned kind) {
     switch(kind){
         case Music:return "bgm";
@@ -257,6 +301,15 @@ public:
             if(e.scene.wave!=scene.wave||e.scene.turn!=scene.turn||e.scene.rapid!=scene.rapid)
                 log("audio_frame64",true,"at=%llu battle=%u frame=%u wave=%d turn=%d rapid=%d used=%d free=%d",
                     stamp(e.ms),match,frame,e.scene.wave,e.scene.turn,e.scene.rapid,e.counts.used,e.counts.free);
+            if(e.scene.state==14&&e.name[0]){
+                Orders7118 o;
+                std::memcpy(&o,e.name,sizeof o);
+                for(int i=0;i<o.count&&i<3;++i){
+                    const auto& d=o.disc[i];
+                    log("disc7118",true,"at=%llu battle=%u frame=%u wave=%d turn=%d chargeStart=%d order=%d type=%d actor=%d donor=%d",
+                        stamp(e.ms),match,frame,e.scene.wave,e.scene.turn,o.charge,i+1,d.type,d.actor,d.donor);
+                }
+            }
             scene=e.scene;
             return;
         }

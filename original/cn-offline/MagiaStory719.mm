@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Only called from the missing-model branch of CN92's story sprite factory.
+// CN92 missing-model provider and next-turn ADV voice handling.
 // Keep the native node, layering, camera, effects, pause and lifetime rules.
 #define GLES_SILENCE_DEPRECATION 1
 #import <UIKit/UIKit.h>
@@ -396,6 +396,17 @@ static void voice(void *self,const std::string& cue,bool play){
 }
 static void playVoice(void *self,const std::string& cue){voice(self,cue,true);}
 static void stopVoice(void *self,const std::string& cue){voice(self,cue,false);}
+
+// The native parser's third argument is a caller-owned indirect shared_ptr.
+// Reuse it while CN92 is building this turn, before prioritySort. Stops then
+// follow the game's own command queue on manual advance and AUTO alike.
+static void firstMember(void *parser,const void *member,void *turn,const void *previous){
+    auto parse=native<void(*)(void *,const void *,void *)>(0x19be60);
+    parse(parser,member,turn);
+    storyAutoStops(previous,hasVoice,[=](const StoryStringRef *stop){
+        parse(parser,stop,turn);
+    });
+}
 static void param(void *self,const std::string& name,float value){
     if(auto a=find(self)){
         NSString *key=[NSString stringWithUTF8String:name.c_str()];
@@ -451,6 +462,11 @@ static void bindStory(){
     if(!image||std::memcmp((const char *)image+0xc50,uuid,sizeof uuid)||
        field<uint32_t>(image,0x224ad8)!=0x97f7760a||field<uintptr_t>(image,0x1203060))return;
     base=reinterpret_cast<uintptr_t>(image);
+    if(field<uint32_t>(image,0x199358)==0x97f9a82a&&
+       field<uint32_t>(image,0x19a774)==0x97f9a325&&!field<uintptr_t>(image,0x1203068)){
+        auto callback=&firstMember;
+        std::memcpy(native<void *>(0x1203068),&callback,sizeof callback);
+    }
     std::memcpy(methods,native<const void *>(0xf9a0a8),sizeof methods);
     auto slots=methods+2;
     if(slots[5]!=base+0x2251c8||slots[6]!=base+0x225274||

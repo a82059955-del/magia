@@ -1146,7 +1146,7 @@
     }
     home46();
   };
-  function resultBody38(body,current,metrics){
+  function resultBody38(body,current,metrics,mirror){
     let report=JSON.parse(body);
     const id=current.userQuestBattleResultId;
     // Some CN sends wrap the complete native receipt in one JSON value.
@@ -1171,13 +1171,22 @@
     const rows=report.playerList;
     const same=roster38&&roster38.epoch===epoch37&&roster38.id===id;
     if(explicit&&(!same||!Array.isArray(rows)))return body;
-    if(!explicit&&(!roster38||roster38.epoch!==epoch37||roster38.id!==id||
-       !['SUCCESSFUL','FAILED'].includes(report.result)||!Array.isArray(report.waveList)||
-       !Array.isArray(rows)||!rows.length||rows.length!==roster38.players.length||
-       new Set(rows.map(r=>r.pos)).size!==rows.length||
-       !rows.every(r=>Number.isInteger(r.pos)&&Number.isInteger(r.cardId)&&
-        roster38.players.some(p=>p.pos===r.pos&&p.cardId===r.cardId&&p.hp===r.hp))))
-      throw Error('unbound result');
+    const bound=same&&['SUCCESSFUL','FAILED'].includes(report.result)&&Array.isArray(report.waveList)&&
+      Array.isArray(rows)&&rows.length>0&&rows.length===roster38.players.length&&
+      new Set(rows.map(r=>r?.pos)).size===rows.length&&
+      rows.every(r=>Number.isInteger(r?.pos)&&Number.isInteger(r.cardId)&&
+        roster38.players.some(p=>p.pos===r.pos&&p.cardId===r.cardId&&p.hp===r.hp));
+    if(!explicit&&!bound)throw Error('unbound result');
+    // CN92 serializes FAILED without Android's failedType. finishType is
+    // the finishing attack, not a reason. Only classify the current full
+    // roster: a menu exit can leave survivors, a wipe cannot. Keep explicit
+    // reasons, scores and the original service's settlement checks intact.
+    // Mirrors compares the original envelope when a result is replayed.
+    if(!mirror&&bound&&report.result==='FAILED'&&!('failedType' in report)&&
+       rows.every(r=>Number.isSafeInteger(r.hpRemain)&&r.hpRemain>=0&&r.hpRemain<=r.hp)){
+      report.failedType=rows.some(r=>r.hpRemain>0)?'RETIRE':'GAMEOVER';
+      window.__mgStory18?.('loaded','271_failed7118_'+report.failedType,rows.length);
+    }
     // These two immutable coefficients come from the original quest snapshot.
     // Native receipts can omit or round them. Never replace a combat outcome.
     for(const row of rows){
@@ -1277,7 +1286,7 @@
       if(mirror&&current.preparationOnly)throw Error('mirror not started');
       let bound;
       const metrics={};
-      try{bound=resultBody38(body,current,metrics)}catch(e){
+      try{bound=resultBody38(body,current,metrics,mirror)}catch(e){
         window.__mgStory18?.('failed','271_unbound38',0);throw e;
       }
       return submit32(path,bound,current,metrics);

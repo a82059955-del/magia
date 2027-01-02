@@ -68,8 +68,10 @@ for(const row of towers){
   assert.equal(view.el['aria-label'],d.name.replace(/^Puella Historia /,'魔法少女史记 ')+' 5/29为止')
   assert.match(img.style.cssText,/pointer-events:none/)
   assert.match(view.el.style.cssText,/top:calc\(100% - 240px\).*height:51px/)
-  assert(!html.includes('event_dailytower_'+row.id+'_exchange_1.png'))
- }else assert(html.includes('event_dailytower_'+row.id+'_exchange_1.png'))
+ }
+ assert(html.includes('event_dailytower_'+row.id+'_exchange_1.png'))
+ if(row.id===1191)assert(html.includes('data-cn-missing-label="酥油茶"'))
+ if([1164,1191].includes(row.id))assert(!html.includes('#/ShopTop/'))
  if(d.shopId)assert(html.includes('#/ShopTop/'+d.shopId))
  assert(!html.includes('ShopTop/undefined'))
  if(d.cnOfflineSequentialSchedule){

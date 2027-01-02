@@ -134,7 +134,30 @@ static void scene(){
     auto s=context(scene);
     assert(s.state==7&&s.wave==2&&s.turn==3&&s.rapid==1);
 }
+static void orders7118(){
+    unsigned char scene[160]={},model[616]={},ui[120]={},camp[240]={},tm[40]={};
+    unsigned char donor[24]={},actor[24]={},n1[24]={},n2[24]={},n3[24]={},ticket[96]={};
+    put(scene,104,ui+0);put(scene,72,model+0);put(scene,96,tm+0);
+    put(model,48,camp+0);put(model,504,camp+0);put(camp,236,2);
+    put(camp,40,n1+0);put(n1,16,donor+0);put(n1,8,n2+0);put(n2,16,actor+0);put(n2,8,camp+32);
+    put(donor,16,1010);put(actor,16,1001);
+    put(tm,32,size_t(1));put(tm,24,n3+0);put(n3,16,ticket+0);put(n3,8,tm+16);
+    put(ticket,8,1);put(ticket,72,5);put(ticket,24,actor+0);put(ticket,40,donor+0);
+    auto e=make(Frame,10);e.scene={0,2,2,14};
+    assert(!captureOrders7118(e,scene));
+    put(ui,112,14);
+    scene[153]=1;assert(!captureOrders7118(e,scene));
+    scene[153]=0;assert(captureOrders7118(e,scene));
+    put(ticket,40,actor+0);put(ticket,24,donor+0);put(ticket,72,1);
+    Tracker log{logLine,false};log.accept(e);
+    assert(captureOrders7118(e,scene));log.accept(e);
+    expect({"disc7118 ok","chargeStart=2","type=5 actor=1001 donor=1010"});
+    expect({"disc7118 ok","type=1 actor=1010 donor=1001"});
+    put(ticket,40,n1+0);
+    assert(!captureOrders7118(e,scene));
+}
 int main(){
+    orders7118();
     scene();pressure();interleave();concurrent();
     std::puts("V64 audio: pressure, carry, release, frames, interleaving, queue gaps and concurrency passed");
 }

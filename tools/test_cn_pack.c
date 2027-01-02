@@ -129,6 +129,9 @@ int main(void) {
     assert(!unlinkat(base,"resource",AT_REMOVEDIR));
     unlinkat(base,"link",0); unlinkat(base,"dir",0); unlinkat(base,"sample",0);
     assert(mgWebImage27("resource/image_native/bg/story/bg_adv_21251.jpg"));
+    assert(mgWebImage27("resource/image_native/scene/event/evt_raid_anime0.png"));
+    assert(!mgWebImage27("resource/image_native/scene/event/evt_raid_anime1.png"));
+    assert(!mgWebImage27("resource/image_native/scene/event/evt_raid_anime0.plist"));
     assert(!mgWebImage27("resource/image_native/mini/anime/file.png"));
     assert(!mgWebImage27("resource/image_web/../../test.png"));
     assert(!mgWebImage27("resource/image_web/user.js"));

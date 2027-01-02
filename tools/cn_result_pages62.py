@@ -307,3 +307,53 @@ def stage_result_pages62(web):
             raise ValueError(name+': '+str(exc)) from exc
     for path, source in changed.items():
         path.write_text(source, encoding='utf8')
+
+
+def stage_retry7118(web):
+    """Reserve retry space before the experience, chest and item animations."""
+    html = web / 'template/quest/QuestResult.html'
+    css = web / 'css/quest/QuestResult.css'
+    source = css.read_text(encoding='utf8')
+    view = (web / 'js/view/quest/QuestResultView.js').read_text(encoding='utf8')
+    if ('canRetry:this.canRetry' not in view or 'items7118' in source
+            or source.count('width:150px;height:86px;position:absolute;top:-29px;') < 1
+            or '#QuestResult #ResultWrap .ResultPopup{' not in source):
+        raise ValueError('Changed CN retry geometry')
+    # #itemResult is a fixed sibling of #ResultWrap, not a child of the
+    # popup. Their vertical offsets must change together, including iScroll.
+    # The native list wraps at seven and starts scrolling after fourteen.
+    template = _once(html.read_text(encoding='utf8'), '<div id="QuestResult">',
+        '<div id="QuestResult" class="<% if(getItems.length<=7){ %>singleRow7118<% } %>'
+        '<% if(!missionReward && (!master || !master.length)){ %> noMissions7118<% } %>">')
+    template = _once(template, '<div class="resultMarkOver win">',
+                     '<div class="resultHead7118"><div class="resultMarkOver win">')
+    popup = '<div class="ResultPopup commonFrame1 anim">'
+    template = _once(template, popup, '</div>' + popup)
+    # Drive layout with the view's actual transitions, including event gauges.
+    js = web / 'js/view/quest/QuestResultView.js'
+    for op, flag in (('removeClass', 'addClass'), ('addClass', 'removeClass')):
+        anchor = f'a.{op}(a.doc.getElementById("itemWrap"),"off")'
+        view = _once(view, anchor, anchor + f';a.{flag}(a.doc.getElementById("QuestResult"),"items7118")')
+    # Leave experience and gauge pages alone. With no mission row, center the
+    # panel higher. With one row, recover the unused second row above totals.
+    # On short screens the full second row needs 52px of additional clearance.
+    source += '''
+#QuestResult #retryWrap{bottom:18px;background:none}
+#QuestResult.items7118 #ResultWrap #missionItemList{top:30px}
+#QuestResult #retryWrap #questLoopBtn .b_screen,
+#QuestResult #retryWrap #questRetryBtn .b_screen{margin:14px auto 15px}
+#QuestResult.items7118{--lift7118:0px}
+#QuestResult.items7118.noMissions7118{--lift7118:36px}
+#QuestResult.items7118 #ResultWrap .ResultPopup{bottom:calc(44px + var(--lift7118))}
+#QuestResult.items7118.singleRow7118 #ResultWrap .ResultPopup{height:266px;bottom:calc(118px + var(--lift7118))}
+#QuestResult.items7118 #itemResult{top:calc(50% - 18px - var(--lift7118))}
+#QuestResult.items7118.singleRow7118 #itemResult{height:112px}
+#QuestResult.items7118 #itemResult.canScroll{top:calc(50% - 2px - var(--lift7118))}
+@media (max-height:679px){
+  #QuestResult.items7118:not(.singleRow7118){--lift7118:52px}
+  #QuestResult.items7118:not(.singleRow7118) .resultHead7118{transform-origin:50% 0;transform:scale(.72)}
+}
+'''
+    html.write_text(template, encoding='utf8')
+    css.write_text(source, encoding='utf8')
+    js.write_text(view, encoding='utf8')

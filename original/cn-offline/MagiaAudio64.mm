@@ -41,6 +41,7 @@ static void capture(unsigned kind,void *object,const void *label,uint32_t id) no
     e.kind=kind;e.id=id;
     if(kind==Frame){
         e.scene=context(object);
+        captureOrders7118(e,object);
     }else{
         e.player=reinterpret_cast<uintptr_t>(object);
         e.thread=reinterpret_cast<uintptr_t>(pthread_self());
@@ -62,7 +63,7 @@ static void capture(unsigned kind,void *object,const void *label,uint32_t id) no
     r->queue.send(e);
     // Coalescing wakeups only. No synchronous I/O, locks, Objective-C
     // messaging or calls into the player from the sound callback.
-    if(kind==Frame?(++r->frames%12==0):kind>=Returned&&kind!=Check)
+    if(kind==Frame?(++r->frames%12==0||e.name[0]):kind>=Returned&&kind!=Check)
         dispatch_source_merge_data(r->reader,1);
 }
 }

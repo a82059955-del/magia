@@ -141,6 +141,42 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
     world.style.backgroundSize = '50% 100%,50% 100%';
     world.style.backgroundRepeat = 'no-repeat';
   }
+  // The CN base 02 pack's evt_raid_anime0.plist defines the common point
+  // frames. Use just those sprites, never the map or cast of another event.
+  // Leave the existing small CN buttons in place until the atlas decodes.
+  const atlas = new Image();
+  atlas.onload = () => {
+    if (atlas.naturalWidth === 2048 && atlas.naturalHeight === 2048) {
+      world.style.setProperty('--pin-atlas','url("' + atlas.src + '")');
+      world.classList.add('pinAtlas715');
+    }
+  };
+  atlas.src = '/magica/resource/image_native/scene/event/evt_raid_anime0.png';
+  const points = {
+    // evt_raid_point_*: width, height, x, y, gray x, gray y
+    normal:[74,74,655,1394,154,1941], story:[104,86,731,1394,837,1394],
+    challenge:[104,86,1050,938,48,1941], boss:[130,120,872,1117,395,1680]
+  };
+  function skin(pin, type, locked, xy, placed) {
+    const rect = points[type], i = locked ? 4 : 2;
+    const [w,h] = rect;
+    pin.style.setProperty('--pin-w', w + 'px');
+    pin.style.setProperty('--pin-h', h + 'px');
+    pin.style.setProperty('--pin-pos', -rect[i] + 'px ' + -rect[i+1] + 'px');
+    // Fit the native hit areas between measured neighbours. Do not move
+    // a marker or infer the position of a missing one.
+    const item = {x:xy.x,y:xy.y,w,h,pin,fit:1};
+    for (const p of placed) {
+      const fit = Math.max(2*Math.abs(p.x-xy.x)/(w+p.w),2*Math.abs(p.y-xy.y)/(h+p.h));
+      if (fit > 0 && fit < 1) {
+        p.fit = Math.min(p.fit,fit);
+        item.fit = Math.min(item.fit,fit);
+        p.pin.style.setProperty('--pin-fit',p.fit);
+        pin.style.setProperty('--pin-fit',item.fit);
+      }
+    }
+    placed.push(item);
+  }
   function place(x,y) {
     frame.scrollLeft = x * zoom + pad - frame.clientWidth/2;
     frame.scrollTop = y * zoom + pad - frame.clientHeight/2;
@@ -157,6 +193,52 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
     if (center && focus) place(focus.x,focus.y);
     else place(x,y);
   }
+  // backboneCommon cancels document touchmove. The regular CN raid passes
+  // drags to the native map. Archived routes own a scrollable map instead.
+  // Keep the stock tap threshold, including a drag that returns to its pin.
+  function bindPan(el) {
+    let start;
+    function down(event) {
+      const touches = event.touches;
+      if (touches.length !== 1) {
+        start = {moved:true};
+        return;
+      }
+      const touch = touches[0], rect = el.getBoundingClientRect();
+      start = {id:touch.identifier, x:touch.clientX, y:touch.clientY,
+        left:el.scrollLeft, top:el.scrollTop,
+        sx:el.clientWidth/rect.width, sy:el.clientHeight/rect.height};
+    }
+    function move(event) {
+      if (!start) return;
+      if (event.cancelable) event.preventDefault();
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || touch.identifier !== start.id) {
+        start = {moved:true};
+        return;
+      }
+      const dx = start.x - touch.clientX, dy = start.y - touch.clientY;
+      if (!start.moved && Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
+      start.moved = true;
+      el.scrollLeft = start.left + dx * start.sx;
+      el.scrollTop = start.top + dy * start.sy;
+    }
+    function up(event) {
+      if (start?.moved && event.cancelable) event.preventDefault();
+      if (!event.touches.length || event.type === 'touchcancel') start = null;
+    }
+    el.addEventListener('touchstart', down, {passive:true});
+    el.addEventListener('touchmove', move, {passive:false});
+    el.addEventListener('touchend', up, {passive:false});
+    el.addEventListener('touchcancel', up);
+    return () => {
+      el.removeEventListener('touchstart', down);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', up);
+      el.removeEventListener('touchcancel', up);
+    };
+  }
+  const stopMapPan = bindPan(frame), stopListPan = bindPan(items);
   function toggleList(open) {
     showingList = open || !focus;
     list.hidden = !showingList;
@@ -215,7 +297,7 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
         root.querySelector('.bellCanvas svg,.r1101world svg,.r1065world svg,.chart .world svg');
       if (line) world.appendChild(line.cloneNode(true));
     }
-    const groupRows = new Map();
+    const groupRows = new Map(), placed = [];
     let target = null;
     buttons.forEach(b => {
       const k = key(b), section = defs && defs[k];
@@ -231,9 +313,10 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
         items.appendChild(row);
       }
       const kind = section && section.k;
-      const cls = (b.dataset.lock ? 'sb_gold_02' :
-        kind === 'BOSS' || /首领|BOSS/.test(label) ? 'sb_gold_01' :
-        kind === 'CHALLENGE' ? 'sb_gold_02' : 'sb_pink') + ' TE';
+      const boss = kind === 'BOSS' || /首领|BOSS/.test(label);
+      const challenge = kind === 'CHALLENGE' || /^C–/.test(label);
+      const cls = (b.dataset.lock ? 'sb_gold_02' : boss ? 'sb_gold_01' :
+        challenge ? 'sb_gold_02' : 'sb_pink') + ' TE';
       const button = proxy(b,label,cls);
       button.dataset.area715 = k;
       row.appendChild(button);
@@ -243,6 +326,9 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
       pin.dataset.area715 = k;
       pin.style.left = xy.x + 'px';
       pin.style.top = xy.y + 'px';
+      const large = section?.type === 'LARGE' || rumors && kind === 'AREA';
+      skin(pin, boss ? 'boss' : challenge ? 'challenge' : large ? 'story' : 'normal',
+           !!b.dataset.lock, xy, placed);
       world.appendChild(pin);
       const item = {key:k,x:xy.x,y:xy.y};
       if (!focus || k === last) focus = item;
@@ -337,6 +423,9 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   const raf = requestAnimationFrame(recenter);
   return {disconnect:function(){
     observer.disconnect();
+    atlas.onload = null;
+    stopMapPan();
+    stopListPan();
     if (headerObserver) headerObserver.disconnect();
     if (resize) resize.disconnect();
     cancelAnimationFrame(raf);
@@ -350,12 +439,14 @@ const raidMapCss715 = `
 .raid715 #EventSingleRaidTop #archiveBtn.linkBtn{pointer-events:auto}
 .raidHeader7112>.rback{display:none!important}
 .raid715 .list715 .preview7112{position:absolute;right:16px;top:3px;width:112px}
-.raid715 #EventSingleRaidTop #mapWrap{inset:0;width:100%;height:100%;padding:0;overflow:auto;pointer-events:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.raid715 #EventSingleRaidTop #mapWrap{inset:0;width:100%;height:100%;padding:0;overflow:auto;pointer-events:auto;touch-action:none;overscroll-behavior:contain}
 .raid715 #mapWrap::-webkit-scrollbar,.raid715 .rows715::-webkit-scrollbar{display:none}
 .raid715 .terrain715{overflow:hidden;position:relative}
 .raid715 .world715{position:absolute;left:0;top:0;transform-origin:0 0}
 .raid715 .world715 svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .raid715 .world715 .pin715{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;min-width:82px;font-size:16px}
+.raid715 .pinAtlas715 .pin715{display:flex;align-items:center;justify-content:center;padding:0;min-width:0;width:var(--pin-w);height:var(--pin-h);background:var(--pin-atlas) var(--pin-pos) no-repeat;color:white;text-shadow:0 1px 2px #26192f,0 -1px 2px #26192f;transform:translate(-50%,-50%) scale(var(--pin-fit,1))}
+.raid715 .pinAtlas715 .pin715:before,.raid715 .pinAtlas715 .pin715:after{display:none}
 .raid715 #EventSingleRaidTop #areaCompleteNum{z-index:101}
 .raid715 #EventSingleRaidTop #bottomWrap #eventLogo.title715{width:260px;height:80px}
 .raid715 #EventSingleRaidTop #bottomWrap #eventLogo.title715 img{object-fit:contain}
@@ -365,7 +456,7 @@ const raidMapCss715 = `
 .raid715 .raidNav715 [role=button]{margin-left:8px}
 .raid715 .home715{left:15px}
 .raid715 .list715{position:absolute;top:20%;height:63%;width:68%;left:16%;pointer-events:auto;z-index:1001}
-.raid715 .rows715{position:absolute;inset:40px 20px 18px;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.raid715 .rows715{position:absolute;inset:40px 20px 18px;overflow-y:auto;touch-action:none}
 .raid715 .group715 p,.raid715 .group715 [role=button]{margin:4px}
 .raid715 .hint715{position:absolute;bottom:72px;width:62%;left:19%;text-align:center;font-size:16px;text-shadow:0 0 4px #24152b,0 0 4px #24152b;z-index:1002}
 `;

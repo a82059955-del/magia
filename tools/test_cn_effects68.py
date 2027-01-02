@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import re
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -132,7 +133,7 @@ def corpus(lib, stack, defer, apk, mini, quest, full, patch):
     sources = {}
     for path in (mini, quest, full, patch, apk):
         archive = stack.enter_context(ZipFile(path))
-        if path == patch:
+        if path == patch and 'cn_js_delta_v2.zip' in archive.namelist():
             archive = stack.enter_context(ZipFile(BytesIO(archive.read('cn_js_delta_v2.zip'))))
         for n in archive.namelist():
             key = n.partition('/resource/image_native/')[2]
@@ -162,6 +163,7 @@ def corpus(lib, stack, defer, apk, mini, quest, full, patch):
     assert stretch == {'mini_105300_m_r_ef00.vfxb': 3, 'mini_301300_d_r_ef00.vfxb': 1}
     print(len(complete), 'assembled containers, Stretch records converted to native Mass:', dict(stretch), flush=True)
     configs = retained = mixed = affected = 0
+    gallery = set()
     missing = Counter()
     for key in sources:
         if not key.startswith('mini/anime_v2/') or not key.endswith('.vfxj'):
@@ -182,11 +184,28 @@ def corpus(lib, stack, defer, apk, mini, quest, full, patch):
                     assert defer(name) or (key.endswith('/mini_710300_l.vfxj') and
                                            name == 'mini_******_l_ef03.vfxb'), (key, name)
                     absent.append(name)
+        # Non-battle mini requests also prepare every listed effect,
+        # including references that have no active animation keyframe.
+        if re.fullmatch(r'mini/anime_v2/mini_[0-9]{6}_r\.vfxj', key):
+            deps = {e['name'] for g in groups for e in g.get('ef_list', [])}
+            if 'トリガー.vfxb' in deps:
+                assert all(g.get('keyframe') == '' for g in groups for e in g.get('ef_list', [])
+                           if e['name'] == 'トリガー.vfxb')
+                assert good
+                gallery.add(Path(key).stem)
+                deps.remove('トリガー.vfxb')
+            if deps - good:
+                assert good and all(defer(n) for n in deps - good), (key, deps - good)
+                gallery.add(Path(key).stem)
+            if key.endswith('/mini_301201_r.vfxj'):
+                assert 'mini_301201_r_ef03.vfxb' in good and 'mini_301201_r_ef00.vfxb' in deps - good
         if absent:
             missing.update(absent)
             retained += len(good)
             mixed += bool(good)
             affected += 1
+    assert {'mini_301201_r', 'mini_103250_r', 'mini_103251_r'} <= gallery
+    print(len(gallery), 'ordinary mini models keep their real programs with missing siblings')
     assert (configs, len(missing), sum(missing.values()), affected, mixed, retained) == (1320, 93, 409, 101, 100, 378)
     print(configs, 'configurations,', affected, 'with native fallback,', mixed,
           'with available siblings,', retained, 'independent dependencies')
