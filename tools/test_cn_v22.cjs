@@ -6,37 +6,58 @@ assert(!engine.includes('ios-probe-menu')&&!js.includes('离线工具'))
 assert(!scene.includes('movieNeedPack')&&scene.includes('op:"opening"'))
 assert(engine.includes('MG33_SLOTS')&&!engine.includes('drawTime21'))
 assert(!engine.includes('MG21_UPSTREAM_188'))
-function draw(mode){
- let callback,timeout,listener,restores=0,dispatches=0,popped=0
+async function draw(mode){
+ let callback,restores=0,dispatches=0,popped=0
+ const timers=new Map(),events={},phases=[]
+ async function fire(ms){
+   const fn=timers.get(ms)
+   assert(fn,mode+' expected timer '+ms)
+   timers.delete(ms);fn()
+   await new Promise(resolve=>setImmediate(resolve))
+ }
  const location={href:'#/GachaAnimation'},obj={gachaResultJson:{tips:{},id:1}}
  const div={on(name,f){callback=f},off(){callback=null}}
  const ctx={webkit:{messageHandlers:{magiaPacks:{postMessage(m){
-   assert.equal(m.op,'gacha')
-   return {then(fn){if(mode!=='slow')fn(mode==='absent'?0:1)}}
- }}}},location,$:()=>div,addEventListener(k,f){listener=f},removeEventListener(){listener=null},
-  setTimeout(f,ms){if(ms===500)f();else timeout=f},clearTimeout(){timeout=null},
+   if(m.op==='gacha')return mode==='slow'?new Promise(()=>{}):Promise.resolve(mode==='absent'?0:1)
+   assert.equal(m.op,'gachaState551')
+   phases.push(m.phase)
+   return mode==='timeout'&&m.phase===1?new Promise(()=>{}):Promise.resolve(1)
+ }}}},location,$:()=>div,addEventListener(k,f){events[k]=f},removeEventListener(k){delete events[k]},
+  setTimeout(f,ms){timers.set(ms,f);return ms},clearTimeout(ms){timers.delete(ms)},
   gameCommand(c){dispatches++;assert.match(c,/^game:231,/);return mode!=='missing'},
   define(_,factory){factory(null,null,obj,null,{setWebView(v){if(v)restores++},endGachaAnimation(){popped++}}).init()}}
  ctx.window=ctx
  vm.runInNewContext(read('js/gacha/GachaAnimation.js'),ctx)
+ await fire(500)
  const late=callback
  if(mode==='absent'||mode==='slow'){
-   if(mode==='slow')timeout()
+   if(mode==='slow')await fire(30000)
    assert.equal(dispatches,0);assert.equal(popped,0);assert.equal(restores,1)
+   assert.deepEqual(phases,[6])
    assert.equal(location.href,'#/GachaResult');return
  }
  callback({},'unrelated');assert.equal(restores,0)
  if(mode==='ok')callback({},'GachaResult')
- else if(mode==='leave'){location.href='#/MyPage';listener()}
- else timeout()
+ else if(mode==='leave'){location.href='#/MyPage';events.hashchange()}
+ else if(mode==='missing')await fire(0)
+ else{
+   await fire(700)
+   for(let i=0;i<4;i++){
+     await fire(i?30000:15000)
+     assert.equal(restores,0)
+     await fire(5000)
+   }
+   assert.deepEqual(phases,[0,1,1,1,1,5])
+ }
  late({},'GachaResult')
  assert.equal(dispatches,1);assert.equal(restores,1);assert.equal(popped,mode==='ok'||mode==='missing'?0:1)
  assert.equal(location.href,mode==='leave'?'#/MyPage':'#/GachaResult')
 }
-for(const m of ['ok','missing','timeout','leave','absent','slow'])draw(m)
+Promise.all(['ok','missing','timeout','leave','absent','slow'].map(draw))
+ .then(()=>console.log('Draw callbacks, late responses and layer probes passed')).catch(e=>{console.error(e);process.exitCode=1})
 const slots=new Map()
 global.window=global;global.document={cookie:''}
-window.webkit={messageHandlers:{magiaSaves:{postMessage:async({op,slot,value})=>op==='read'?slots.get(slot)||'':slots.set(slot,value)}}}
+window.__mgIO33=async(op,slot,value)=>op==='read'?slots.get(slot)||'':slots.set(slot,value)
 window.mg97={saved(){},failed(){},response(){}}
 const src=engine.split('async function run(){')[0]
 const api=Function('return '+src+'return {setupGame,S:require("./session"),P:require("./profiles"),decode,personal:require("./personalization")}})()')()
@@ -72,7 +93,7 @@ const ctx={location:{origin:'http://127.0.0.1:8982',pathname:'/magica/index.html
 ctx.window=ctx
 vm.createContext(ctx)
 vm.runInContext(fs.readFileSync(__dirname+'/../original/cn-offline/MagiaWebBoot.js','utf8'),ctx)
-vm.runInContext(js.slice(js.indexOf('/* MG20_DISPLAY */'),js.indexOf('function gameCommand(c)'))+';window.cmd=mgDisplay20',ctx)
+vm.runInContext(js.slice(js.indexOf('const mgCharacter38='),js.indexOf('function gameCommand(c)'))+';window.cmd=mgDisplay20',ctx)
 assert(ctx.cmd('game:470,{"memoriaIdList":[1]}'))
 ctx.webkit.messageHandlers.magiaPacks={postMessage:async m=>m.op==='mini'?1:0}
 ;(async()=>{
@@ -86,10 +107,18 @@ ctx.webkit.messageHandlers.magiaPacks={postMessage:async m=>m.op==='mini'?1:0}
  ctx.setTimeout=(f,ms)=>{timers.set(ms,f);return ms}
  ctx.clearTimeout=ms=>timers.delete(ms)
  ctx.gameCommand=c=>sent.push(c);ctx.removeEventListener=()=>{}
+ let owner,callbacks=0
+ const div={on:(k,f)=>owner=f,one(){},triggerHandler:()=>owner(),off:()=>owner=null}
+ ctx.jQuery=()=>div
+ ctx.nativeCallback=()=>callbacks++
  assert(ctx.mgMedia21('game:353,resource/movie/other/op_movie3.usm'))
  assert.equal(sent.at(-1),'game:351,resource/movie/other/op_movie3.usm')
- await timers.get(4000)();await timers.get(3000)()
- assert.deepEqual(sent.slice(-2),['game:352','game:400,true'])
+ const before=sent.length
+ await timers.get(4000)();assert.equal(callbacks,0)
+ await timers.get(3000)()
+ // Both probes found the movie layer gone. Never pop a second layer.
+ assert.deepEqual(sent.slice(before),['game:400,true'])
+ assert.equal(callbacks,1);assert.equal(owner,null)
 })().catch(e=>{console.error(e);process.exitCode=1})
 assert(ctx.__mgDisplay20('game:351,resource/movie/other/op_movie3.usm'))
 assert(!ctx.__mgDisplay20('game:351,resource/movie/../bad.usm'))
@@ -104,32 +133,36 @@ vm.runInNewContext(fix,{setTimeout:f=>f(),getComputedStyle:x=>x,a:{doc:{querySel
 assert.deepEqual(seen.map(x=>x[0]),['0','0','0'])
 assert.deepEqual(seen[1],['0','opacity','1'])
 
-// Exercise the exact staged chapter animation recovery without unhiding locked rows.
-const chapter=read('js/view/quest/QuestChapterListPartsView.js')
-const code=chapter.slice(chapter.indexOf('if(21===Number(this.model.chapterId)'),chapter.indexOf('},titleTapFunc:'))
-for(const unlocked of [false,true]){
- const props={}
- const view={model:{chapterId:21},el:{isConnected:true,classList:{contains:k=>k==='open'}},
-  sectionList:{querySelector:()=>unlocked,style:{setProperty:(k,v)=>props[k]=v}}}
- Function('setTimeout','getComputedStyle',code).call(view,f=>f(),()=>({opacity:'0'}))
- assert.equal(props.opacity,unlocked?'1':undefined)
+// Neither an absent animation nor a pause on its first frame may hide an open chapter.
+for(const view of ['MainQuest','SubQuest']){
+ const css=read('css/quest/'+view+'.css')
+ assert(css.includes('.chapter.open .sectionList{opacity:1;-webkit-animation:.2s quest_list_show;display:block}'))
+ assert(css.includes('@-webkit-keyframes quest_list_show{0%{-webkit-transform:translate(20px)'))
+ assert(css.includes('.chapter .sectionList{display:none}'))
+ assert(css.includes('.section.off{display:none}'))
 }
 ;(async()=>{
  const talk=read('talk/talk.js')
  const show=talk.slice(talk.indexOf('function show(line,'),talk.indexOf('function fromGame('))
- const key='vo_char_1001_00_01', node={style:{},isConnected:true,remove(){}}
- let delay
- const mock={document:{createElement:()=>node},ctx:{host:()=>({append(){}})},performance:{now:()=>0},
-  setTimeout:(_,ms)=>delay=ms,clearTimeout(){},gallery:false,mgVoice:{inspect:()=>({current:key})},cue:{voice:key},
-  webkit:{messageHandlers:{magiaPacks:{postMessage:()=>12500}}}}
+ const key='vo_char_1001_00_01'
+ let delay,requested
+ const mock={document:{body:{append(){}},documentElement:{clientWidth:1024,clientHeight:576},
+   createElement:()=>({style:{},dataset:{},isConnected:true,replaceChildren(){},append(){},remove(){}}),
+   querySelectorAll:()=>[],getElementById:()=>null},performance:{now:()=>0},
+  location:{hash:'#/MyPage'},addEventListener(){},mgLines:{[key]:'台词'},
+  setTimeout:(_,ms)=>delay=ms,clearTimeout(){},gallery:false,cue:{voice:key},
+  webkit:{messageHandlers:{magiaPacks:{postMessage:m=>{requested=m.cue;return 12500}}}}}
  mock.window=mock
- vm.runInNewContext('let timer;'+show+';show("台词",cue.voice)',mock)
+ vm.createContext(mock)
+ vm.runInContext(js.slice(js.indexOf('const mgCharacter38='),js.indexOf('const mgDisplay20=')),mock)
+ vm.runInContext('let timer;'+show+';show("台词",cue.voice)',mock)
  await new Promise(r=>setImmediate(r))
- assert.equal(delay,13150)
- console.log('Chapter 21 and voice duration tests passed')
+ assert.equal(requested,key)
+ assert.equal(delay,12950) // Active home renderer holds for voice length + 450ms.
+ console.log('Main/sub chapter visibility and voice duration tests passed')
 })().catch(e=>{console.error(e);process.exitCode=1})
 
-// Run the staged recovery UI with a delayed WebView body and a runner present.
+// Run the staged recovery UI with a delayed WebView body and the native resume bridge.
 async function recovery22(mode){
  const handlers={},actions=[],timers=[],panels=[]
  let row={userQuestBattleResultId:'saved',questBattleId:123,recoveryEpoch:0,preparationOnly:true}
@@ -140,7 +173,7 @@ async function recovery22(mode){
    remove(){app.g_popup_instance=null}
  }}
  const m={document,require:()=>app,gameCommand(){},addEventListener:(k,f)=>handlers[k]=f,setTimeout:f=>timers.push(f),location:{hash:'#/MyPage',replace:()=>actions.push('leave')},
-   mgQuestRuntime:{open:async()=>actions.push('run')},mgQuestRunner:()=>({}),resolveNativeBattle(){},
+   __mgResumeQuest32:id=>{actions.push('run '+id);return true},
    iosGame:{checkPreparation:()=>row,canCancelPreparation:r=>!!r?.preparationOnly,ordinaryPaid:r=>r&&!r.preparationOnly,
      cancelPreparation:id=>actions.push('cancel '+id),abandonPaid:(id,q,e,confirm)=>actions.push([id,q,e,confirm].join('/')),
      flush:async()=>actions.push('flush')}}
@@ -159,16 +192,17 @@ async function recovery22(mode){
    await pop.opts.decideBtnEvent()
  }
  if(mode==='paid'){
-   await click('退出本场');assert(!actions.length)
-   await click('确认退出本场');assert.deepEqual(actions,['saved/123/1/true','flush','leave'])
+   await click('放弃战斗');assert(!actions.length)
+   await click('确认放弃战斗');assert.deepEqual(actions,['saved/123/1/true','flush'])
  }else if(mode==='cancel'){
-   await click('放弃准备');await click('确认放弃准备');assert.deepEqual(actions,['cancel saved','flush','leave'])
+   await click('取消准备');assert(!actions.length)
+   await click('确认取消准备');assert.deepEqual(actions,['cancel saved','flush'])
  }else if(mode==='stale'){
    row={...row,userQuestBattleResultId:'new'}
    await click('继续战斗');assert(!actions.length)
  }else{
    await click('继续战斗');await new Promise(r=>setImmediate(r))
-   assert.deepEqual(actions,['run','flush','leave'])
+   assert.deepEqual(actions,['run saved'])
  }
 }
 Promise.all(['paid','cancel','stale','resume'].map(recovery22)).then(()=>console.log('Recovery choices and stale ID passed')).catch(e=>{console.error(e);process.exitCode=1})

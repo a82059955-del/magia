@@ -107,7 +107,12 @@ def check(root, source, update):
             out = root / 'split'
             omitted = stage51(app, index, out)
             staged = art.stage_assets715(web)
-            assert len(art.RERUN) == 13 and len(staged) == 2250 + 257
+            assert len(art.RERUN) == 19 and len(staged) == 2256 + 257
+            for n in range(1, 4):
+                for pattern in ('item/event/event_singleraid_1122_exchange_{}.png',
+                                'common/icon/event/icon_event_singleraid_1122_exchange_{}_f.png'):
+                    key = pattern.format(n)
+                    assert staged[IMAGE + key] == expected[key.replace('_1122_', '_1075_')]
             assert {IMAGE + k for k in NEWS} <= set(staged)
             if update:
                 # The old input cache must not mask a newly supplied update.

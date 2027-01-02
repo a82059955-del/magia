@@ -123,5 +123,37 @@ const flush=()=>new Promise(r=>setImmediate(r))
  c.cmd(squad);await flush();c.cmd('game:433');reply(1);await flush()
  assert.equal(sent.at(-1),'game:433')
  assert.equal(sent.filter(v=>v===squad).length,1)
+ const probes=[]
+ c.webkit.messageHandlers.magiaPacks.postMessage=async req=>{probes.push(req.op+':'+req.id);return req.id==='000000'?0:1}
+ const boss={index:1,id:'601100',x:320,y:220,scale:.4,fade:0,isReverse:true,animeList:['stance']}
+ const ally={...boss,index:2,id:'200100',x:730,isReverse:false}
+ const bossCommand='game:432,'+JSON.stringify([boss,ally])
+ const enemyCommand='game:620,'+JSON.stringify({enemyList:[1,3,5,8].map(pos=>({miniCharId:710500,pos,hp:4000,align:'FIRE'}))})
+ const deckCommand='game:600,[{"positionId":0,"miniCharId":305900,"isLeader":true}]'
+ loc.hash='#/RegularEventGroupBattleTop';events.hashchange()
+ c.cmd(bossCommand);c.cmd('game:432,'+JSON.stringify([{...boss,y:-20000}]))
+ await flush()
+ assert.deepEqual(probes,['enemyMini:601100','playerMini:200100'])
+ assert.equal(sent.at(-2),bossCommand);assert.equal(JSON.parse(sent.at(-1).slice(9))[0].y,-20000)
+ loc.hash='#/EventAccomplishEnemyDetail';events.hashchange()
+ assert.equal(sent.at(-1),'game:433')
+ c.cmd(enemyCommand);await flush()
+ assert.equal(sent.at(-1),enemyCommand);assert.equal(probes.filter(k=>k==='enemyMini:710500').length,1)
+ c.cmd('game:621');assert.equal(sent.at(-1),'game:621')
+ c.cmd(enemyCommand);c.cmd('game:621');await flush()
+ assert.equal(sent.at(-1),'game:621')
+ for(const page of ['FormationQuest','EventAccomplishDeck','DeckFormation']){
+  loc.hash='#/'+page;events.hashchange();c.cmd(deckCommand);await flush()
+  assert.equal(sent.at(-1),deckCommand);assert.equal(probes.at(-1),'playerMini:305900')
+  loc.hash='#/MyPage';events.hashchange();assert.equal(sent.at(-1),'game:601')
+ }
+ assert(!c.cmd(enemyCommand));assert(!c.cmd(bossCommand))
+ loc.hash='#/RegularEventTop';events.hashchange()
+ c.cmd('game:432,'+JSON.stringify([boss,{...ally,id:'000000'}]));await flush()
+ assert.deepEqual(JSON.parse(sent.at(-1).slice(9)),[boss])
+ c.webkit.messageHandlers.magiaPacks.postMessage=()=>new Promise(r=>reply=r)
+ c.cmd('game:432,'+JSON.stringify([{...boss,id:'610100'}]));await flush()
+ loc.hash='#/MyPage';events.hashchange();reply(1);await flush()
+ assert.equal(sent.at(-1),'game:433')
  console.log('V29 stock home/shop, background order, branch, compose, stale replies and native mini/draw passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

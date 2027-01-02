@@ -27,7 +27,14 @@ def render(web, chromium=None):
           window.isBrowser = true;
           const app = {
             doc:document, content:$('#content'), tapBlock(){}, ready:{hide(){}}, setGlobalView(){},
-            itemSet(itemCode){return {itemCode,chestColor:'gold'}}, storage:{userQuestAdventureList:new Backbone.Collection()},
+            itemSet(itemCode){return {itemCode,chestColor:'gold'}}, storage:{
+              userQuestAdventureList:new Backbone.Collection(),
+              userItemList:new Backbone.Collection([
+                {itemId:'EVENT_SINGLERAID_1122_EXCHANGE_1',quantity:5},
+                {itemId:'EVENT_SINGLERAID_1122_EXCHANGE_2',quantity:1},
+                {itemId:'EVENT_SINGLERAID_1075_EXCHANGE_1',quantity:42}
+              ])
+            },
             removeBackHandler(){}, addBackHandler(fn){window.backFn=fn}
           };
           const command = new Proxy({
@@ -55,7 +62,15 @@ def render(web, chromium=None):
             'css/quest/QuestCommon.css']])
         page.add_script_tag(path=web / 'js/event/singleraid/EventSingleRaidTop.js')
         for event, payload in fixtures.items():
-            page.evaluate("p => {window.model=p;window.isBrowser=!p.offlineNanohaRerun;raid.init()}", payload)
+            # Capture the authored URLs before the reduced QA tree reports
+            # missing image files and activates the title / text fallback.
+            footer = page.evaluate("""p => {
+              window.model=p;window.isBrowser=!p.offlineNanohaRerun;raid.init();
+              const foot=document.querySelector('.raid715 #bottomWrap');
+              return Array.from(foot.querySelectorAll('.itemWrap'),el=>[
+                el.querySelector('img')?.getAttribute('src'),el.querySelector('.itemNum').textContent
+              ]);
+            }""", payload)
             page.wait_for_timeout(80)
             metrics = page.evaluate("""() => {
               const sel = s => document.querySelector(s);
@@ -77,6 +92,15 @@ def render(web, chromium=None):
             print(event, metrics, errors, flush=True)
             assert not errors and metrics['visible'] and metrics['rows'] == metrics['expected'], event
             assert not metrics['pins'] or metrics['reachable'], event
+            if event in ('1075', '1122', '1101'):
+                terrain = page.locator('.world715').evaluate('(el)=>el.style.backgroundImage')
+                prefix = '1101/reconstruction/terrain0' if event == '1101' else '1075/reconstruction/film_2019_'
+                assert all(prefix + str(i) + '.png' in terrain for i in range(2)), (event, terrain)
+                assert metrics['reachable'] and not page.locator('.list715').is_visible(), event
+            if event == '1122':
+                assert metrics['items'] == ['512201']
+                assert footer == [[f'/magica/resource/image_web/item/event/event_singleraid_1122_exchange_{i}.png', qty]
+                                  for i, qty in ((1, '×5'), (2, '×1'))], footer
             if metrics['rows']:
                 selector = '.pin715' if metrics['pins'] else '.group715 [data-area715]'
                 page.locator(selector).first.tap(timeout=2000)
@@ -84,6 +108,9 @@ def render(web, chromium=None):
                 if event == '1061':
                     assert metrics['items'] == ['506101']
                     assert page.locator('#EventSingleRaidSelect li[data-quest="5061011"]').count(), errors
+                if event == '1122':
+                    assert page.locator('#EventSingleRaidSelect li[data-quest="5122011"]').count() == 1
+                    assert not page.locator('#EventSingleRaidSelect li[data-quest="5075011"]').count()
                 page.evaluate("document.querySelector('.rback,.dbReturn,.foot button').click()")
                 page.wait_for_selector('#EventSingleRaidTop',timeout=2000)
             preview = '.preview7112' if event in ('1075', '1122') else '#archiveBtn'
@@ -93,6 +120,11 @@ def render(web, chromium=None):
             assert reviewed >= metrics['rows'] - page.locator('.rworld [data-lock]').count(), event
             if event == '1061':
                 assert reviewed == 53 and page.locator('.pin715').count() == 45
+            if event == '1122':
+                assert reviewed == 65 and page.locator('.pin715').count() == 46
+                for key in ('512201', '512202', '512261', '512271', '512273'):
+                    assert page.locator(f'.pin715[data-area715="{key}"]').count() == 1
+                assert not page.locator('.pin715[data-area715^="5075"]').count()
             page.evaluate("selector => document.querySelector(selector).click()", preview)
             page.wait_for_timeout(25)
             assert page.locator('.group715 [data-area715]').count() == metrics['rows'], event

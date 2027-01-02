@@ -64,7 +64,20 @@ ctx.mgTalk.pref.sub=false
 api.directCaption(kaede+25);assert(!view)
 ctx.mgTalk.pref.sub=true
 function go(route){ctx.location.hash='#/'+route;events.hashchange();assert(!view)}
+// Costume recordings must stay on their own bank on both routes.
+function christmas(x,center){
+  dispatch(311,{id:'305950',x,key:'idle'})
+  for(let i=24;i<=41;i++){
+    const voice='vo_char_3059_50_'+i
+    const cmd=dispatch(481,{voice})
+    assert.equal(cmd.voice,voice)
+    assert.equal(cmd.txtVisible,'false')
+    checkWeb(voice,center)
+  }
+}
+christmas(380,380)
 go('CharaCollection')
+christmas(250,180)
 const episodes=JSON.parse(fs.readFileSync(__dirname+'/cn_episode_voices7115.json','utf8'))
 const episodeKeys=[...Object.keys(episodes),'vo_char_2202_00_05']
 assert.equal(episodeKeys.length,84)
@@ -126,6 +139,27 @@ go('MyPage')
   api.show(missing,true)
   await new Promise(setImmediate)
   assert.equal(view.textContent,'同一录音')
+  // A readable, motion-only primary must not mask the installed caption.
+  // Test both priority orders and keep the current costume's pose.
+  for(const [bank,staged] of [['9996',true],['9995',false]]){
+    const id=bank+'50',key='vo_char_'+bank+'_50_24',paths=[]
+    ctx.mgGeneral42.push(id)
+    if(staged)ctx.mgGeneral50.add(id)
+    ctx.mgLines[key]=['','own',20]
+    ctx.advLoad=async path=>{
+      paths.push(path)
+      const first=path.includes('general42')===staged
+      const actors=first?[{voice:key,motion:20},{voice:key.replace('_50_','_00_'),textHome:'普通服'}]:
+        [{voice:key,textHome:'换装台词',motion:40},{voice:key.slice(0,-2)+'25',textHome:'第二句'}]
+      return {ok:true,json:async()=>({story:{group_1:[{chara:actors}]}})}
+    }
+    api.show(key,true);await new Promise(setImmediate)
+    assert.equal(view.textContent,'换装台词')
+    assert.equal(ctx.mgLines[key][1],'own');assert.equal(ctx.mgLines[key][2],20)
+    api.show(key.slice(0,-2)+'25',true);await new Promise(setImmediate)
+    assert.equal(view.textContent,'第二句')
+    assert.equal(paths.length,2);assert.notEqual(paths[0],paths[1])
+  }
   events.pagehide();assert(!view)
   console.log('Caption routes passed: native/overlay, both outfits, gallery direct & fullscreen, shop, event, late replies')
 })().catch(e=>{console.error(e);process.exitCode=1})

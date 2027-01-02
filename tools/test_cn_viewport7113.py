@@ -34,11 +34,44 @@ def run(web):
         origin = 'http://127.0.0.1:%s' % server.server_port
         browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
         try:
+            check_quest_lists(browser, web)
             for size,screen in [((764,430),(932,430)), ((667,375),(667,375)), ((1024,768),(1024,768))]:
                 check_page(browser, origin, size, screen)
         finally:
             browser.close()
             server.shutdown()
+
+
+def check_quest_lists(browser, web):
+    page = browser.new_page()
+    for name, root in [('MainQuest', 'QuestMap'), ('SubQuest', 'SubQuest')]:
+        css = (web / 'css/quest' / (name + '.css')).read_text(encoding='utf-8')
+        for part in ('', 'Season2'):
+            page.set_content(f"""<style>{css}</style><div id="{root}"><div id="content">
+                <div id="questListWrap{part}"><ul id="questList{part}">
+                <li class="chapter titleHide open"><ul class="sectionList">
+                <li class="section">1</li><li class="section off">2</li>
+                </ul></li></ul></div></div></div>""")
+            states = page.evaluate("""()=>{
+              const list=document.querySelector('.sectionList'), chapter=list.parentNode
+              const read=()=>[getComputedStyle(list).display, getComputedStyle(list).opacity,
+                              getComputedStyle(list.lastElementChild).display]
+              const [slide]=list.getAnimations()
+              slide.pause()
+              slide.currentTime=0
+              const paused=read()
+              slide.cancel()
+              const stopped=read()
+              chapter.classList.remove('open')
+              const closed=read()[0]
+              chapter.classList.remove('titleHide')
+              chapter.classList.add('open')
+              list.getAnimations().forEach(a=>a.finish())
+              return [paused,stopped,closed,read()]
+            }""")
+            visible = ['block', '1', 'none']
+            assert states == [visible, visible, 'none', visible], (name, part, states)
+    page.close()
 
 
 def check_page(browser, origin, size, screen):
@@ -127,8 +160,12 @@ def check_native(path):
     before = story.previous(game)
     story.apply(before)
     from cn_story_items7116 import apply_story_items
+    from cn_story_cues7117 import apply_story_cues
+    from cn_opening7117 import apply_opening
     apply_story_text(before)
     apply_story_items(before)
+    apply_story_cues(before)
+    apply_opening(before)
     staged = story.stage(game)
     assert before[:FRAME] == staged[:FRAME] and before[FRAME+4:] == staged[FRAME+4:]
     assert staged[FRAME:FRAME+4] == bytes.fromhex('e803679e')

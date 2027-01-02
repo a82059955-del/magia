@@ -32,7 +32,7 @@ def stage_character7116(web):
     # scrollSetX adds unscaled clientX deltas to the list transform. Resize
     # the frame and ten 80px slots in layout units and scale each icon, never
     # the moving list or its viewport. Fit the complete 1038x115 frame image.
-    css += """
+    tray = """
 #charaListWrap{width:1000px;right:12px;bottom:8px}
 #charaListWrap #charaList{left:0;width:100%;height:100%;background-size:100% 100%}
 #charaListWrap #charaList #charaListScrollWrap{left:18px;width:800px;padding-top:15px}
@@ -43,4 +43,26 @@ def stage_character7116(web):
 #charaListWrap .orderBtn{top:5px;right:14px;bottom:auto;transform-origin:right top;transform:scale(.90)}
 body.ios #charaListWrap .orderBtn.touch{transform:scale(.86)}
 """
-    path.write_text(css, encoding='utf8')
+    path.write_text(css + tray, encoding='utf8')
+
+    # The same CharaList is loaded without CharaCommon by team, quest,
+    # support and event decks. Keep their own open/close animation and
+    # 326-unit card height. The selected card's border ends at y=466 on
+    # a 576 stage. Leave space above the portraits for the 16px HP/MP gauge
+    # and below them for the 5px overhang of the party badges. Inset the
+    # first badge a bit farther so its corner clears the curved gold rim.
+    for name in ('formation/DeckFormation', 'formation/FormationQuest',
+                 'event/training/EventTrainingCharaSelect'):
+        path = web / 'css' / (name + '.css')
+        css = path.read_text(encoding='utf8')
+        if '#charaListWrap' not in css:
+            raise ValueError('Missing character tray in ' + name)
+        path.write_text(css + tray + """
+#charaListWrap{height:102px}
+#charaListWrap #charaList #charaListScrollWrap{height:100%;left:24px}
+body.ios #charaListWrap{transform:translateY(160px) translateZ(0)}
+body.ios #charaListWrap.open{transform:translateY(0) translateZ(0)}
+#charaListWrap #sortBtn{top:6px}
+#charaListWrap #sortPopup{bottom:6px}
+#charaListWrap .orderBtn{top:3px}
+""", encoding='utf8')

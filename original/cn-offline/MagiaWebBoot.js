@@ -91,7 +91,7 @@
     }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}
-    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311)&&++displayCount<=120)try{
+    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311||[432,433,600,601,620,621].includes(op))&&++displayCount<=120)try{
       handlers().mgTrace17.postMessage({kind:'display',op,sent})
     }catch(_){}
     return sent;
@@ -656,6 +656,10 @@
     const requests=new Map();
     function collect(unit,op){
       for(const [bit,key] of [[1,'miniCharId'],[2,'miniMagiaId'],[4,'miniDoppelId']]){
+        // 699999 is the invisible cell of a multi-tile enemy. 699900
+        // is its empty Magia slot, never the actual boss model. Do not
+        // request a fictitious skeleton or rewrite any combat fields.
+        if(op==='enemyMini'&&unit?.miniCharId===699999&&key==='miniMagiaId'&&unit[key]===699900)continue;
         const id=String(unit?.[key]);
         if(!/^[1-9][0-9]{5}$/.test(id))continue;
         const request=requests.get(op+id)||{key:'22',op,id,forms:0};

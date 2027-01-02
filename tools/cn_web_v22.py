@@ -386,20 +386,15 @@ def stage(root):
     p=base/'entry.js'
     s=once(p.read_text(encoding='utf8'),MEDIA,MOVIE)
     p.write_text(s,encoding='utf8')
-    # An already open chapter with a single playable section has no visible
-    # chapter heading to tap if the keyframe never runs in WKWebView.
-    patch('js/view/quest/QuestChapterListPartsView.js','this.sectionList.appendChild(g)',
-        '''this.sectionList.appendChild(g);
-if(21===Number(this.model.chapterId)&&this.el.classList.contains("open")){
- var list22=this.sectionList,chapter22=this.el;
- setTimeout(function(){
-  if(!chapter22.isConnected||!chapter22.classList.contains("open")||!list22.querySelector("li.section:not(.off)"))return;
-  if(getComputedStyle(list22).opacity==="0"){
-   list22.style.setProperty("animation","none","important");
-   list22.style.setProperty("opacity","1","important")
-  }
- },650)
-}''')
+    # MAIN and SUB auto-open the current chapter with its heading hidden.
+    # In WKWebView a cancelled/paused entrance left all rows transparent but
+    # tappable. Keep the slide, make visibility independent of its timeline
+    # and leave both the closed chapter and individual .off rows alone.
+    for css in ('css/quest/MainQuest.css', 'css/quest/SubQuest.css'):
+        patch(css,'.chapter.open .sectionList{opacity:0;-webkit-animation:.2s alternate forwards quest_list_show;display:block}',
+              '.chapter.open .sectionList{opacity:1;-webkit-animation:.2s quest_list_show;display:block}')
+        patch(css,'@-webkit-keyframes quest_list_show{0%{opacity:0;',
+              '@-webkit-keyframes quest_list_show{0%{')
     patch('talk/talk.js','function show(line){','function show(line,key22){')
     patch('talk/talk.js','if(pref.sub)show(phrase)','if(pref.sub)show(phrase,k)')
     patch('talk/talk.js',' timer=setTimeout(()=>el.remove(),duration)',""" const started=performance.now()

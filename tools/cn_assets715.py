@@ -29,6 +29,13 @@ PNG = b'\x89PNG\r\n\x1a\n'
 # CNOfflineFiles.rerunEventItemArt in 1.8.9. Only these exact image pairs
 # share art. An edition-specific file in the base or the web tree wins.
 RERUN = {
+    # Rumors in Disguise. The replay retains the same three item names and
+    # the same icons. Only the ledger IDs have changed. Prefer an installed
+    # edition-specific image, including on an incremental split.
+    **{pattern.format(1122, n): pattern.format(1075, n)
+       for n in (1, 2, 3)
+       for pattern in ('item/event/event_singleraid_{}_exchange_{}.png',
+                       'common/icon/event/icon_event_singleraid_{}_exchange_{}_f.png')},
     'event/dailytower/1117/event_pop.png': 'event/dailytower/1080/event_pop.png',
     'item/event/event_singleraid_1109_exchange_1.png': 'item/event/event_singleraid_1008_exchange_1.png',
     'common/icon/event/icon_event_dailytower_1117_exchange_1_f.png':

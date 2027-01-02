@@ -29,7 +29,8 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   const evt = (C.getPageJson().eventList || []).find(e => e.eventId === id) || data(stock.eventList, {eventId:id});
   const shop = evt && Number.isSafeInteger(evt.shopId) && evt.shopId > 0 ? evt.shopId : null;
   const complete = cap.points.filter(p => p && (p.state === '任务已达成' || p.done === true)).length;
-  const withLogo = [1008,1015,1023,1061,1063,1065,1072,1075,1096].includes(id);
+  const rumors = id === 1075 || id === 1122;
+  const withLogo = rumors || [1008,1015,1023,1061,1063,1065,1072,1096].includes(id);
   template.innerHTML = f.template(R)({
     eventMaster:{eventId:id, shopId:shop}, itemGaugeRatio:null,
     areaCompCount:complete, pointCount:defs ? Object.keys(defs).length : 0
@@ -39,10 +40,21 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   const frame = ui('#mapWrap');
   // Don't request nonexistent images while parsing. Some later events have
   // only the actual StoryCollection title and no CN shop / footer artwork.
-  if (!withLogo) {
-    ui('#bottomWrap .bg').remove();
+  function useTitle() {
+    ui('#bottomWrap .bg')?.remove();
     ui('#eventLogo img').src = '/magica/resource/image_web/event/singleraid/' + id + '/story_collection_title.png';
     ui('#eventLogo').classList.add('title715');
+  }
+  if (!withLogo) useTitle();
+  else {
+    const logo = ui('#eventLogo img');
+    logo.addEventListener('error', useTitle, {once:true});
+    // The rerun has a 552×54 archive strip but no square HUD logo or
+    // footer. Keep eventMaster, inventory, shop and story links on 1122.
+    if (id === 1122) {
+      logo.src = '/magica/resource/image_web/event/singleraid/1075/logo.png?s';
+      ui('#bottomWrap .bg').style.backgroundImage = 'url("/magica/resource/image_web/event/singleraid/1075/bg_footer.png")';
+    }
   }
   if (!shop) ui('.shopBtn').remove();
   top.querySelectorAll('.itemWrap').forEach(el => {
@@ -111,11 +123,24 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   terrain.appendChild(world);
   top.appendChild(list);
   let entries = [], previous = null, focus = null, showingList = false, zoom = 1;
+  const replayPoints = id === 1122 ? /* REPLAY_POINTS_7117 */{} : null;
   const size = {
     1061:[2048,4096], 1015:[1740,3429], 1075:[2560,1280], 1101:[4096,2048],
-    1065:[2600,1168], 1122:[1680,1260]
+    1065:[2600,1168], 1122:[2560,1280]
   }[id] || (tiled ? (id === 1123 ? [4096,2048] : [2048,4096]) : [1440,780]);
-  const pad = tiled ? 0 : 540;
+  const pad = tiled || rumors || id === 1101 ? 0 : 540;
+  // Project the captured terrain as well as the original clickable areas.
+  // A map can be repainted on every visit. Don't duplicate its image layers.
+  if (rumors) {
+    const base = '/magica/resource/image_web/event/singleraid/1075/reconstruction/film_2019_';
+    // The archive masks out the captured controls. Preserve its own backing
+    // colour in these gaps instead of leaking the active story background.
+    frame.style.backgroundColor = '#272b35';
+    world.style.backgroundImage = 'url("' + base + '0.png"),url("' + base + '1.png")';
+    world.style.backgroundPosition = 'left top,right top';
+    world.style.backgroundSize = '50% 100%,50% 100%';
+    world.style.backgroundRepeat = 'no-repeat';
+  }
   function place(x,y) {
     frame.scrollLeft = x * zoom + pad - frame.clientWidth/2;
     frame.scrollTop = y * zoom + pad - frame.clientHeight/2;
@@ -150,12 +175,12 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   control(plus,'放大',() => scale(zoom+0.25));
   control(minus,'缩小',() => scale(zoom-0.25));
   control(reset,'定位',() => scale(1,true));
-  function markers() {
+  function markers(first) {
     const positions = new Map();
-    // Several editions contain separate screen captures, not a joined map.
-    // Display one capture at a time and keep every section in the index.
-    const fragments = root.querySelectorAll('.dazeGraph,.crossPanel,.crossPane');
-    const first = Array.from(fragments).find(p => p.querySelector('button:not(:disabled)'));
+    if (replayPoints) {
+      for (const [k,[x,y]] of Object.entries(replayPoints)) positions.set(k,{x,y});
+      return positions;
+    }
     const pins = first ? first.querySelectorAll('button') :
       root.querySelectorAll('.rchart .rmarker,.rworld .rpin,.chart button,.dbWorld button[data-section]');
     pins.forEach(pin => {
@@ -168,7 +193,11 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   }
   function rebuild(buttons) {
     entries = buttons;
-    const positions = markers();
+    // Project pins and connecting lines from the same recorded fragment.
+    // Keep all other sections reachable from the index.
+    const fragment = Array.from(root.querySelectorAll('.dazeGraph,.crossPanel,.crossPane'))
+      .find(p => p.querySelector('button:not(:disabled)'));
+    const positions = markers(fragment);
     const last = focus && focus.key;
     focus = null;
     world.replaceChildren();
@@ -178,7 +207,12 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
     if (tiled) {
       root.querySelectorAll('.dbWorld > img').forEach(tile => world.appendChild(tile.cloneNode(false)));
     } else {
-      const line = root.querySelector('.bellCanvas svg,.r1101world svg,.r1065world svg,.chart .world svg');
+      const map = find('.r1101world');
+      if (map) for (const style of ['backgroundImage','backgroundPosition','backgroundSize','backgroundRepeat']) {
+        world.style[style] = map.style[style];
+      }
+      const line = fragment ? fragment.querySelector('svg') :
+        root.querySelector('.bellCanvas svg,.r1101world svg,.r1065world svg,.chart .world svg');
       if (line) world.appendChild(line.cloneNode(true));
     }
     const groupRows = new Map();

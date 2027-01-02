@@ -116,6 +116,19 @@ const mgCharacter38=(()=>{
  function cancelMotion(){
    ++playback;clearTimeout(stepTimer)
  }
+ // A valid motion group can have no textHome. Keep the selected motion
+ // source, and only open the other edition if this exact cue needs text.
+ const alternateStories=new WeakMap()
+ async function readStory(id,path){
+   try{
+     const response=await advLoad(path+id+'.json')
+     if(response.ok){
+       const story=(await response.json())?.story
+       if(story&&Object.values(story).some(Array.isArray))return story
+     }
+   }catch{}
+   return {}
+ }
  async function loadStory42(id,optional){
    const paths=['/magica/resource/scenario/json/general/']
    if(window.mgGeneral42?.includes(id)){
@@ -133,13 +146,14 @@ const mgCharacter38=(()=>{
        if(bridge&&await bridge.postMessage({key:'52',op:'generalPresent',id})===-1)return {}
      }catch{}
    }
-   for(const path of paths){
-     try{
-       const response=await advLoad(path+id+'.json')
-       if(!response.ok)continue
-       const story=(await response.json())?.story
-       if(story&&Object.values(story).some(Array.isArray))return story
-     }catch{}
+   for(const [i,path] of paths.entries()){
+     const story=await readStory(id,path)
+     if(!Object.keys(story).length)continue
+     if(paths[i+1]){
+       let pending
+       alternateStories.set(story,()=>pending??=readStory(id,paths[i+1]))
+     }
+     return story
    }
    return {}
  }
@@ -273,9 +287,16 @@ const mgCharacter38=(()=>{
      if(!/^\d{6}$/.test(id)||!id.startsWith(owner))continue
      const group=await script(id,id!==bank&&id!==owner+'00')
      if(!valid())return
-     const actor=findText(group,key)
+     let actor=findText(group,key)
+     const alternate=alternateStories.get(group)
+     if(!actor&&alternate){
+       actor=findText(await alternate(),key)
+       if(!valid())return
+     }
      if(!actor)continue
-     if(!line(key))window.mgLines[key]=[actor.textHome,actor.face||'',actor.motion??null]
+     // An alternate outfit must never donate its pose to the selected one.
+     const old=window.mgLines[key]
+     if(!line(key))window.mgLines[key]=[actor.textHome,old?.[1]||'',old?.[2]??null]
      show(key,true)
      return
    }

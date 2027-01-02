@@ -21,6 +21,7 @@
 #include <vector>
 #include "MagiaStorySource719.h"
 #include "MagiaStoryFrame719.hpp"
+#include "MagiaStoryVoices7117.hpp"
 #include "MagiaMeshes719.hpp"
 
 extern "C" int magiaResourceOpen(const char *);
@@ -374,10 +375,24 @@ static void eyes(void *self,bool value){if(auto a=find(self))a->cmd[@"eyeClose"]
 // from top-level StorySoundUnit cues. The original actor calls LAppModel
 // only after a successful LAppSprite cast. A v4 node is a regular Sprite.
 // Replay those two native SoundManager calls without touching LAppModel.
+static bool hasVoice(const std::string& cue){
+    auto path="resource/sound_native/"+cue+"_hca.hca";
+    int fd=magiaResourceOpen(path.c_str());
+    if(fd<0)return false;
+    struct stat st={};
+    unsigned char h[4]={};
+    bool valid=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>24&&read(fd,h,4)==4&&
+        (h[0]&127)=='H'&&(h[1]&127)=='C'&&(h[2]&127)=='A'&&!h[3];
+    close(fd);
+    return valid;
+}
 static void voice(void *self,const std::string& cue,bool play){
-    if(!find(self))return;
+    auto actor=find(self);
+    if(!actor)return;
     auto manager=field<void *>(native<const void *>(0x11f9570),0);
-    if(manager)native<void(*)(void *,const char *)>(play?0x151bd0:0x151d50)(manager,cue.c_str());
+    if(manager)storyVoice(actor->key,cue,hasVoice,[=](const std::string& path){
+        native<void(*)(void *,const char *)>(play?0x151bd0:0x151d50)(manager,path.c_str());
+    });
 }
 static void playVoice(void *self,const std::string& cue){voice(self,cue,true);}
 static void stopVoice(void *self,const std::string& cue){voice(self,cue,false);}

@@ -71,7 +71,7 @@ assert(!JSON.stringify(traces).includes('private'))
    artList:[{artId:1,code:'BUFF',sub:'ATTACK_WATER'},{artId:2,code:'CONDITION_GOOD',sub:'MP_PLUS_BLAST'},
      {artId:3,code:'DEBUFF',sub:'WEAK_WATER'},{artId:4,code:'CONDITION_GOOD',sub:'IMITATE_ATTRIBUTE'}],
    memoriaList:[{type:'STARTUP',memoriaId:10,artList:[1,2]},{type:'ABILITY',memoriaId:11,artList:[4]}],
-   playerList:[{...enemy,miniCharId:150200,miniMagiaId:150200,miniDoppelId:150209},{miniCharId:710200,miniMagiaId:0,miniDoppelId:"../123"}],waveList:[{enemyList:[enemy,enemy]},{enemyList:[enemy]}],fieldArtList:[{artList:[1,3],artId1:1,artId2:3}],magiaList:[{artList:[3,1]}],
+   playerList:[{...enemy,miniCharId:150200,miniMagiaId:150200,miniDoppelId:150209},{miniCharId:710200,miniMagiaId:0,miniDoppelId:"../123"}],waveList:[{enemyList:[enemy,enemy]},{enemyList:[enemy,{miniCharId:699999,miniMagiaId:699900,miniDoppelId:699999}]}],fieldArtList:[{artList:[1,3],artId1:1,artId2:3}],magiaList:[{artList:[3,1]}],
    doppelList:[{artList:[4,2]}],connectList:[{artList:[2,999]}]}
  const saved=JSON.stringify(payload)
  const row={userQuestBattleResultId:'offline-progress-4',questBattleId:10110101,recoveryEpoch:0,preparationOnly:true}
@@ -101,7 +101,7 @@ assert(!JSON.stringify(traces).includes('private'))
  assert.deepEqual(native,[entered])
  const get='/magica/api/quest/native/get',end='/magica/api/quest/native/result/send'
  const out=JSON.parse(await w.__mgBattleAPI(get,'{}')).body
- assert.deepEqual(models,['playerMini:150200:3','playerMini:150209:4','playerMini:710200:1','enemyMini:710200:1'])
+ assert.deepEqual(models,['playerMini:150200:3','playerMini:150209:4','playerMini:710200:1','enemyMini:710200:1','enemyMini:699999:5'])
  assert.deepEqual(out.fieldArtList,[{artList:[3],artId1:3}])
  assert.deepEqual(out.memoriaList,[{type:'STARTUP',memoriaId:10,artList:[2]}])
  assert.deepEqual(out.playerList[0].memoriaList,[10])

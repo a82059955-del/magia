@@ -182,12 +182,67 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   Promise.all(rows.map(r=>Promise.resolve().then(()=>window.webkit.messageHandlers.magiaPacks.postMessage(
    {key:'22',op:'mini',id:String(r.id)})))).then(ok=>{if(ok.every(v=>v===1))show()}).catch(()=>{})
  }
+ // These stock screens use the same native preview layers as patrol
+ // and deck editing. Prepare each side's SD files before displaying it.
+ const previews=new Map()
+ function leavePreview(stop){
+  if(!previews.delete(stop))return false
+  if(layers.delete(stop)){send('game:'+stop);sync()}
+  return true
+ }
+ function preview7117(c,op){
+  if(previews.has(op))return leavePreview(op)
+  const routes={432:['RegularEventTop','RegularEventGroupBattleTop'],
+   600:['DeckFormation','FormationQuest','EventAccomplishDeck'],
+   620:['EventAccomplishEnemyDetail','RegularEventAccomplishTop']}
+  if(!routes[op]?.includes(route()))return false
+  let data
+  try{data=JSON.parse(c.slice(9))}catch{return true}
+  const rows=op===620?data?.enemyList:data
+  if(!Array.isArray(rows)||!rows.length||rows.length>9)return true
+  const stop=pairs[op],page=location.hash
+  let state=previews.get(stop)
+  if(state&&state.page!==page){leavePreview(stop);state=null}
+  if(!state){
+   state={page,ready:new Map(),order:Promise.resolve()}
+   previews.set(stop,state)
+  }
+  const active=()=>state===previews.get(stop)&&page===location.hash
+  function prepare(row){
+   const id=String(op===432?row?.id:row?.miniCharId)
+   if(!/^\d{6}$/.test(id))return false
+   if(op===432&&(!Number.isInteger(row.index)||row.index<1||row.index>9||
+      !Number.isFinite(row.x)||!Number.isFinite(row.y)))return false
+   if(op===600&&(!Number.isInteger(row.positionId)||row.positionId<0||row.positionId>8))return false
+   if(op===620&&(!Number.isInteger(row.pos)||row.pos<1||row.pos>9))return false
+   const side=op===620||row.isReverse?'enemyMini':'playerMini',key=side+id
+   if(!state.ready.has(key))state.ready.set(key,Promise.resolve().then(()=>
+     window.webkit.messageHandlers.magiaPacks.postMessage({key:'22',op:side,id,forms:1})
+   ).then(v=>v===1||v===true).catch(()=>false))
+   return state.ready.get(key)
+  }
+  // Group battle updates existing indices (damage, defeat and return).
+  // Keep the order of updates even when the probes finish out of order.
+  const prepared=Promise.all(rows.map(prepare))
+  state.order=state.order.then(async()=>{
+   const ok=await prepared
+   if(!active())return
+   while(backgroundTask){await backgroundTask;if(!active())return}
+   const valid=rows.filter((_,i)=>ok[i])
+   if(!valid.length)return
+   const command=valid.length===rows.length?c:'game:'+op+','+JSON.stringify(
+    op===620?{...data,enemyList:valid}:valid)
+   if(send(command)){layers.add(stop);sync()}
+  }).catch(e=>console.warn('preview',op,e))
+  return true
+ }
  function dispatch(c){
   const op=Number(c.split(',',1)[0].slice(5))
   if(op===430){mini22(c);return true}
   if(op===431){stopMini();return true}
   if(op===432&&['PatrolResult','PatrolLumpResult'].includes(route())){patrol29(c);return true}
   if(op===433)++patrolSerial29
+  if(preview7117(c,op))return true
   if(op===251)return compose25(c)
   if(op===490){
    if(!['MemoriaTop','GachaTop'].includes(route()))return false
@@ -302,16 +357,18 @@ DISPLAY=r"""const mgDisplay20=(()=>{
   layers.add(pairs[op]);sync();return true
  }
  function clear(){
+  previews.clear()
   for(const op of layers)send('game:'+op)
   layers.clear();sync()
  }
  window.addEventListener('pagehide',()=>{++patrolSerial29;++backgroundSerial;stopMini();dispatch('game:491');composeCancel?.();popActor();clear();dispatch('game:411')})
  window.addEventListener('hashchange',()=>{
   ++patrolSerial29;stopMini();composeCancel?.()
+  for(const [stop,state] of previews)if(state.page!==location.hash)leavePreview(stop)
   if(route()!=='SubQuest'&&layers.has(342))dispatch('game:342')
   if(owner26&&owner26!==location.hash)popActor()
   dispatch('game:491')
-  if(route()!=='GachaTop')for(const op of [433,471])if(layers.has(op))dispatch('game:'+op)
+  if(route()!=='GachaTop'&&!previews.has(433))for(const op of [433,471])if(layers.has(op))dispatch('game:'+op)
   if(route()!=='MyPage'&&!current())clear()
   else if(route()!=='CharaEnhancementTree'&&layers.has(1001))dispatch('game:1001')
  })

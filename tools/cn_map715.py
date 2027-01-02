@@ -2,6 +2,7 @@
 """Reuse the CN raid HUD on the archived Android single-raid routes."""
 
 from pathlib import Path
+import json
 import re
 
 # The archive routes have different unlock/intro/return handlers. Keep them as
@@ -76,7 +77,53 @@ def _actors(src):
     return src
 
 
+def _rumors_positions(src):
+    """Register the 2021 recording to the two 2019 map tiles, in display pixels only."""
+    def read(name):
+        prefix = 'var ' + name + '='
+        start = src.index(prefix) + len(prefix)
+        return json.JSONDecoder().raw_decode(src, start)[0]
+
+    def identity(row):
+        # Reissues need not use the old section, quest or reward IDs.
+        return (row['k'], row['c'], row['a'], row['i'], row['title'], row['bg'],
+                tuple(row['m']), tuple(tuple(q[1:5]) for q in row['q']))
+
+    first = read('rumors1075Visual')
+    replay = read('replay1122Defs')
+    by_area = {identity(row): row.get('xy') for row in first.values()}
+    peers = {key: by_area.get(identity(row)) for key, row in replay.items()}
+    if not (len(first) == len(by_area) == len(replay)) or set(by_area) != {identity(row) for row in replay.values()}:
+        raise ValueError('Rumors map area definitions no longer match')
+    anchors = [(row['xy'], peers[key]) for key, row in replay.items() if row.get('xy') and peers[key]]
+    # 22 common markers locate the crop, with <3 pixels residual per axis.
+    # Keep the replay's three unique measured positions. Never extrapolate a
+    # point for areas absent from both sets of measurements.
+    def fit(axis):
+        n = len(anchors)
+        if n < 3:
+            raise ValueError('Insufficient Rumors map markers')
+        xs, ys = zip(*((a[axis], b[axis]) for a, b in anchors))
+        x0, y0 = sum(xs) / n, sum(ys) / n
+        spread = sum((x - x0) ** 2 for x in xs)
+        scale = sum((x - x0) * (y - y0) for x, y in zip(xs, ys)) / spread if spread else 0
+        def project(x):
+            return y0 + scale * (x - x0)
+        if scale <= 0 or any(abs(project(x) - y) > 3 for x, y in zip(xs, ys)):
+            raise ValueError('Conflicting Rumors map coordinates')
+        return project
+
+    px, py = fit(0), fit(1)
+    for key, row in replay.items():
+        if row.get('xy') and not peers[key]:
+            x, y = row['xy']
+            peers[key] = [round(px(x)), round(py(y))]
+    return {key: xy for key, xy in peers.items() if xy}
+
+
 def stage_map715(web):
+    from cn_web_v17 import once
+
     entry = Path(web) / 'entry.js'
     source = entry.read_text(encoding='utf-8')
     patched = _actors(source)
@@ -89,7 +136,6 @@ def stage_map715(web):
         old = 'else if(live2dId){var charaId=live2dId.substring'
         new = 'else if(live2dId){l2dPrm.id=live2dId;l2dPrm.type=0;var charaId=live2dId.substring'
         if new not in text:
-            from cn_web_v17 import once
             tower.write_text(once(text, old, new), encoding='utf8')
     path = Path(web) / 'js/event/singleraid/EventSingleRaidTop.js'
     src = path.read_text(encoding='utf-8')
@@ -102,6 +148,8 @@ def stage_map715(web):
             entry.write_text(patched, encoding='utf-8')
         return
     impl = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
+    impl = once(impl, '/* REPLAY_POINTS_7117 */{}',
+                json.dumps(_rumors_positions(src), separators=(',', ':')))
     slots = list(re.finditer(r'function (open\w+)\(cap\)\s*\{', src))
     if [m.group(1) for m in slots] != list(_ROUTES):
         raise ValueError('archived raid views changed')

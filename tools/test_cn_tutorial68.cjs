@@ -106,9 +106,11 @@ async function play(){
   assert.deepEqual(run.sent,['game:331,{"beginningId":"OP070"}'])
   assert.deepEqual(checkpoints68.at(-1),['requested','331_begin_OP070'])
   const callback=run.events['nativeCallback.opening68']
-  for(const t of ['OP070','OP080','prologue','prologue'])callback(null,t)
+  // The bundled-content completion follows OP999 on the very next native
+  // frame. Both notifications may arrive before the first save has flushed.
+  for(const t of ['OP070','OP080','OP999','prologue','prologue'])callback(null,t)
   await new Promise(done=>setImmediate(done))
-  assert.deepEqual(checkpoints68.slice(-2),[['finish','331_saved_OP080'],['finish','331_saved_prologue']])
+  assert.deepEqual(checkpoints68.slice(-3),[['finish','331_saved_OP080'],['finish','331_saved_OP999'],['finish','331_saved_prologue']])
   assert.equal(run.location.href,'#/QuestBattleSelect/101101/TU010')
   assert.deepEqual(run.state().userCardList.map(c=>c.cardId),legacy.state().userCardList.map(c=>c.cardId))
   assert.equal(run.state().userCardList.length,1)
@@ -119,6 +121,15 @@ async function play(){
     [1011021,'TU340','TU350','TU360','TU410'],
     [1011022,'TU430','TU440','TU450','TU510']
   ]
+  function checkMainQuest(){
+    const page=run.post('page/MainQuest',{value:['userChapterList','userSectionList','userQuestBattleList']})
+    assert(page.userChapterList.some(row=>row.chapterId===11&&!row.cleared))
+    const sections=page.userSectionList.filter(row=>row.section?.questType==='MAIN'&&row.section.genericId===11&&row.canPlay)
+    for(const id of [101101,101102]){
+      assert(sections.some(row=>row.sectionId===id))
+      assert(page.userQuestBattleList.some(row=>row.questBattle?.sectionId===id&&row.questBattle.questBattleType==='NORMAL'))
+    }
+  }
   for(const [questBattleId,story,battle,result,next] of checkpoints){
     if(questBattleId===1011012)await run.g.register68('TU120')
     if(questBattleId===1011021){await run.g.register68('TU320');await run.g.register68('TU330')}
@@ -207,6 +218,7 @@ async function play(){
     assert.equal(run.g.checkPreparation(),null)
     assert(run.state().userQuestBattleList.find(x=>x.questBattleId===questBattleId).cleared)
     await run.g.register68(next)
+    if(next==='TU310')checkMainQuest()
   }
   await run.g.register68('TU520')
   const cardId=catalog.gacha.schedule.selectableCharaList[0].defaultCardId
@@ -226,6 +238,7 @@ async function play(){
   await run.g.register68('TU997')
   run=open(bank)
   assert.equal(run.g.tutorialId68(),null)
+  checkMainQuest()
   assert.equal(run.post('page/MyPage',{value:['user','gameUser']}).user.tutorialId,'TU997')
   console.log('V68 new slot, direct opening/resume, 5 CN tutorial battles, receipts, draw, formation and home passed')
 }

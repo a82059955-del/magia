@@ -26,7 +26,8 @@ class CaptionData(unittest.TestCase):
             lines = table(raw, 'window.mgLines=')
             modes = table(raw, NATIVE)
             self.assertEqual(len(modes), 310)
-            for model, missing in [('101402', (24, 25, 26, 34, 41)), ('101152', (25, 32, 37, 38))]:
+            for model, missing in [('101402', (24, 25, 26, 34, 41)), ('101152', (25, 32, 37, 38)),
+                                   ('305950', range(24, 42))]:
                 story = json.loads((talk / 'general42' / (model + '.json')).read_bytes())['story']
                 actors = {a.get('voice'): a for rows in story.values() for row in rows
                           for a in row.get('chara', []) if str(a.get('id')) == model}
