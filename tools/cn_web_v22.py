@@ -1,5 +1,6 @@
 """CN 2.2.1 web compatibility. Apply only to the staged copy."""
 from pathlib import Path
+import json
 import re
 from cn_web_v17 import once
 from cn_session32 import API, GUARD, MENU
@@ -64,22 +65,18 @@ function inspect(){
 function presentation7111(data){
  var g=data.gachaAnimation;
  if(!g||!g.message)return data;
- var lines={
-  "あなたのソウルジェム、覗かせて貰うわね":"让我看看你的灵魂宝石吧。",
-  "調整屋さん、ちょっと頑張っちゃおうかなぁ":"调整屋这次也稍微加把劲吧～",
-  "さぁリラックスして…深く因果を辿るから…":"放松身体……深深潜入因果之中……",
-  "深く、広く、果てしなく、あなたの全てを見せて":"向深处、向远方、直到无尽的彼端……让我看看你的一切。",
-  "ふしぎ、あなたの因果に変化が起きたみたい":"真奇怪，你的因果好像发生了变化。",
-  "あなたの因果に起きた異変…深く探らせてもらうわ":"你因果中的异变……就让我好好探查一番吧。",
-  "今年も調整屋さん、頑張らせてもらうわねぇ":"今年也让我这个调整专家好好努力一把吧。",
-  "良い夢を見たのかしら、沢山イメージが見えるわ":"是做了个好梦吗？我看到了许多景象呢。",
-  "新しい年、どんな巡り合わせがあるかしら…？":"新的一年，会有怎样的邂逅呢……？",
-  "今しかない出会いが、あるかもしれないわねぇ":"或许，会有仅此一刻的邂逅呢～",
-  "去年は感じなかった反応…何かが変わった…？":"去年未曾感受到的反应……有什么改变了吗……？",
-  "ハレの日を通じて、あなたに変化が起きたみたいね":"过了这个喜庆的日子，你好像有了些变化呢。"
+ var messages=__NATIVE_GACHA_MESSAGES__;
+ var exact={
+  "あなたのソウルジェム、覗かせて貰うわね":"20001000_1",
+  "調整屋さん、ちょっと頑張っちゃおうかなぁ":"10001000_2",
+  "さぁリラックスして…深く因果を辿るから…":"30001000_3",
+  "深く、広く、果てしなく、あなたの全てを見せて":"00101100_4",
+  "ふしぎ、あなたの因果に変化が起きたみたい":"30001000_5",
+  "あなたの因果に起きた異変…深く探らせてもらうわ":"00101100_6"
  };
- return Object.prototype.hasOwnProperty.call(lines,g.message)?
-  Object.assign({},data,{gachaAnimation:Object.assign({},g,{message:lines[g.message]})}):data;
+ var key=Object.prototype.hasOwnProperty.call(exact,g.message)&&exact[g.message];
+ if(!key||!key.endsWith("_"+g.messageId)||!messages[key])return data;
+ return Object.assign({},data,{gachaAnimation:Object.assign({},g,{message:messages[key]})});
 }
 function start(ready){
  if(!owns())return;
@@ -127,10 +124,12 @@ window.addEventListener("pagehide",cancel);
 timer=setTimeout(prepare,500);
 """
 
-def patch_draw551(text):
+def patch_draw551(text, web):
+    messages = json.loads((web / "js/libs/gachaLive2dMessageMap.json").read_bytes())
+    draw = once(DRAW22, "__NATIVE_GACHA_MESSAGES__", json.dumps(messages, ensure_ascii=False))
     # Own the 500 ms delay as well as the native command and its callback.
     before='var c,k=function(){a.gachaResultJson.tips={type:2};setTimeout(function(){'+DRAW+'},500);window.isBrowser'
-    after='var c,cancelDraw551,k=function(){a.gachaResultJson.tips={type:2};'+DRAW22+'window.isBrowser'
+    after='var c,cancelDraw551,k=function(){a.gachaResultJson.tips={type:2};'+draw+'window.isBrowser'
     text=once(text,before,after)
     return once(text,'remove:function(a){c&&','remove:function(a){if(cancelDraw551)cancelDraw551();c&&')
 
@@ -382,7 +381,7 @@ def stage(root):
         p=base/path
         p.write_text(once(p.read_text(encoding='utf8'),old,new),encoding='utf8')
     p=base/'js/gacha/GachaAnimation.js'
-    p.write_text(patch_draw551(p.read_text(encoding='utf8')),encoding='utf8')
+    p.write_text(patch_draw551(p.read_text(encoding='utf8'),base),encoding='utf8')
     p=base/'entry.js'
     s=once(p.read_text(encoding='utf8'),MEDIA,MOVIE)
     p.write_text(s,encoding='utf8')

@@ -15,7 +15,6 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 PHYSICAL = ROOT / 'original/cn-offline/VoiceKeys43.json.gz'
-REVIEWED = Path(__file__).with_name('cn_caption_lines7114.json')
 EPISODES = Path(__file__).with_name('cn_episode_voices7115.json')
 DUPLICATES = Path(__file__).with_name('cn_voice_duplicates7115.json')
 EXTRA = 'window.mgCaptionOnly7114='
@@ -141,14 +140,16 @@ def adventure_rows(folder):
                             yield source, text
 
 
-def add_home(root, lines, added, physical, reviewed):
+def add_home(root, lines, added, physical):
+    """Reuse source text only for byte-identical recordings. Never infer a translation."""
     roster = verified()
-    replacements = {dst: lines[src][0] for src, dst in identical_recordings()
-                    if src in physical and src in lines and usable(lines[src][0])}
     recordings = {}
-    for target, text in {**replacements, **reviewed}.items():
-        if target not in physical or target not in roster or not usable(text):
-            raise ValueError('Unknown or empty reviewed voice: ' + target)
+    for source, target in identical_recordings():
+        if source not in physical or source not in lines or not usable(lines[source][0]):
+            continue
+        if target not in physical or target not in roster:
+            raise ValueError('Unknown recording: ' + target)
+        text = lines[source][0]
         current = lines.get(target)
         if current and usable(current[0]):
             continue
@@ -171,7 +172,7 @@ def add_home(root, lines, added, physical, reviewed):
 
 def supplemental(root, lines, added):
     physical = recorded()
-    add_home(root, lines, added, physical, json.loads(REVIEWED.read_bytes()))
+    add_home(root, lines, added, physical)
     # Keep battle and story recordings out of mgLines. The home screen
     # enumerates that dictionary as its pool for random interactions.
     candidates = defaultdict(set)

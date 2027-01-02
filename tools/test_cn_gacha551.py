@@ -81,7 +81,7 @@ def native(cn, apk, web):
     code(cn, 0x274fc0, 0x52800221, 0xd63f0100)  # GachaFinalize pops 17
     assert cn[0xe0807e:].startswith(b'nativeCallback("GachaResult");\0')
     code(cn, 0x27500c, 0x97f69802)  # evaluateJS
-    patched = patch_draw551(between(original, '$("#commandDiv").on("nativeCallback"', '},500);window.isBrowser', DRAW))
+    patched = patch_draw551(between(original, '$("#commandDiv").on("nativeCallback"', '},500);window.isBrowser', DRAW), web)
     assert patched == (web/'js/gacha/GachaAnimation.js').read_text()
     return patched
 
@@ -234,13 +234,23 @@ function idle(){assert.equal(events.size+handlers.size+timers.size,0)}
  app.gachaResultJson=original
  location.href='#/GachaAnimation';draw.init();await advance(550)
  const shown=JSON.parse(commands.at(-1).slice('game:231,'.length)).gachaAnimation
- assert.equal(shown.message,'新的一年，会有怎样的邂逅呢……？')
+ assert.equal(shown.message,jp)
  assert.equal(original.gachaAnimation.message,jp)
  assert.equal(shown.live2dId,111700)
  assert.deepEqual(shown.gachaResultList,before.gachaAnimation.gachaResultList)
  assert.equal(posts.at(-1).costume,111700)
  assert.equal(posts.at(-1).pose,1)
  callback()({},'GachaResult');idle()
+ // The CN table uses a leading pose digit. Require both the original sentence and cue.
+ for(const [id,expected] of [[5,'真奇妙，你的因果似乎发生了变化。'],[6,null]]){
+   const message='ふしぎ、あなたの因果に変化が起きたみたい'
+   app.gachaResultJson={...data,gachaAnimation:{...data.gachaAnimation,live2dDetail:'0001000',messageId:id,message}}
+   location.href='#/GachaAnimation';draw.init();await advance(550)
+   const animation=JSON.parse(commands.at(-1).slice('game:231,'.length)).gachaAnimation
+   assert.equal(animation.message,expected||message)
+   assert.equal(app.gachaResultJson.gachaAnimation.message,message)
+   callback()({},'GachaResult');idle()
+ }
  // Already finished: no late initial snapshot on this or the next page.
  start();await advance(550);remove();idle();await advance(1000)
  assert.equal(posts.filter(x=>x.phase===0).length,1)
@@ -282,7 +292,7 @@ if __name__ == '__main__':
         module = native(Path(sys.argv[1]).read_bytes(),sys.argv[2],Path(sys.argv[3]))
     elif len(sys.argv) == 1:
         module = patch_draw551('define([],function(f,g,a,e,b,h){var c,k=function(){a.gachaResultJson.tips={type:2};setTimeout(function(){'
-            + DRAW + '},500);window.isBrowser};return{init:k,remove:function(a){c&&c.remove();a()}}})')
+            + DRAW + '},500);window.isBrowser};return{init:k,remove:function(a){c&&c.remove();a()}}})', SRC.parents[1]/'qa/Payload/Magia.app/www/magica')
     else:
         sys.exit('Expected no arguments or <CN 92> <Android 1.8.9 APK> <staged www/magica>')
     subprocess.run(['node','-'],input=TEST.replace('// MODULE',module),text=True,check=True)

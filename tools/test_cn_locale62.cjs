@@ -56,9 +56,13 @@ assert.equal(ctx.mgEnemyName62('委員長の魔女'),'委员长魔女')
 assert.equal(ctx.mgEnemyName62('？？？'),'？？？')
 assert(read('js/quest/scene0/Model.js').includes('window.mgEnemyName62'))
 testPage('MyPage','userCharaList,userCardList,userTitleList',(view,raw)=>{
-  const line=d=>d.userCharaList.find(x=>x.charaId===1043).chara.charaMessageList.find(x=>x.messageId===12)
-  assert.equal(line(raw).message,'いつまで魔法少女を続ければいいの…？')
-  assert.equal(line(view).message,'我还要当魔法少女当到什么时候……？')
+  const line=(d,id)=>d.userCharaList.find(x=>x.charaId===id).chara.charaMessageList.find(x=>x.messageId===12).message
+  assert.equal(line(raw,1043),'いつまで魔法少女を続ければいいの…？')
+  assert.equal(line(view,1043),'我还要当魔法少女当到什么时候……？')
+  for(const id of [1042,1121,1139,3901,3902,4014]){
+    assert.match(line(raw,id),jp)
+    assert.equal(line(view,id),line(raw,id))
+  }
   for(const row of view.userTitleList)assert.doesNotMatch(row.title.description||'',jp)
 })
 testPage('MainQuest','',(view,raw)=>{

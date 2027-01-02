@@ -24,21 +24,28 @@ class CaptionData(unittest.TestCase):
             stage_native_groups(talk)
             raw = path.read_text('utf8')
             lines = table(raw, 'window.mgLines=')
+            extra = table(raw, EXTRA)
             modes = table(raw, NATIVE)
             self.assertEqual(len(modes), 310)
-            for model, missing in [('101402', (24, 25, 26, 34, 41)), ('101152', (25, 32, 37, 38)),
-                                   ('305950', range(24, 42))]:
+            missing = {'101402': (24, 25, 26, 34, 41), '101152': (25, 32, 37, 38),
+                       '305950': range(24, 42), '120100': range(63, 67)}
+            for model, gaps in missing.items():
                 story = json.loads((talk / 'general42' / (model + '.json')).read_bytes())['story']
                 actors = {a.get('voice'): a for rows in story.values() for row in rows
                           for a in row.get('chara', []) if str(a.get('id')) == model}
-                for n in range(24, 42):
+                for n in gaps if model == '120100' else range(24, 42):
                     key = f'vo_char_{model[:4]}_{model[4:]}_{n}'
                     actor = actors[key]
-                    self.assertTrue(lines[key][0])
-                    self.assertEqual(lines[key][1:], [actor['face'], actor['motion']])
-                    self.assertEqual('textHome' not in actor, n in missing)
-                    self.assertEqual(modes[model][key], 1 if n in missing else 2)
-                    self.assertNotEqual(lines[key][0], lines[f'vo_char_{model[:4]}_00_{n}'][0])
+                    if n in gaps:
+                        self.assertFalse(actor.get('textHome'))
+                        self.assertNotIn(key, lines)
+                        self.assertNotIn(key, extra)
+                        self.assertEqual(modes[model][key], 1)
+                    else:
+                        self.assertEqual(lines[key], [actor['textHome'], actor['face'], actor['motion']])
+                        self.assertEqual(modes[model][key], 2)
+            for n in (85, 88, 91):
+                self.assertNotIn(f'vo_char_1201_00_{n}', extra)
             self.assertNotIn('vo_char_1014_50_24', modes['101402'])
             self.assertNotIn('vo_char_1014_02_24', modes['101400'])
             self.assertIn('vo_char_1014_00_01', modes['101402'])
@@ -56,20 +63,20 @@ class CaptionData(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     export_path(web, root / name)
 
-    def test_supplement_cannot_replace_a_source(self):
-        key = 'vo_char_1014_02_24'
+    def test_same_recording_requires_source_text_and_preserves_target_pose(self):
+        source, key = 'vo_char_1008_00_24', 'vo_char_1008_51_24'
         with TemporaryDirectory() as d:
             physical = recorded()
-            lines = {key: ['原词', 'face', 7]}
-            add_home(Path(d), lines, [], physical, {key: '补录'})
+            lines = {source: ['同录音', 'other', 1], key: ['原词', 'face', 7]}
+            add_home(Path(d), lines, [], physical)
             self.assertEqual(lines[key], ['原词', 'face', 7])
             lines[key][0] = '（空）'
-            add_home(Path(d), lines, [], physical, {key: '补录'})
-            self.assertEqual(lines[key], ['补录', 'face', 7])
+            add_home(Path(d), lines, [], physical - {source})
+            self.assertEqual(lines[key][0], '（空）')
+            add_home(Path(d), lines, [], physical)
+            self.assertEqual(lines[key], ['同录音', 'face', 7])
             with self.assertRaises(ValueError):
-                add_home(Path(d), {}, [], physical - {key}, {key: '补录'})
-            with self.assertRaises(ValueError):
-                add_home(Path(d), {}, [], physical | {'vo_char_1014_99_24'}, {'vo_char_1014_99_24': '补录'})
+                add_home(Path(d), lines, [], physical - {key})
         with self.assertRaises(ValueError):
             verify_recordings(lambda name: name.encode() * 50)
 

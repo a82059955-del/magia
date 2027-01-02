@@ -167,14 +167,6 @@ _JS = r'''
         title62.set([6203907,6203910,6203911][i]+j,['配属された'+rank+'ランクのグループ内で'+'１２３'[j]+'位のチームになった'+jp,
           '队伍在所属的'+letter+'等级小组中获得第'+(j+1)+'名'+cn]);
     }
-    const voice62=new Map([
-      [1042,['モ、モキュ…モッ、プイィ…','莫、莫啾…莫、噗咿…']],
-      [1121,['ま、たまにはこんなのも悪かねーな…ニヒッ','嘛，偶尔这样也不赖呢…嘻嘻。']],
-      [1139,['お母さんお父さん、これからも甘えるね','妈妈、爸爸，以后也让我继续撒娇哦。']],
-      [3901,['リストの順番通り進めていくの','按照清单上的顺序进行。']],
-      [3902,['ぼくは知った…ぼくの罪と…その罰を','我明白了…我的罪…还有应得的惩罚。']],
-      [4014,['デッド・オア・ライス？','要命还是要饭？']]
-    ]);
     for(const [id,[jp]] of Object.entries(locale62.actors)){
       const name=cn.charaList[id]?.name;
       if(jp&&name)names62.set(jp,names62.has(jp)&&names62.get(jp)!==name?null:name);
@@ -203,9 +195,8 @@ _JS = r'''
       // playback metadata (including the original speaker names) intact.
       if(o.questBattleId!==undefined&&o.mission1!==undefined)mission62(o);
       if(p==='charaMessageList'&&o.messageId===12&&typeof o.message==='string'&&/[ぁ-ゖァ-ヶ]/.test(o.message)){
-        const source=voice62.get(o.charaNo);
+        // Keep the original message when this exact recording has no source caption.
         if(locale62.voice12[o.charaNo])o.message=locale62.voice12[o.charaNo];
-        else if(source&&source[0]===o.message)o.message=source[1];
       }
       if(p==='section'&&o.sectionId===505301&&o.title==='見上げるだけの空')o.title='只能仰望的天空';
       if((p==='title'||p==='displayTitle'||p==='titleList')&&typeof o.description==='string'){
