@@ -121,9 +121,76 @@ def _rumors_positions(src):
     return {key: xy for key, xy in peers.items() if xy}
 
 
+def _branch_maps(web, pan):
+    """Use the retained Android summer chart for CN's first edition too."""
+    from cn_web_v17 import once
+
+    branch = Path(web) / 'js/event/branch'
+    renderer = branch / 'LostRecordMap.js'
+    if not renderer.exists():
+        return
+    module = renderer.read_text('utf8')
+    top = branch / 'EventBranchTop.js'
+    view = top.read_text('utf8')
+    if 'function bindPan715(' in module:
+        if 'h.eventId===1032||h.eventId===1058' not in view:
+            raise ValueError('incomplete summer map staging')
+        return
+
+    # Unlike the rerun, 1032 has native charaId/title and no cnArchive*
+    # fields. Keep the original chart's visibility rules and the detail
+    # template's original 1032 artwork, IDs, choices and selection handler.
+    module = once(module, '  var active=null;', pan + '\n  var active=null;')
+    module = once(module, '&&(([1049,1083]', """&&(
+    (Number(event.eventId)===1032&&event.viewParameterMap.BG_IMG==='web_ev_1032_20251')||
+    ([1049,1083]""")
+    module = once(module, 'if(+data.eventMaster.eventId===1058)return summerMap',
+                  'if([1032,1058].includes(+data.eventMaster.eventId))return summerMap')
+    # The guide shows a label over every open stamp. The two Android
+    # editions have matching cnNodeLabel and only 18 bound story images.
+    # Don't guess an illustration for unbound challenge/free nodes.
+    module = once(module, "   const key=add(b,'i','lr-key'", """   const name=add(b,'i','lr-title',14,14,90,21);
+   name.textContent=p.cnNodeLabel||p.title;
+   const key=add(b,'i','lr-key'""")
+    module = once(module, '  var recordCss=[', """  var recordCss=[
+    "#EventBranch.lr-local-map .lr-title{font:bold 12px/21px sans-serif;text-align:center;white-space:nowrap;color:white;text-shadow:0 0 2px #24073b,0 1px 3px #24073b}",""")
+    module = once(module, 'const rows=data.userEventBranchPointList.filter(r=>r.point.eventPartNo===(part||1));',
+                  """const first=+data.eventMaster.eventId===1032;
+  const rows=data.userEventBranchPointList.filter(r=>r.point.eventPartNo===(part||1)&&(!first||r.status!=='HIDE'));""")
+    module = once(module, 'locked=row.status===\'HIDE\',id=p.cnArchiveCharaId;',
+                  """locked=row.status==='HIDE'||row.status==='DISABLE',id=first?p.charaId:p.cnArchiveCharaId;
+    const label=first?p.title:p.cnNodeLabel;""")
+    module = once(module, "p.cnNodeLabel+' '", "label+' '")
+    module = once(module, "p.cnNodeLabel.split(' ')", "label.split(' ')")
+    module = once(module, '/event/branch/1058/bg_quest_', "/event/branch/'+data.eventMaster.eventId+'/bg_quest_")
+    # Column/row neighbours in 1032 can be only one cell apart. Reserve
+    # sufficient space for the 128x88 buttons, status ribbons and arrows.
+    module = once(module, 'const pos=p=>[104+(p.pointX-1)*83,118+(p.pointY-1)*70];',
+                  'const pos=p=>[104+(p.pointX-1)*(first?166:83),118+(p.pointY-1)*(first?140:70)];')
+    for old in ('active={wrap:wrap};', 'active={wrap};'):
+        module = once(module, old, 'active={wrap,stop:bindPan715(wrap)};')
+    module = once(module, 'function destroy(){', 'function destroy(){\n    if(active)active.stop();')
+    module = module.replace('touch-action:pan-x pan-y', 'touch-action:none')
+    view = once(view, 'if(h.eventId===1058&&LR.accepts(h)){',
+                'if((h.eventId===1032||h.eventId===1058)&&LR.accepts(h)){')
+    view = once(view, 'b.cnLocalMap=LR.accepts(h);', 'b.cnLocalMap=h.eventId!==1032&&LR.accepts(h);')
+    view = once(view, 'if(!LR.accepts(h)){d.startBgm(',
+                'if(h.eventId===1032&&LR.accepts(h))d.startBgm(h.viewParameterMap.BGM);\n      if(!LR.accepts(h)){d.startBgm(')
+    # Keep the original pending-choice protocol for 1032. Switching only
+    # the renderer must never turn an absent response into an empty choice.
+    view = once(view, '(c && c.alternativeIdList || LR.accepts(h))',
+                '(c && c.alternativeIdList || h.eventId!==1032&&LR.accepts(h))')
+    view = once(view, 'LR.accepts(h)?{eventId:h.eventId,alternativeIdList:',
+                'h.eventId!==1032&&LR.accepts(h)?{eventId:h.eventId,alternativeIdList:')
+    renderer.write_text(module, 'utf8')
+    top.write_text(view, 'utf8')
+
+
 def stage_map715(web):
     from cn_web_v17 import once
 
+    pan = Path(__file__).with_name('cn_map_pan715.js').read_text('utf8')
+    _branch_maps(web, pan)
     entry = Path(web) / 'entry.js'
     source = entry.read_text(encoding='utf-8')
     patched = _actors(source)
@@ -148,6 +215,7 @@ def stage_map715(web):
             entry.write_text(patched, encoding='utf-8')
         return
     impl = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
+    impl = once(impl, '  /* MAP_PAN_715 */', pan)
     impl = once(impl, '/* REPLAY_POINTS_7117 */{}',
                 json.dumps(_rumors_positions(src), separators=(',', ':')))
     slots = list(re.finditer(r'function (open\w+)\(cap\)\s*\{', src))

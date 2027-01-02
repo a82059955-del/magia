@@ -16,6 +16,7 @@ extern "C" bool magiaBattlePath63(const char *,char *,size_t);
 
 extern "C" uint64_t magiaElapsed64(void);
 extern "C" void magiaAudioCast64(unsigned,const std::string *);
+extern "C" void magiaChargeMotion(unsigned,void *);
 
 namespace mg63::frames {
 static Session state;
@@ -85,6 +86,7 @@ struct Engine {
 
 static bool dispatch(Obj object,unsigned point) {
     if(!binding.base)return false;
+    if(point>=71&&point<=74)magiaChargeMotion(point,object);
     if(point>=71&&point<=76)
         return mg67::motion(binding.base,object,point,[](unsigned phase,int axis,const char *name,bool found){
             magiaStage(@"battle",@"motion67",found,[NSString stringWithFormat:

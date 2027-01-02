@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""CN92 ARM64 ticket regression for the TU440 report. Run with Unicorn and
-python3 tools/test_cn_connect7118.py /path/to/MagiaCN.patched9
+"""CN92 ARM64 ticket regression for TU440 and direct triple Charge. Run with
+python3 tools/test_cn_connect7118.py /path/to/MagiaCN.patched9 [android189.apk]
 
 Exercise the same three-disc sequences on the original and staged program.
 The test covers ticket creation, Connect validation, target selection, CP
@@ -8,7 +8,8 @@ and the Charge table. It does not simulate rendering, sounds or combat damage.
 """
 from itertools import product
 from pathlib import Path
-from struct import pack, unpack
+from struct import pack, unpack, unpack_from
+from zipfile import ZipFile
 import sys
 
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
@@ -195,9 +196,80 @@ class Tickets:
             (True, False), (False, True), (2, 3, 4, 5), range(3), (0, 1, 3, 20))]
 
 
+class DirectCharge(Tickets):
+    """1011021, turn 4: three support discs with no Connect sender."""
+
+    def __init__(self, image):
+        super().__init__(image)
+        stop = BASE + 0x71d88  # immediately before damage resolution
+        self.cpu.hook_add(UC_HOOK_CODE, self.external, begin=stop, end=stop)
+
+    def external(self, cpu, address, size, user):
+        if address == BASE + 0x71cf8:
+            return  # execute QbTicketAttack::action, including applyChain
+        if address == BASE + 0x71d88:
+            ticket = self.read(UC_ARM64_REG_X20)
+            self.attacks.append(ticket)
+            actor = self.ptr(ticket + 24)
+            assert not self.ptr(ticket + 40)
+            assert self.value(ticket + 88) == len(self.attacks) - 1
+            assert self.value(self.ptr(actor + 0x290) + 0xec) == min(20, self.start + 2 + len(self.attacks))
+            assert bool(self.value(ticket + 0x70) & 16) == (self.start + 2 + len(self.attacks) <= 20)
+            def scalar(where):
+                return unpack('<f', cpu.mem_read(where, 4))[0]
+            rate = scalar(self.ptr(actor + 0x3c8)) - scalar(actor + 0x3c0)
+            assert abs(rate - self.rate) < 1e-5
+            self.write(UC_ARM64_REG_PC, BASE + 0x71e1c)  # skip damage and playback
+            return
+        super().external(cpu, address, size, user)
+
+    def triples(self, mixed_power):
+        self.heap = 0x30000000
+        count = 0
+        for ids, start in product(product((0, 1), repeat=3), (0, 15, 16, 17, 18, 19, 20)):
+            self.attacks, self.connects = [], []
+            manager, home, away = self.alloc(80), self.alloc(0x400), self.alloc(0x400)
+            for camp, opponent in ((home, away), (away, home)):
+                self.put(camp, BASE + 0xf66b10, self.alloc(0x300))
+                self.put(camp + 0xb0, opponent)
+            self.put(home + 0x18, manager)
+            self.party = [self.unit(char, home) for char in (1001, 1010)]
+            enemy = self.unit(0, away)
+            self.ring(home + 32, self.party)
+            self.ring(away + 32, [enemy])
+            tickets = [self.alloc(0x130) for _ in ids]
+            for actor in self.party:
+                self.put(actor + 0x248, actor + 0x248, actor + 0x248)  # no passive arts
+            for n, ticket in enumerate(tickets):
+                actor = self.party[ids[n]]
+                self.call(0x71c4c, ticket, actor, enemy, 0, 5, actor, n)
+            self.ring(manager + 16, tickets)
+            self.start = start
+            self.put_int(home + 0xec, start)
+            self.call(0xa8cf8, home)  # QbCamp::checkChainCombo
+            puella = len(set(ids)) == 1
+            assert self.ptr(home + 0xf8) == (self.party[ids[0]] if puella else 0)
+            assert self.value(home + 0xe8) == 5 and self.value(home + 0xf4) == 2
+            assert self.value(home + 0xec) == min(20, start + 2)
+            self.rate = 1.2 if puella else mixed_power
+            self.call(0x175df8, manager, home)
+            assert self.attacks == tickets and not self.connects
+            count += 1
+        return count
+
+
 if __name__ == '__main__':
     original = Path(sys.argv[1]).read_bytes()
     staged = stage(original)
     expected = Tickets(original).run()
     assert Tickets(staged).run() == expected
     print(f'CN92 original/staged Connect and Charge ticket paths matched in {len(expected)} cases')
+    if len(sys.argv) > 2:
+        with ZipFile(sys.argv[2]) as apk:
+            native = apk.read('lib/arm64-v8a/libmadomagi_native.so')
+        # 1.8.9 QbDef::MAX_CHARGE, COMBO_CHARGE_BONUS and DiscChargeDamageTable.
+        assert unpack_from('<ii', native, 0x16a5a90) == (20, 2)
+        assert native[0x16a5b7c:0x16a5b9c] == staged[0xcef700:0xcef720]
+    trials = DirectCharge(original).triples(0.8)
+    assert DirectCharge(staged).triples(1.0) == trials
+    print(f'CN92 original/staged direct triple Charge tested in {trials} cases each')

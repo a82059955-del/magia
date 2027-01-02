@@ -70,12 +70,16 @@ def stage(game):
     from cn_story_text7114 import apply_story_text
     from cn_story_items7116 import apply_story_items
     from cn_opening7117 import apply_opening
+    from cn_image_read7119 import apply_image_read
+    from cn_startup7119 import apply_startup
     apply(image)
     apply_frame(image)
     apply_story_text(image)
     apply_story_items(image)
     apply_story_cues(image)
     apply_opening(image)
+    apply_image_read(image)
+    apply_startup(image)
     return image
 
 

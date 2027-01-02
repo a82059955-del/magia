@@ -33,9 +33,10 @@ struct DB33 {
         return sqlite3_open(url.fileSystemRepresentation,&db)==SQLITE_OK&&sqlite3_busy_timeout(db,3000)==SQLITE_OK&&
           sql("PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS slots(k TEXT PRIMARY KEY,v TEXT NOT NULL)");
     }
-    NSString *get(NSString *key){
+    NSString *get(NSString *key,bool presenceOnly=false){
         sqlite3_stmt *q=nullptr;
-        if(sqlite3_prepare_v2(db,"SELECT v FROM slots WHERE k=?",-1,&q,nullptr)!=SQLITE_OK)return nil;
+        const char *sql=presenceOnly?"SELECT 1 FROM slots WHERE k=? AND length(CAST(v AS BLOB))>0":"SELECT v FROM slots WHERE k=?";
+        if(sqlite3_prepare_v2(db,sql,-1,&q,nullptr)!=SQLITE_OK)return nil;
         NSString *value=nil;
         if(sqlite3_bind_text(q,1,key.UTF8String,-1,SQLITE_TRANSIENT)==SQLITE_OK){
             int rc=sqlite3_step(q);
@@ -82,7 +83,7 @@ static id store33(NSDictionary *b){
     DB33 db;
     if(!db.open())return nil;
     NSString *op=b[@"op"],*key=b[@"slot"];
-    if([op isEqual:@"get"]&&validKey(key))return db.get(key);
+    if([op isEqual:@"get"]&&validKey(key))return db.get(key,[b[@"presenceOnly"] isEqual:@YES]);
     if([op isEqual:@"legacy"]&&[db.get(@"index") isEqual:@""]){
         if(![NSFileManager.defaultManager fileExistsAtPath:legacyPath()])return @{};
         return [NSDictionary dictionaryWithContentsOfFile:legacyPath()];
@@ -282,17 +283,20 @@ static void menu33(WKWebView *view,NSDictionary *b,SlotReply reply,int retries){
 }
 extern "C" void magiaSlots33(WKWebView *view,NSDictionary *body,SlotReply reply){
     NSString *op=body[@"op"];
-    if([op isEqual:@"editorView711"]){
+    if([op isEqual:@"editorView711"]||[op isEqual:@"titleView7119"]){
         // The local launcher's normal game surface can still be hidden during
         // the cold picker. Restore its exact visibility after the iframe closes.
-        static char savedVisibility;
-        NSNumber *hidden=objc_getAssociatedObject(view,&savedVisibility);
+        // The editor can be presented on top of the title. Keep two
+        // snapshots so closing it cannot hide the still-active picker.
+        static char editorVisibility,titleVisibility;
+        const void *key7119=[op isEqual:@"titleView7119"]?&titleVisibility:&editorVisibility;
+        NSNumber *hidden=objc_getAssociatedObject(view,key7119);
         if([body[@"open"] isEqual:@YES]){
-            if(!hidden)objc_setAssociatedObject(view,&savedVisibility,@(view.hidden),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if(!hidden)objc_setAssociatedObject(view,key7119,@(view.hidden),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             view.hidden=NO;
         }else if(hidden){
             view.hidden=hidden.boolValue;
-            objc_setAssociatedObject(view,&savedVisibility,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(view,key7119,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         reply(@YES,nil);return;
     }

@@ -83,6 +83,18 @@ def stage_history71(web):
           (master==='questBattle'||master==='section') && Number.isSafeInteger(id))
         definition=displayMaster714(master,id);
       """ + marker)
+    # A warm onceGet omits cached models. Historical raids then rebuild
+    # sections/quests, and several maps overwrite them even on a cold load.
+    # Supply the same owner as page() so archived rows can be hydrated
+    # without trusting the row's own userId or expanding the battle catalog.
+    source = once(source, 'if(!b[k])b[k]=hydrate(k,s[k]||[],c);',
+                  'if(!b[k])b[k]=hydrate(k,s[k]||[],c,s.gameUser.userId);')
+    for name, owner in (('map', 'saved.profile'), ('raid', 'saved.profile'),
+                        ('branch', 'branchSaved')):
+        call = f'hydrate(k,{name}Models[k],catalog'
+        source = once(source, call + ');', call + f',{owner}.state.gameUser.userId);')
+    source = once(source, 'hydrate(k,towerModels[k],catalog,undefined,',
+                  'hydrate(k,towerModels[k],catalog,saved.profile.state.gameUser.userId,')
     marker = "async function run(){"
     path.write_text(once(source, marker, script + "\n" + marker), encoding="utf8")
 
@@ -91,6 +103,7 @@ def verify_flow71(ipa, prefix):
     """Verify the actual files in the IPA, including incremental builds."""
     checks = {
         "engine.js": (
+            "function launchTitle7119(", "await launchTitle7119(", "async canRestore7119(",
             "function calendar7111(", "live2dId:q.kind.live2dId,",
             "function activityDates7112(", "function archiveTab7111(", "function missionLinks717(", "function displayMaster714(", '"mgPageEcho716"',
             "function showEditor711(", "function validateEditor711(", "function playGlass712(",
@@ -100,6 +113,10 @@ def verify_flow71(ipa, prefix):
             "localQuestSupportPeers:local69.peers", "function survival70(",
             "function activity71(", "function chooseHistory71(", "await chooseHistory71(h,ask,catalog,p)",
         ),
+        "launcher7119/app.css": ("#dialog{width:890rem;",),
+        "launcher7119/index.html": ('id="more7119"', 'id="enter"'),
+        "launcher7119/app.js": ("['more7119','more']",),
+        "launcher7119/calendar.json": ('"formatVersion":1,',),
         "entry.js": ("function eventMap70(", "function leaveMaps70(", "viewport-fit=cover", "function caption7113(",
                       "function mgFrame7113(", "function mgPosition7113(", "function mgPlace7113(", "target50[4]=",
                       "function directCaption(", "function lookupCaption(", "function sectionVoice(",
@@ -142,11 +159,11 @@ def verify_flow71(ipa, prefix):
         "css/gacha/GachaTop.css": ("@-webkit-keyframes portrait7111",),
         "template/gacha/GachaTop.html": ('var specialty7111 = pickupArtwork7112(model)', 'class="lineup7111"', "var promo210 =", "var promo216 =", "banner/announce/banner_0194_m.png"),
         "js/view/user/GlobalMenuView.js": ("this.storyBadge715=",),
-        "js/event/singleraid/EventSingleRaidTop.js": ("function consumeBack(event)", "function bindRaidMap715(", "function raidTouch719(", "[data-area715][role=button]", "removeEventListener('touchend', raidTouch719"),
+        "js/event/singleraid/EventSingleRaidTop.js": ("function bindPan715(", "function consumeBack(event)", "function bindRaidMap715(", "function raidTouch719(", "[data-area715][role=button]", "removeEventListener('touchend', raidTouch719"),
         "js/event/accomplish/EventAccomplishTop.js": ("function rewardPopup715(", "function restoreAccomplish7118("),
         "js/view/shop/ShopTopView.js": ("function shopIcon7118(",),
-        "css/quest/QuestResult.css": ("#QuestResult #retryWrap{bottom:18px;background:none}",),
-        "template/quest/QuestResult.html": ('class="resultHead7118"',),
+        "css/quest/QuestResult.css": ("#QuestResult #retryWrap{bottom:18px;background:none}", "top:var(--panel7119);bottom:auto"),
+        "template/quest/QuestResult.html": ('class="resultHead7118"', 'class="resultReward7119"'),
         "js/top/TopPage.js": ("function startTutorial68(", "331_begin_", "331_saved_"),
         "css/chara/CharaCommon.css": ("#CharaTop #btnArea.top{", "#charaListWrap #charaList #charaListScrollWrap{left:18px;width:800px;"),
         "js/util/TutorialUtil.js": ("function saveStep68(",),

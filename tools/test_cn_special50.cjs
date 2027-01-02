@@ -74,8 +74,8 @@ async function testMenu(){
  }
  console.log('ordinary, mirror and event recovery menu exits passed')
 }
-function start(kind){
- const p=structuredClone(profile),ex=kind==='extermination'
+function start(kind,template){
+ const p=template==='progress'?structuredClone(profile):P.createInitial(cc,template,now),ex=kind==='extermination'
  const event=ex?cc.extermination.events[0]:cc.groupBattle.event
  p.contentClock={version:1,mode:'historical',selectedAt:now,anchor:clock.parse(event.startAt)+3600000}
  if(!ex){
@@ -107,8 +107,17 @@ function create(initial,bank){
  return {g:ctx.iosGame,ctx,sent,app,data,snapshot:()=>store.load('progress').profile}
 }
 const api='/magica/api/quest/native/'
-async function test(kind){
- const initial=start(kind),ex=kind==='extermination',id=initial.battleSession.id,quest=initial.battleSession.record.questBattleId
+async function test(kind,template='progress'){
+ const initial=start(kind,template),ex=kind==='extermination',id=initial.battleSession.id,quest=initial.battleSession.record.questBattleId
+ if(!ex){
+   // Even for full/new, the durable iOS ID uses the slot's progress bank.
+   // A different owner, namespace or a settled encounter must remain invalid.
+   for(const invalid of [
+     ()=>G.recoveryState(initial,'full',1),
+     ()=>G.recoveryState({...initial,state:{...initial.state,gameUser:{userId:'other'}}},'progress',1),
+     ()=>G.recoveryState({...initial,battleReceipts:[{id}]},'progress',1)
+   ])assert.throws(invalid,/offline_recovery_state_mismatch/)
+ }
  const route='#/'+(ex?'RegularEventExterminationBattleSelect':'RegularEventGroupBattleTop')+'/'+quest
  const body=JSON.stringify({userQuestBattleResultId:id})
  const {g,ctx,sent,app,data,snapshot}=create(initial)
@@ -168,8 +177,15 @@ async function test(kind){
  ctx.nativeQuest32('game:272')
  ctx.__mgShown47(app.questNativeResponse)
  assert(!g.readResult48())
- console.log(kind,'cancel, native get, resume, abandon, double settlement, result view passed')
+ console.log(template,kind,'cancel, native get, resume, abandon, double settlement, result view passed')
 }
 if(require.main===module){
- ;(async()=>{testRoutes();await testMenu();for(const kind of ['heart','simulate','extermination'])await test(kind)})()
+ ;(async()=>{
+   testRoutes();await testMenu()
+   for(const kind of ['heart','simulate','extermination'])await test(kind)
+   for(const template of ['full','new']){
+     await test('simulate',template)
+     await test('heart',template)
+   }
+ })()
 }else module.exports={create,cut,cc,profile,now,r,boot,src,api,path}

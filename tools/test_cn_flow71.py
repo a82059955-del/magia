@@ -14,7 +14,7 @@ TOOLS = Path(__file__).resolve().parent
 TESTS = ('boot', 'v25', 'patrol29', 'glitter71122', 'checkpoint532', 'v48', 'tutorial68', 'slots69', 'special50',
          'special70', 'history71', 'scene58', 'arena59', 'replay_ui60',
          'result_pages62', 'mirror_selector64', 'finale712', 'raids713',
-         'map715', 'rewards715', 'dailytower715', 'navigation715', 'web_errors52',
+         'map715', 'map_drag', 'event_return719', 'rewards715', 'dailytower715', 'navigation715', 'web_errors52',
          'story', 'openings716', 'awake716', 'accomplish716', 'dialogue717', 'story717', 'raid719',
          'gacha7110', 'gacha_calendar7111', 'raid7111', 'event_labels7111', 'mission64', 'ranking64',
          'movies7113', 'locale7113', 'actors7113', 'thumbnails7113', 'captions7114', 'group_guide7116')
@@ -63,7 +63,7 @@ def main():
             script = TOOLS / ('test_cn_' + name + ('.js' if name == 'boot' else '.cjs'))
             print('Running', script.name, flush=True)
             subprocess.run(['node', str(script), str(web)], cwd=TOOLS.parent, check=True)
-    print('V71.18 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
+    print('V71.19 web regression passed:', len(suites), 'suites. Native playback requires an iPhone.')
 
 
 if __name__ == '__main__':

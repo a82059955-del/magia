@@ -388,6 +388,8 @@ async function slots33(P,catalog,send,legacy,now=Date.now){
  }
  return {
    list:clone,manage,support,recover69,
+   mode7119:()=>supportConfig(current()).mode,
+   async canRestore7119(){return !!await send('get',{slot:'reset_'+index.active,presenceOnly:true})},
    async profile(){return read(await get(index.active)).p},
    bind(){
      const id=index.active
@@ -811,8 +813,12 @@ async function launchSlots33(P,catalog){
  if(explicit||cold){
    const fmt=n=>new Date(n).toISOString().slice(0,19).replace('T',' ')
    const templateNames={progress:'进度档',full:'全解锁档',new:'新号档'}
-   let error=''
-   for(;;){
+   let error='',launcher=null
+   if(typeof launchTitle7119==='function'&&typeof document!=='undefined'&&document.body?.attachShadow){
+     try{launcher=await launchTitle7119(h,ask,send,catalog,explicit)}
+     catch(e){error=String(e.message||e).slice(0,120)}
+   }
+   try{for(;;){
      const {items,active}=h.list(),cur=items.find(x=>x.id===active)
      let p
      try{p=await h.profile()}catch(e){
@@ -824,9 +830,19 @@ async function launchSlots33(P,catalog){
      const clock=p.contentClock,history=clock?.mode==='historical'
      const at=history?fmt(clock.anchor+Math.max(0,Date.now()-clock.selectedAt)):'跟随系统'
      const intro=cur.name+' · '+templateNames[cur.template]+'\n游戏时间  '+at
-     const choice=await ask('本地游玩',error||intro+(pending?'\n本档有未完成的战斗或剧情。进入游戏可处理进度，也可切换存档。':''),['进入游戏','游戏时间','切换存档','管理存档','导入存档','导出当前存档','镜界活动','历史活动'])
-     if(choice.index<=0)break
+     let choice
+     if(launcher){
+       try{choice=await launcher.choice({items,cur,p,pending,error,at})}
+       catch(e){
+         error=String(e.message||e).slice(0,120)
+         if(e.launcherFailed){await launcher.close();launcher=null}
+         continue
+       }
+     }
+     if(!choice)choice=await ask('本地游玩',error||intro+(pending?'\n本档有未完成的战斗或剧情。进入游戏可处理进度，也可切换存档。':''),['进入游戏','游戏时间','切换存档','管理存档','导入存档','导出当前存档','镜界活动','历史活动'])
+     if(choice.index===0)break
      error=''
+     if(choice.index===8||choice.index<0)continue
      try{
        if(pending&&choice.index!==2)throw Error('请先进入游戏处理未完成的进度，或切换到其他存档')
        switch(choice.index){
@@ -906,7 +922,7 @@ async function launchSlots33(P,catalog){
        }
        }
      }catch(e){error='操作未完成，原档保留。\n'+String(e.message||e).slice(0,120)}
-   }
+   }}finally{await launcher?.close()}
    sessionStorage.setItem('mgStarted33','1')
    if(explicit)history.replaceState(null,'','/magica/index.html#/MyPage')
  }

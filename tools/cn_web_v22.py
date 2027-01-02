@@ -426,6 +426,15 @@ def stage(root):
           'document.close();window.mgQuest101.bind();window.mg97.bind()')
 
     patch('engine.js','function mgAnswer17(info,method,body){',GUARD)
+    # Android names its banks by template. MagiaSlots.seed/read instead
+    # isolate each iOS slot in a separate store named "progress". Include
+    # existing CREATED and LOTTERY rows without rewriting any battle IDs.
+    # Keep the original owner, group, receipt and revision checks below.
+    patch('engine.js',
+          "check(/^(new|progress|half|full)$/.test(profileId)&&p.kind===({new:'new',progress:'imported-progress',half:'halfway',full:'full-unlock'})[profileId]);",
+          """check(profileId==='progress'?
+      ['imported-progress','halfway','new','full-unlock'].indexOf(p.kind)>=0:
+      /^(new|half|full)$/.test(profileId)&&p.kind===({new:'new',half:'halfway',full:'full-unlock'})[profileId]);""")
     # Derive page hints from the validated, frozen reservation. Never accept
     # an arbitrary return URL from a save or a display command.
     patch('engine.js','function pendingRecovery(saved,id,catalog,path,params,durableCancel,committedRestart) {',

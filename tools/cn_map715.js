@@ -124,10 +124,11 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   top.appendChild(list);
   let entries = [], previous = null, focus = null, showingList = false, zoom = 1;
   const replayPoints = id === 1122 ? /* REPLAY_POINTS_7117 */{} : null;
-  const size = {
+  const sheet = {
     1061:[2048,4096], 1015:[1740,3429], 1075:[2560,1280], 1101:[4096,2048],
     1065:[2600,1168], 1122:[2560,1280]
   }[id] || (tiled ? (id === 1123 ? [4096,2048] : [2048,4096]) : [1440,780]);
+  const size = sheet.slice();
   const pad = tiled || rumors || id === 1101 ? 0 : 540;
   // Project the captured terrain as well as the original clickable areas.
   // A map can be repainted on every visit. Don't duplicate its image layers.
@@ -193,52 +194,8 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
     if (center && focus) place(focus.x,focus.y);
     else place(x,y);
   }
-  // backboneCommon cancels document touchmove. The regular CN raid passes
-  // drags to the native map. Archived routes own a scrollable map instead.
-  // Keep the stock tap threshold, including a drag that returns to its pin.
-  function bindPan(el) {
-    let start;
-    function down(event) {
-      const touches = event.touches;
-      if (touches.length !== 1) {
-        start = {moved:true};
-        return;
-      }
-      const touch = touches[0], rect = el.getBoundingClientRect();
-      start = {id:touch.identifier, x:touch.clientX, y:touch.clientY,
-        left:el.scrollLeft, top:el.scrollTop,
-        sx:el.clientWidth/rect.width, sy:el.clientHeight/rect.height};
-    }
-    function move(event) {
-      if (!start) return;
-      if (event.cancelable) event.preventDefault();
-      const touch = event.touches[0];
-      if (event.touches.length !== 1 || touch.identifier !== start.id) {
-        start = {moved:true};
-        return;
-      }
-      const dx = start.x - touch.clientX, dy = start.y - touch.clientY;
-      if (!start.moved && Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
-      start.moved = true;
-      el.scrollLeft = start.left + dx * start.sx;
-      el.scrollTop = start.top + dy * start.sy;
-    }
-    function up(event) {
-      if (start?.moved && event.cancelable) event.preventDefault();
-      if (!event.touches.length || event.type === 'touchcancel') start = null;
-    }
-    el.addEventListener('touchstart', down, {passive:true});
-    el.addEventListener('touchmove', move, {passive:false});
-    el.addEventListener('touchend', up, {passive:false});
-    el.addEventListener('touchcancel', up);
-    return () => {
-      el.removeEventListener('touchstart', down);
-      el.removeEventListener('touchmove', move);
-      el.removeEventListener('touchend', up);
-      el.removeEventListener('touchcancel', up);
-    };
-  }
-  const stopMapPan = bindPan(frame), stopListPan = bindPan(items);
+  /* MAP_PAN_715 */
+  const stopMapPan = bindPan715(frame), stopListPan = bindPan715(items);
   function toggleList(open) {
     showingList = open || !focus;
     list.hidden = !showingList;
@@ -257,29 +214,39 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
   control(plus,'放大',() => scale(zoom+0.25));
   control(minus,'缩小',() => scale(zoom-0.25));
   control(reset,'定位',() => scale(1,true));
-  function markers(first) {
+  function markers(fragments) {
     const positions = new Map();
     if (replayPoints) {
-      for (const [k,[x,y]] of Object.entries(replayPoints)) positions.set(k,{x,y});
+      for (const [k,[x,y]] of Object.entries(replayPoints)) positions.set(k,[{x,y}]);
       return positions;
     }
-    const pins = first ? first.querySelectorAll('button') :
-      root.querySelectorAll('.rchart .rmarker,.rworld .rpin,.chart button,.dbWorld button[data-section]');
-    pins.forEach(pin => {
-      const x = parseFloat(pin.style.left), y = parseFloat(pin.style.top);
-      if (Number.isFinite(x) && Number.isFinite(y)) {
-        positions.set(key(pin), {x:tiled ? x : x*size[0]/100, y:tiled ? y : y*size[1]/100});
-      }
-    });
+    function measure(container,selector,offset) {
+      container.querySelectorAll(selector).forEach(pin => {
+        const x = parseFloat(pin.style.left), y = parseFloat(pin.style.top);
+        const k = key(pin);
+        if (k && Number.isFinite(x) && Number.isFinite(y)) {
+          // A shared endpoint can appear on two independent archive sheets.
+          // Keep one index row, but render the endpoint on both sheets.
+          if (!positions.has(k)) positions.set(k,[]);
+          positions.get(k).push({x:tiled ? x : x*sheet[0]/100, y:tiled ? y : offset+y*sheet[1]/100, pin});
+        }
+      });
+    }
+    if (fragments.length) {
+      fragments.forEach((graph,i) => measure(graph,'button:not(:disabled)',i*sheet[1]));
+    } else {
+      measure(root,'.rchart .rmarker,.rworld .rpin,.chart button,.dbWorld button[data-section]',0);
+    }
     return positions;
   }
   function rebuild(buttons) {
     entries = buttons;
-    // Project pins and connecting lines from the same recorded fragment.
-    // Keep all other sections reachable from the index.
-    const fragment = Array.from(root.querySelectorAll('.dazeGraph,.crossPanel,.crossPane'))
-      .find(p => p.querySelector('button:not(:disabled)'));
-    const positions = markers(fragment);
+    // The archive stores independent measured charts, not coordinates in
+    // one world. Stack their own viewports, without connecting the gaps.
+    const fragments = Array.from(root.querySelectorAll('.dazeGraph,.crossPanel,.crossPane'))
+      .filter(p => p.querySelector('button:not(:disabled)'));
+    size[1] = sheet[1]*Math.max(1,fragments.length);
+    const positions = markers(fragments);
     const last = focus && focus.key;
     focus = null;
     world.replaceChildren();
@@ -293,15 +260,28 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
       if (map) for (const style of ['backgroundImage','backgroundPosition','backgroundSize','backgroundRepeat']) {
         world.style[style] = map.style[style];
       }
-      const line = fragment ? fragment.querySelector('svg') :
-        root.querySelector('.bellCanvas svg,.r1101world svg,.r1065world svg,.chart .world svg');
-      if (line) world.appendChild(line.cloneNode(true));
+      if (fragments.length) {
+        fragments.forEach((graph,i) => {
+          const line = graph.querySelector('svg')?.cloneNode(true);
+          if (!line) return;
+          line.style.top = i*sheet[1]+'px';
+          line.style.height = sheet[1]+'px';
+          // The source chart measures pins in percentages of the panel.
+          line.setAttribute('preserveAspectRatio','none');
+          if (graph.classList.contains('dazeGraph')) line.classList.add('dazeLines715');
+          world.appendChild(line);
+        });
+      } else {
+        const line = root.querySelector('.bellCanvas svg,.r1101world svg,.r1065world svg,.chart .world svg');
+        if (line) world.appendChild(line.cloneNode(true));
+      }
     }
     const groupRows = new Map(), placed = [];
+    const records = new Map(cap.points.map(r => [String(r.label || r.key || r.s || r.sectionId),r]));
     let target = null;
     buttons.forEach(b => {
       const k = key(b), section = defs && defs[k];
-      const label = b.textContent.trim(), xy = positions.get(k);
+      const label = b.textContent.trim();
       const group = b.closest('.rgroup,.grp');
       const title = group && group.querySelector('strong,b');
       const chapter = title ? title.textContent : b.dataset.lock ? '未解锁' : '';
@@ -320,19 +300,38 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
       const button = proxy(b,label,cls);
       button.dataset.area715 = k;
       row.appendChild(button);
-      if (!xy) return;
-      const pin = proxy(b,label,cls);
-      pin.classList.add('pin715');
-      pin.dataset.area715 = k;
-      pin.style.left = xy.x + 'px';
-      pin.style.top = xy.y + 'px';
-      const large = section?.type === 'LARGE' || rumors && kind === 'AREA';
-      skin(pin, boss ? 'boss' : challenge ? 'challenge' : large ? 'story' : 'normal',
-           !!b.dataset.lock, xy, placed);
-      world.appendChild(pin);
-      const item = {key:k,x:xy.x,y:xy.y};
-      if (!focus || k === last) focus = item;
-      if (!target && !b.dataset.lock && (b.dataset.state === 'NEW' || b.title === '开放')) target = item;
+      for (const xy of positions.get(k) || []) {
+        const pin = proxy(b,label,cls);
+        pin.classList.add('pin715');
+        pin.dataset.area715 = k;
+        pin.style.left = xy.x + 'px';
+        pin.style.top = xy.y + 'px';
+        // The archive itself treats AREA as LARGE when no pointType
+        // was retained. Source an explicit type from the save if present.
+        const record = records.get(k);
+        const large = (record?.type || section?.type || (kind === 'AREA' ? 'LARGE' : '')) === 'LARGE';
+        skin(pin, boss ? 'boss' : challenge ? 'challenge' : large ? 'story' : 'normal',
+             !!b.dataset.lock, xy, placed);
+        if (xy.pin?.style.backgroundImage.includes('/reconstruction/opening-11.png')) {
+          // 1101 supplies this exact first-open marker only in live mode.
+          pin.classList.add('opening715');
+          pin.setAttribute('aria-label',xy.pin.getAttribute('aria-label'));
+          const opening = make('img');
+          opening.alt = '';
+          opening.addEventListener('error',()=>pin.classList.remove('opening715'),{once:true});
+          opening.src = '/magica/resource/image_web/event/singleraid/1101/reconstruction/opening-11.png';
+          pin.appendChild(opening);
+        } else if (!reviewing() && !b.dataset.lock &&
+                   (b.dataset.state === 'NEW' || record?.status === 'NEW' ||
+                    record?.state === 'opening' || record?.state === '开放' ||
+                    record?.state === 'progress' && !record.done && !record.cleared)) {
+          pin.appendChild(make('i','new715'));
+        }
+        world.appendChild(pin);
+        const item = {key:k,x:xy.x,y:xy.y};
+        if (!focus || k === last && focus.key !== last) focus = item;
+        if (!target && !b.dataset.lock && (b.dataset.state === 'NEW' || b.title === '开放')) target = item;
+      }
     });
     if (target && (!focus || focus.key !== last)) focus = target;
     if (!buttons.length) items.appendChild(make('p','c_gold',note.textContent || '暂无已开放的关区'));
@@ -364,7 +363,9 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
       if (!tiled && buttons.length && (wasHidden || previous === null)) {
         const k = focus ? focus.key : key(buttons[0]);
         const bg = backgrounds && backgrounds[k] || defs && defs[k] && defs[k].bg;
-        if (/^\d{5}$/.test(String(bg))) d.changeBg('bg_adv_' + bg + '.jpg');
+        const backdrop = mapBackgrounds715[id];
+        if (backdrop) d.changeBg(backdrop+'.ExportJson');
+        else if (/^\d{5}$/.test(String(bg))) d.changeBg('bg_adv_' + bg + '.jpg');
       }
       previous = review;
     }
@@ -431,7 +432,19 @@ function bindRaidMap715(root, cap, reviewing, defs, backgrounds, raidBack) {
     cancelAnimationFrame(raf);
   },consumeBack};
 }
+// The event's own web backdrop, not the quest's first dialogue scene.
+// It is only used where no map tiles were retained in the archive.
+const mapBackgrounds715 = {
+  1008:'web_ev_1008_21252', 1015:'web_ev_1015_20111',
+  1023:'web_ev_1023_13091', 1065:'web_ev_1065_20121',
+  // 1109's .exportjson is lowercase. Both 212520.png sheets are byte-identical.
+  1109:'web_ev_1008_21252'
+};
 const raidMapCss715 = `
+.raid715 .dazeLines715 line{stroke:#b36490;stroke-width:2px;vector-effect:non-scaling-stroke}
+.raid715 .world715 .pin715.opening715{background:none;color:transparent;text-shadow:none}
+.raid715 .pin715.opening715 img{position:absolute;width:122.4px;height:195.6px;left:50%;top:50%;transform:translate(-49.02%,-75.46%);pointer-events:none}
+.raid715 .pinAtlas715 .pin715 .new715{position:absolute;left:calc(50% - 32px);bottom:-5px;width:64px;height:26px;background:var(--pin-atlas) -491px -755px no-repeat;pointer-events:none}
 .raidVisible715>.raidSource715,.raid715[hidden],.raid715 [hidden]{display:none!important}
 .raid715{position:absolute;inset:0;pointer-events:none}
 .raid715 #EventSingleRaidTop{margin:auto;pointer-events:none}

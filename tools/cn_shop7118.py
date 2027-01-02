@@ -16,7 +16,13 @@ def _accomplish(src):
     src = once(src, marker, """function restoreAccomplish7118(app,cmd,event){
     if(!app.onScreen716("EventAccomplishTop",app.routeSerial716))return;
     var view=event&&event.viewParameterMap||{};
-    var background=view.BG_IMG?view.BG_IMG+".ExportJson":app.background;
+    // Android event-three-accomplish.js omits BG_IMG. Use the event's
+    // own HOME_EV item and matching bg/web export from the CN pack.
+    // For 1106 use the first listed background. Never replace an explicit
+    // map background or persist this presentation choice in a save.
+    var media={1042:"web_ev_1042_16071",1085:"web_ev_1085_21131",1106:"web_ev_1106_20561"};
+    var stem=view.BG_IMG||event&&event.eventType==="ACCOMPLISH"&&media[event.eventId];
+    var background=stem?stem+".ExportJson":app.background;
     var music=view.BGM||app.bgm;
     if(background)cmd.changeBg(background);
     if(music)cmd.startBgm(music);
@@ -24,8 +30,7 @@ def _accomplish(src):
  """ + marker)
     src = once(src, '}):_init()},startCommand:function(){pageJson=',
                '}):(restoreAccomplish7118(common,cmd,eventMaster),_init())},startCommand:function(){pageJson=')
-    # The other historical headers omit BG_IMG/BGM. Use the globals that
-    # router.js restores for pages without startCommand, never guessed art.
+    # Keep router.js's music when the original BGM is unspecified.
     branch = 'a && !window.isLocal ? O(a, d) : A()'
     if src.count(branch) != 2:
         raise ValueError('Unexpected Accomplish opening dispatch')

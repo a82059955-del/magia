@@ -121,6 +121,8 @@ def stage_pages(web):
     stage_retry7118(web)
     from cn_shop7118 import stage_shop7118
     stage_shop7118(web)
+    from cn_launcher7119 import stage_launcher7119
+    stage_launcher7119(web)
 
 
 def main():
@@ -286,6 +288,8 @@ def repack(root,patched_bin,dylib,out,source=None,refresh=False):
     if extra and "--web-v31" in sys.argv[6:]:
         with zipfile.ZipFile(out) as staged:
             from cn_resources43 import verify43
+            from cn_startup7119 import verify_startup
+            verify_startup(staged,app_prefix)
             verify_native44(staged,app_prefix)
             verify_replay_assets62(staged,app_prefix)
             prefix=app_prefix+'offline-web/www/magica/'

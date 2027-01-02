@@ -26,9 +26,13 @@
   let displayCount=0;
   window.__mgDisplay20=function(c) {
     if(typeof c!=='string'||c.length>2097152)return false;
-    const m=/^game:(5|6|7|8|23[13]|251|27|26[1-4]|31[12]|331|34[123]|35[123]|361|36[3-9]|37[1-3]|38[1-5]|39[123567]|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
+    const m=/^game:(5|6|7|8|23[13]|251|27|26[1-4]|30[12]|31[12]|331|34[123]|35[123]|361|36[3-9]|37[1-3]|38[1-5]|39[123567]|43[0-3]|47[01]|49[01]|41[01]|48[12]|60[01]|61[01]|62[01]|100[0-4])(?:,|$)/.exec(c);
     if(!m)return false;
     const op=Number(m[1]);
+    // Only the packaged launch surface may own a CN Top scene. The
+    // in-game tutorial also uses #/TopPage, so a hash check is insufficient.
+    if((op===301||op===302)&&(c!=='game:'+op||window.__MAGIA_OFFLINE_DOCUMENT__||
+       !document.getElementById('launchTitle7119')))return false;
     // The native prologue owns three local battles. Only the current
     // opening checkpoint can push it, never an arbitrary page argument.
     if(op===331){
@@ -91,7 +95,7 @@
     }
     let sent=false;
     try {if(cnPost){cnPost(c);sent=true}}catch(_){}
-    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===311||[432,433,600,601,620,621].includes(op))&&++displayCount<=120)try{
+    if(op>8&&(diagnostics56||!sent||op===231||op===233||op===301||op===302||op===311||[432,433,600,601,620,621].includes(op))&&++displayCount<=120)try{
       handlers().mgTrace17.postMessage({kind:'display',op,sent})
     }catch(_){}
     return sent;

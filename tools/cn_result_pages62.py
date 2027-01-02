@@ -334,25 +334,39 @@ def stage_retry7118(web):
     for op, flag in (('removeClass', 'addClass'), ('addClass', 'removeClass')):
         anchor = f'a.{op}(a.doc.getElementById("itemWrap"),"off")'
         view = _once(view, anchor, anchor + f';a.{flag}(a.doc.getElementById("QuestResult"),"items7118")')
-    # Leave experience and gauge pages alone. With no mission row, center the
-    # panel higher. With one row, recover the unused second row above totals.
-    # On short screens the full second row needs 52px of additional clearance.
+    # Keep the native animations on their own elements. The header and the
+    # upper-right reward need separate origins, otherwise shrinking the header
+    # pulls the chest across the third mission. Include its glow (-13..172).
+    chest = '<div id="missionItemList"'
+    template = _once(template, chest, '</div><div class="resultReward7119">' + chest)
+    # The original 576px canvas places the item layer at 270 (286 with
+    # iScroll) and the panel at 192. Use those insets from a single top edge
+    # for every step, including EXP and event gauges. Leave 92px for controls.
     source += '''
+#QuestResult{--panel7119:140px;--head7119:.70;--reward7119:.71}
+#QuestResult #ResultWrap{top:0;height:100%}
+#QuestResult .resultHead7118{transform-origin:50% 0;transform:scale(var(--head7119))}
+#QuestResult .resultReward7119{position:absolute;top:0;right:-96px;width:163px;height:190px;
+  transform-origin:100% 0;transform:scale(var(--reward7119));z-index:50}
+#QuestResult #ResultWrap #missionItemList{right:0;top:16px}
+#QuestResult #ResultWrap .ResultPopup{top:var(--panel7119);bottom:auto}
+#QuestResult.items7118.singleRow7118 #ResultWrap .ResultPopup{height:266px}
+#QuestResult.items7118 #itemResult{top:calc(var(--panel7119) + 78px)}
+#QuestResult.items7118.singleRow7118 #itemResult{height:112px}
+#QuestResult.items7118 #itemResult.canScroll{top:calc(var(--panel7119) + 94px)}
 #QuestResult #retryWrap{bottom:18px;background:none}
-#QuestResult.items7118 #ResultWrap #missionItemList{top:30px}
 #QuestResult #retryWrap #questLoopBtn .b_screen,
 #QuestResult #retryWrap #questRetryBtn .b_screen{margin:14px auto 15px}
-#QuestResult.items7118{--lift7118:0px}
-#QuestResult.items7118.noMissions7118{--lift7118:36px}
-#QuestResult.items7118 #ResultWrap .ResultPopup{bottom:calc(44px + var(--lift7118))}
-#QuestResult.items7118.singleRow7118 #ResultWrap .ResultPopup{height:266px;bottom:calc(118px + var(--lift7118))}
-#QuestResult.items7118 #itemResult{top:calc(50% - 18px - var(--lift7118))}
-#QuestResult.items7118.singleRow7118 #itemResult{height:112px}
-#QuestResult.items7118 #itemResult.canScroll{top:calc(50% - 2px - var(--lift7118))}
-@media (max-height:679px){
-  #QuestResult.items7118:not(.singleRow7118){--lift7118:52px}
-  #QuestResult.items7118:not(.singleRow7118) .resultHead7118{transform-origin:50% 0;transform:scale(.72)}
+@media (min-height:616px){
+  #QuestResult{--panel7119:182px;--head7119:.90;--reward7119:.91}
 }
+@media (min-height:648px){
+  #QuestResult{--panel7119:208px;--head7119:.91;--reward7119:.96}
+}
+@media (min-height:708px){
+  #QuestResult{--panel7119:228px}
+}
+#QuestResult.noMissions7118{--panel7119:118px}
 '''
     html.write_text(template, encoding='utf8')
     css.write_text(source, encoding='utf8')

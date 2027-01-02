@@ -10,7 +10,7 @@
 namespace mg64::audio {
 enum Kind : unsigned {
     Music=1, Cue, CueNumber, Effect, Voice, Returned, Check, Refresh,
-    StopPlayer, StopId, Recycle, Denied, Frame, Phase, Cast, EndCast, FollowUp
+    StopPlayer, StopId, Recycle, Denied, Frame, Phase, Cast, EndCast, FollowUp, ChargeMotion
 };
 constexpr uint32_t InvalidId=UINT32_MAX;
 struct Counters { int used=-1, limit=-1, free=-1; };
@@ -19,6 +19,7 @@ struct Event {
     uint64_t ms=0;
     uintptr_t player=0,thread=0; // comparison only, never formatted or dereferenced
     unsigned kind=0,id=0;
+    int discId=-1;
     Counters counts{};
     Scene scene{};
     char name[56]={};
@@ -113,7 +114,7 @@ inline Scene context(const void *scene) noexcept {
 // Qb ticket or unit, and a frame has no sound label to preserve.
 struct Orders7118 {
     int count=0,charge=0;
-    struct Disc { int type=0,actor=0,donor=0; } disc[3];
+    struct Disc { int type=0,actor=0,donor=0,discId=-1; } disc[3];
 };
 static_assert(sizeof(Orders7118)<=sizeof(Event::name));
 inline bool captureOrders7118(Event& event,const void *scene) noexcept {
@@ -145,11 +146,24 @@ inline bool captureOrders7118(Event& event,const void *scene) noexcept {
         Obj t=ptr(node,16);
         if(!t||(val(t,8)!=1&&val(t,8)!=2))return false;
         auto& d=o.disc[i];
-        d={val(t,72),id(ptr(t,24)),id(ptr(t,40))};
+        d={val(t,72),id(ptr(t,24)),id(ptr(t,40)),val(t,88)};
         if(d.actor<=0||d.donor<0||d.type<1||d.type>8)return false;
     }
     if(node!=end)return false;
     std::memcpy(event.name,&o,sizeof o);
+    return true;
+}
+// The same live action as MagiaMotion67. The first two sites pass a Selection
+// and both wait/done sites pass the action directly. Never retain either.
+// CN92 0x71cc4 and Android 1.8.9 QbTicket::getDiscId (0xabd288) use
+// +88. This is the disc ID, independent of the order selected by the user.
+inline bool chargeDisc(const void *raw,unsigned point,int& discId) noexcept {
+    if(!raw||point<71||point>74)return false;
+    const auto ptr=readField<const void*>;
+    auto action=point<=72?ptr(raw,0):raw;
+    auto ticket=action?ptr(action,72):nullptr;
+    if(!ticket||readField<int>(ticket,8)!=1||readField<int>(ticket,72)!=5)return false;
+    discId=readField<int>(ticket,88);
     return true;
 }
 inline const char *category(unsigned kind) {
@@ -193,6 +207,8 @@ class Tracker {
     unsigned retirements=0;
     Scene scene{};
     Event action{};
+    bool triple=false;
+    unsigned tripleSounds=0;
     Sink sink;
     bool verbose;
 
@@ -278,6 +294,7 @@ public:
     }
     void forgetIds(){
         depth=count=history=retirements=0;
+        triple=false;
     }
     void accept(const Event& e){
         if(e.kind==Phase&&e.id==1){
@@ -286,6 +303,7 @@ public:
         if(e.counts.used>0)stats.high=std::max(stats.high,unsigned(e.counts.used));
         if(e.kind==Phase){
             if(e.id>3)return;
+            triple=false;
             phase=e.id;requests=0;
             const char *points[]={"close","open","playing","leave"};
             snapshot(e,points[e.id]);
@@ -298,19 +316,32 @@ public:
         }
         if(e.kind==Frame){
             ++frame;requests=0;
+            if(e.scene.turn!=scene.turn||e.scene.wave!=scene.wave)triple=false;
             if(e.scene.wave!=scene.wave||e.scene.turn!=scene.turn||e.scene.rapid!=scene.rapid)
                 log("audio_frame64",true,"at=%llu battle=%u frame=%u wave=%d turn=%d rapid=%d used=%d free=%d",
                     stamp(e.ms),match,frame,e.scene.wave,e.scene.turn,e.scene.rapid,e.counts.used,e.counts.free);
             if(e.scene.state==14&&e.name[0]){
                 Orders7118 o;
                 std::memcpy(&o,e.name,sizeof o);
+                triple=o.count==3&&o.disc[0].type==5&&o.disc[1].type==5&&o.disc[2].type==5;
+                tripleSounds=0;
                 for(int i=0;i<o.count&&i<3;++i){
                     const auto& d=o.disc[i];
-                    log("disc7118",true,"at=%llu battle=%u frame=%u wave=%d turn=%d chargeStart=%d order=%d type=%d actor=%d donor=%d",
-                        stamp(e.ms),match,frame,e.scene.wave,e.scene.turn,o.charge,i+1,d.type,d.actor,d.donor);
+                    log("disc7118",true,"at=%llu battle=%u frame=%u wave=%d turn=%d chargeStart=%d order=%d type=%d actor=%d donor=%d discId=%d",
+                        stamp(e.ms),match,frame,e.scene.wave,e.scene.turn,o.charge,i+1,d.type,d.actor,d.donor,d.discId);
                 }
             }
+            if(triple&&(e.scene.state!=scene.state||e.name[0]))
+                log("charge_step",true,"at=%llu battle=%u frame=%u wave=%d turn=%d step=%d used=%d free=%d",
+                    stamp(e.ms),match,frame,e.scene.wave,e.scene.turn,e.scene.state,e.counts.used,e.counts.free);
             scene=e.scene;
+            return;
+        }
+        if(e.kind==ChargeMotion){
+            constexpr const char *points[]={"in","out","inReady","done"};
+            if(triple&&e.id>=71&&e.id<=74)
+                log("charge_motion",true,"at=%llu battle=%u frame=%u wave=%d turn=%d step=%d discId=%d point=%s",
+                    stamp(e.ms),match,frame,scene.wave,scene.turn,scene.state,e.discId,points[e.id-71]);
             return;
         }
         if(e.kind==Cast||e.kind==EndCast){
@@ -370,7 +401,7 @@ public:
         if(!p){++stats.unmatched;return;}
         p->playback=e.id;
         recent[history++%16]=*p;
-        if(verbose||e.id==InvalidId)
+        if(verbose||e.id==InvalidId||(triple&&tripleSounds++<32))
             log("audio_start64",e.id!=InvalidId,
                 "at=%llu battle=%u frame=%u type=%s cue=%s number=%u id=%u before=%d after=%d used=%d free=%d denied=%d",
                 stamp(p->start.ms),p->match,p->frame,category(p->start.kind),name(*p),p->start.id,e.id,

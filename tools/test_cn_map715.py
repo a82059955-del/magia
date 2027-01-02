@@ -149,6 +149,11 @@ def render(web, chromium=None, pack=None):
             page.evaluate("selector => document.querySelector(selector).click()", preview)
             page.wait_for_timeout(25)
             reviewed = page.evaluate("document.querySelectorAll('.group715 [data-area715]').length")
+            if event in ('1008', '1072', '1109'):
+                measured = page.locator('.dazeGraph button:enabled,.crossPanel button:enabled').count()
+                assert page.locator('.pin715').count() == measured, (event, measured)
+                assert page.evaluate("""() => [...document.querySelectorAll('.world715 .dazeLines715 line')]
+                    .every(line => getComputedStyle(line).stroke !== 'none')"""), event
             if pack:
                 check_markers(page, event, frames)
             assert reviewed >= metrics['rows'] - page.locator('.rworld [data-lock]').count(), event

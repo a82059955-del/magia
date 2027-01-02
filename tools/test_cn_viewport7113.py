@@ -162,10 +162,14 @@ def check_native(path):
     from cn_story_items7116 import apply_story_items
     from cn_story_cues7117 import apply_story_cues
     from cn_opening7117 import apply_opening
+    from cn_image_read7119 import apply_image_read
+    from cn_startup7119 import apply_startup
     apply_story_text(before)
     apply_story_items(before)
     apply_story_cues(before)
     apply_opening(before)
+    apply_image_read(before)
+    apply_startup(before)
     staged = story.stage(game)
     assert before[:FRAME] == staged[:FRAME] and before[FRAME+4:] == staged[FRAME+4:]
     assert staged[FRAME:FRAME+4] == bytes.fromhex('e803679e')

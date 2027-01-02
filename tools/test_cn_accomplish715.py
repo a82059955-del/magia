@@ -8,6 +8,7 @@ import threading
 from playwright.sync_api import sync_playwright
 
 TIMES = {1027: '2018-06-08', 1042: '2018-11-12', 1085: '2020-01-27', 1106: '2020-07-27'}
+BACKGROUNDS = {1027: '14051', 1042: '16071', 1085: '21131', 1106: '20561'}
 ROOT = Path(__file__).resolve().parents[1]
 # Mock only the iPhone message handlers. Use the real slot code, request
 # transport, templates and AMD modules. Only --result submits a synthetic
@@ -16,9 +17,10 @@ BRIDGE = """
 (()=>{
   window.__mgQuestWK=true;
   const trace=window.qa715={started:[],stories:[],api:[],errors:[]}, db=new Map()
-  let revision='',step=0
+  let revision=''
   window.webkit={messageHandlers:{
     gameCommand:{postMessage(cmd){
+      if(cmd==='game:301')queueMicrotask(()=>nativeCallback())
       if(trace.media && location.hash==='#/EventAccomplishTop'){
         if(cmd.startsWith('game:410,'))trace.media.push(JSON.parse(cmd.slice(9)).filename)
         if(cmd.startsWith('game:100,'))trace.media.push(cmd.slice(9))
@@ -36,6 +38,7 @@ BRIDGE = """
     magiaPacks:{async postMessage(b){
       if(trace.media && b.key==='23' && b.op==='background')return 1
       if(b.key!=='33')return 0
+      if(b.op==='titleView7119')return true
       if(b.op==='get')return db.get(b.slot)||''
       if(b.op==='legacy')return {}
       if(b.op==='rev')return revision
@@ -44,7 +47,7 @@ BRIDGE = """
         return revision=String(+revision+1)
       }
       if(b.op==='menu'){
-        if(b.title==='本地游玩')return {index:step++?0:1}
+        if(b.title==='更多管理')return {index:b.choices.indexOf('游戏时间')}
         if(b.title==='游戏时间')return {index:0,text:'DAY715 20:00:00'}
       }
       throw Error('Unexpected slot call '+b.op)
@@ -64,8 +67,9 @@ def check_media7118(page, period):
     page.wait_for_function('qa715.media.some(name=>name.endsWith(".ExportJson")||name.endsWith(".jpg"))')
     media = page.evaluate('qa715.media')
     assert not any('undefined' in name for name in media), media
+    assert f'web_ev_{period}_{BACKGROUNDS[period]}.ExportJson' in media, media
     if period == 1027:
-        assert 'web_ev_1027_14051.ExportJson' in media and 'bgm05_event08' in media, media
+        assert 'bgm05_event08' in media, media
         assert page.locator('.shopLinkBtn.offlineAccomplishDisabledLink:not([data-href])').count() == 1
         assert page.evaluate("require('ajaxControl').getPageJson().offlineAccomplishSelection.shop") is False
 
@@ -123,6 +127,13 @@ def visit(browser, origin, period, result=False):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(origin + '/magica/index.html', wait_until='domcontentloaded', timeout=60000)
+    page.locator('#manage7119').click(timeout=60000)
+    picker = page.frame_locator('iframe')
+    picker.locator('#profileDetails summary').click(timeout=60000)
+    picker.locator('#more7119').click()
+    page.wait_for_function("()=>document.querySelector('iframe')?.style.pointerEvents==='auto'")
+    picker.locator('#back').click()
+    page.locator('#touchScreen').click()
     page.wait_for_selector('#MyPage', state='attached', timeout=60000)
     page.wait_for_timeout(550)
     page.evaluate("""()=>{

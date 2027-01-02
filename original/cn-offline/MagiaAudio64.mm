@@ -102,3 +102,13 @@ extern "C" void magiaAudioCast64(unsigned form,const std::string *file){
     using namespace mg64::audio;
     capture(form?Cast:EndCast,nullptr,file,form);
 }
+extern "C" void magiaChargeMotion(unsigned point,void *object){
+    using namespace mg64::audio;
+    auto *r=recorder;
+    if(!r)return;
+    int discId;
+    if(!chargeDisc(object,point,discId))return;
+    Event e;
+    e.kind=ChargeMotion;e.id=point;e.discId=discId;e.ms=magiaElapsed64();
+    if(r->queue.send(e))dispatch_source_merge_data(r->reader,1);
+}

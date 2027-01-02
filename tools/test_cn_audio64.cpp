@@ -156,8 +156,57 @@ static void orders7118(){
     put(ticket,40,n1+0);
     assert(!captureOrders7118(e,scene));
 }
+static void tripleCharge(){
+    lines.clear();
+    unsigned char action[80]={},ticket[96]={},selection[16]={};
+    put(selection,0,action+0);put(action,72,ticket+0);
+    put(ticket,8,1);put(ticket,72,5);
+    Tracker log{logLine,false};
+    log.accept(make(Phase,1,1));
+    log.accept(make(Phase,2,2));
+    auto frame=make(Frame,10);
+    frame.scene={2,4,2,14};
+    Orders7118 o={3,0,{{5,1010,0,3},{5,1010,0,0},{4,1010,0,4}}};
+    std::memcpy(frame.name,&o,sizeof o);
+    log.accept(frame);
+    log.accept(make(ChargeMotion,11,71));
+    expect({"charge_motion"},0);
+    o.disc[2].type=5;
+    std::memcpy(frame.name,&o,sizeof o);
+    log.accept(frame);
+    frame.name[0]=0;frame.scene.state=15;
+    log.accept(frame);log.accept(frame);
+    for(unsigned slot=0;slot<3;++slot){
+        put(ticket,88,o.disc[slot].discId);
+        for(unsigned point:{71,73,72,74}){
+            auto motion=make(ChargeMotion,14,point);
+            assert(chargeDisc(point<=72?selection:action,point,motion.discId));
+            assert(motion.discId==o.disc[slot].discId);
+            log.accept(motion);
+        }
+    }
+    int id;put(ticket,88,-1);assert(chargeDisc(action,74,id)&&id==-1);
+    put(ticket,88,0);put(ticket,72,3);assert(!chargeDisc(selection,71,id));
+    assert(!chargeDisc(nullptr,71,id)&&!chargeDisc(action,75,id));
+    for(unsigned i=0;i<34;i++){
+        log.accept(make(Effect,15+i,0,"se_6100"));
+        log.accept(make(Returned,15+i,60+i));
+        log.accept(make(Recycle,15+i,60+i));
+    }
+    frame.scene.turn=5;
+    log.accept(frame);
+    log.accept(make(ChargeMotion,55,74));
+    log.accept(make(Voice,56,0,"later"));log.accept(make(Returned,57,200));
+    expect({"disc7118","order=3 type=5 actor=1010 donor=0 discId=4"});
+    expect({"charge_step","turn=4 step=15"});
+    expect({"charge_motion"},12);
+    expect({"charge_motion","turn=4 step=15 discId=4 point=done"});
+    expect({"audio_start64","se_6100"},32);
+    expect({"audio_start64","later"},0);
+    lines.clear();
+}
 int main(){
-    orders7118();
+    orders7118();tripleCharge();
     scene();pressure();interleave();concurrent();
     std::puts("V64 audio: pressure, carry, release, frames, interleaving, queue gaps and concurrency passed");
 }

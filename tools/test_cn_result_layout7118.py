@@ -15,7 +15,7 @@ def check(browser, web):
     page.add_style_tag(content='*{animation:none!important;transition:none!important}')
     page.evaluate('s=>{window.render=_.template(s)}',
                   (web / 'template/quest/QuestResult.html').read_text(encoding='utf8').split('<script')[0])
-    for height in (576, 600, 640, 679, 680, 768):
+    for height in (576, 600, 615, 616, 640, 647, 648, 679, 680, 707, 708, 768):
         page.set_viewport_size({'width': 1024, 'height': height})
         result = page.evaluate("""()=>{
           const el=s=>document.querySelector(s),box=s=>el(s).getBoundingClientRect()
@@ -26,14 +26,26 @@ def check(browser, web):
               getItems:Array(n).fill({itemCode:'TEST',quantity:1,chestColor:'GOLD',imgPath:'/main/'})})
             const page=el('#QuestResult'),popup='#ResultWrap .ResultPopup'
             const exp=box(popup)
-            if(exp.height!==340||exp.bottom>innerHeight)return ['exp',exp.toJSON()]
+            if(exp.height!==340||exp.bottom>innerHeight-80||exp.top<0)return ['exp',exp.toJSON()]
+            if(missions&&Math.max(box('#missionText2').bottom,box('#missionItemList').bottom)>exp.top)
+              return ['exp/chest',exp.toJSON(),box('#missionItemList').toJSON()]
+            if(missions){
+              const chest=box('#missionItemList'),third=box('#missionText3')
+              if(chest.left<third.right||chest.right>innerWidth||chest.left<innerWidth*.8)
+                return ['right column',chest.toJSON(),third.toJSON()]
+              for(const name of ['.missionRewardTitle','.effectWrap','.maskWrap']){
+                const node=box('#missionItemList '+name)
+                if(node.top<0||node.bottom+3>exp.top||node.right>innerWidth)
+                  return [name,node.toJSON(),exp.toJSON()]
+              }
+            }
             page.classList.add('items7118')
             el('#expWrap').classList.add('off')
             for(const sel of ['#itemWrap','#itemResult','#getTotalRiche','#hasTotalRiche'])el(sel).classList.remove('off')
             if(buttons)el('#retryWrap').classList.add('active')
             const frame=box(popup),total=box('#getTotalRiche')
             function error(s){return {s,n,missions,buttons,frame:frame.toJSON(),total:total.toJSON()}}
-            if(!missions&&frame.top>=exp.top)return error('unused mission space')
+            if(Math.abs(frame.top-exp.top)>0.5)return error('panel moved')
             if(missions&&box('#missionText2').bottom>frame.top+0.5)return error('missions')
             if(missions&&box('#missionItemList').bottom>frame.top)return error('chest')
             if(total.bottom>frame.bottom||box('#hasTotalRiche').left<total.right)return error('total')
@@ -55,7 +67,7 @@ def check(browser, web):
         }""")
         assert result is None, (height, result)
     page.close()
-    print('QuestResult passed 252 layouts with missions, item rows, scroll and retry hit tests')
+    print('QuestResult passed 504 layouts with missions, item rows, scroll and retry hit tests')
 
 
 if __name__ == '__main__':
