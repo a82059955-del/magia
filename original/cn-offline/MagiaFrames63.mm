@@ -86,6 +86,12 @@ struct Engine {
 
 static bool dispatch(Obj object,unsigned point) {
     if(!binding.base)return false;
+    if(point==92||point==93){
+        const char *phase=point==92?"start":(object?"number_bone":"no_number_bone");
+        magiaStage(@"battle",@"charge_combo",YES,[NSString stringWithFormat:
+            @"battle=%u clip=sp_charge_combo phase=%s",battleNumber,phase]);
+        return false;
+    }
     if(point>=71&&point<=74)magiaChargeMotion(point,object);
     if(point>=71&&point<=76)
         return mg67::motion(binding.base,object,point,[](unsigned phase,int axis,const char *name,bool found){

@@ -55,6 +55,81 @@ def _fade(page):
     return once(page, old, guarded)
 
 
+def _progress_index(engine):
+    # A scan for every candidate story used to split its ID once per saved
+    # row. Keep exact IDs from this profile only. A saved base unlocks the
+    # matching suffixed story, but a suffix must not unlock its siblings.
+    begin = engine.index('  function unlocked(rows,group){var key=identity(group);')
+    end = engine.index('    LISTS.forEach(function(name){result[name]=', begin)
+    engine = once(engine, engine[begin:end], '''  function readStory(idsRead,ids){
+    var list=ids.split(',').filter(Boolean);
+    return list.length>0&&list.every(function(id){return idsRead.has(id)||idsRead.has(id.split('_')[0]);});
+  }
+  function project(state,catalog,at){
+    var c=config(catalog),rows=owned(state),result={},idsRead=new Set(),groups={};
+    IDS.forEach(function(key){groups[key]=new Set();});
+    rows.forEach(function(row){
+      if(row.adventureId!==undefined)idsRead.add(row.adventureId);
+      IDS.forEach(function(key){if(row[key]!==undefined)groups[key].add(row[key]);});
+    });
+''')
+    engine = once(engine, 'var g=clone(master),all=unlocked(rows,g);',
+                  'var g=clone(master),key=identity(g),all=groups[key].has(g[key]);')
+    return once(engine, 's.isOpen=all||readStory(rows,s.storyIds);',
+                's.isOpen=all||readStory(idsRead,s.storyIds);')
+
+
+def _direct_review(page):
+    # An event link already identifies its tab. Register the other CN
+    # lists only when selected. A normal visit via the gallery is unchanged.
+    page = once(page, 'E=ga();F=new fa;', 'F=new fa;')
+    page = once(page, 'this.storyMainSub=Z();this.puellaHistoriaModel=aa();',
+                '''if(/^[0-9]+$/.test(t)){E=[];this.reviewTabs=new Set();this.reviewRows=new WeakMap();}
+else{E=ga();this.storyMainSub=Z();this.puellaHistoriaModel=aa();}''')
+    begin = page.index('v("main",this.storyMainSub.mainStoryModels);')
+    end = page.index('r.prototype.parentView=this;', begin)
+    page = once(page, page[begin:end], 'if(!this.reviewTabs){' + page[begin:end] + '}')
+    page = once(page, 'v("accomplish",ea());', 'if(!this.reviewTabs)v("accomplish",ea());')
+    begin = page.index('b.scrollSet("mainHiddenWrap"')
+    end = page.index('b.scrollSet("storyTabScroll"', begin)
+    page = once(page, page[begin:end], 'if(!this.reviewTabs){' + page[begin:end] + '}')
+    page = once(page, 'tabScreen:function(a){', '''reviewTab:function(tab){
+ if(this.reviewTabs.has(tab)||tab==="event"||tab==="special")return;
+ switch(tab){
+   case "main":case "mainSecond":case "sub":case "subSecond":
+     if(!this.storyMainSub){E=ga();this.storyMainSub=Z();}
+     v(tab,tab.indexOf("main")===0?this.storyMainSub.mainStoryModels:this.storyMainSub.subStoryModels);
+     break;
+   case "puellaHistoria":ba(aa());break;
+   case "chara":v(tab,ca());break;
+   case "arena":v(tab,da());break;
+   case "accomplish":v(tab,ea());break;
+   default:return;
+ }
+ this.reviewTabs.add(tab);
+ h.getBaseData(b.getNativeObj());
+ b.scrollSet(tab+"HiddenWrap","scrollInner");
+},tabScreen:function(a){''')
+    page = once(page, 'm=a.currentTarget.dataset.wrap;b.scrollRefresh("mainHiddenWrap",',
+                '''m=a.currentTarget.dataset.wrap;
+if(this.reviewTabs){this.reviewTab(m);b.scrollRefresh(m+"HiddenWrap","scrollInner",!0);return;}
+b.scrollRefresh("mainHiddenWrap",''')
+    # Keep every header in the native scroll list with its original height,
+    # scroll hash and lock state. Create the original buttons on expansion.
+    page = once(page, 'var d=new r({model:a});', '''var d=new r({model:a}),rows=r.prototype.parentView.reviewRows;
+if(rows&&String(a.eventId||a.regularEventId)!==String(t)){
+  d.model=Object.assign({},a,{storyList:[]});
+  rows.set(d.el,function(){d.model=a;d.render();});
+}''')
+    anchor = 'var c=b.doc.getElementById(m),d=c.getElementsByClassName("chapterId"+'
+    page = once(page, anchor, '''var row=a.currentTarget.parentNode;
+if(this.reviewRows&&this.reviewRows.has(row)){
+ this.reviewRows.get(row)();this.reviewRows.delete(row);
+}
+''' + anchor)
+    return once(page, 'c.scrollTop=a.currentTarget.parentNode.offsetTop-20', 'c.scrollTop=row.offsetTop-20')
+
+
 def _archive(page):
     # The modern-day group can be empty while a historical episode has
     # its own opening. Do not derive availability from group zero.
@@ -131,11 +206,14 @@ c=function(){
 
 
 def stage_story717(web):
+    engine = web / 'engine.js'
+    engine.write_text(_progress_index(engine.read_text(encoding='utf8')), encoding='utf8')
     archive = web / 'template/collection/StoryCollection.html'
     archive.write_text(once(archive.read_text(encoding='utf8'), '<span>Puella Historia</span>',
                             '<span>魔法少女史记</span>'), encoding='utf8')
     for name, transform in (('_common/commonEvent', _touch), ('_common/nativeCommand', _command),
                             ('_common/backboneCommon', _fade),
-                            ('collection/StoryCollection', _archive)):
+                            ('collection/StoryCollection', _archive),
+                            ('collection/StoryCollection', _direct_review)):
         path = web / 'js' / (name + '.js')
         path.write_text(transform(path.read_text(encoding='utf8')), encoding='utf8')

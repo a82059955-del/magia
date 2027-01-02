@@ -72,6 +72,7 @@ def stage(game):
     from cn_opening7117 import apply_opening
     from cn_image_read7119 import apply_image_read
     from cn_startup7119 import apply_startup
+    from cn_charge7120 import apply_charge_combo
     apply(image)
     apply_frame(image)
     apply_story_text(image)
@@ -80,6 +81,7 @@ def stage(game):
     apply_opening(image)
     apply_image_read(image)
     apply_startup(image)
+    apply_charge_combo(image)
     return image
 
 

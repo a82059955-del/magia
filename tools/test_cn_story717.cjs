@@ -8,6 +8,40 @@ function part(src,from,to){
  assert(i>=0&&j>i,from)
  return src.slice(i,j)
 }
+function checkReviewProgress(){
+ const src=fs.readFileSync(path.join(process.argv[2],'engine.js'),'utf8')
+ const factories={},mod={exports:{}}
+ Function('factories',part(src,'factories["./story-collection"]=','factories["./login-stories"]='))(factories)
+ factories['./story-collection'](mod,mod.exports,()=>({archiveVisible:(c,id)=>id!==88}))
+ const ids=['508101-0_a','508101-1_b','508101-1_c','508101-0,508101-1_b','508101-0,508101-2','']
+ const stories=ids.map(storyIds=>({storyIds}))
+ const catalog={storyCollection:{formatVersion:1,sectionStillList:[],arenaBattleFreeRankClassList:[],
+  eventStoryList:[{eventId:1081,storyList:stories},{regularEventId:1081,storyList:stories}],
+  campaignStoryList:[{campaignId:1081,storyList:stories},{campaignId:88,storyList:stories}],
+  puellaStoryList:[{eventId:1191,storyList:stories}]}}
+ const rows=[{adventureId:'508101-0'},{adventureId:'508101-1_b'},{regularEventId:1081},
+  {campaignId:'1081'},{eventId:1191}].map(row=>({userId:'a',...row}))
+ // Count saved-row visits instead of setting a machine-dependent time budget.
+ let visits=0
+ const state={gameUser:{userId:'a'},userQuestAdventureList:new Proxy(rows,{get(target,k){
+  if(/^\d+$/.test(String(k)))visits++
+  return target[k]
+ }})}
+ const project=()=>mod.exports.project(state,catalog,0)
+ const projected=project()
+ assert(visits<=rows.length*2)
+ assert.deepEqual(projected.eventStoryList[0].storyList.map(s=>s.isOpen),[true,true,false,true,false,false])
+ assert.equal(projected.eventStoryList[1].isOpen,true)
+ assert.equal(projected.puellaStoryList[0].isOpen,true)
+ assert.equal(projected.campaignStoryList.length,1)
+ assert.equal(projected.campaignStoryList[0].isOpen,false)
+ assert(!('isOpen' in stories[0]))
+ rows.push({userId:'a',eventId:1081})
+ assert.equal(project().eventStoryList[0].isOpen,true)
+ rows.push({userId:'b',adventureId:'508101-2'})
+ assert.throws(project,/foreign_story_progress/)
+}
+checkReviewProgress()
 const handlers={},button={tagName:'BUTTON',classList:new Set()}
 button.classList.contains=button.classList.has.bind(button.classList)
 const events={on(name,selector,callback){if(selector==='.TE')handlers[name]=callback}}
@@ -27,6 +61,31 @@ assert(!button.classList.has('touch'))
 
 const common=read('_common/backboneCommon'),archive=read('collection/StoryCollection')
 for(const code of [common,archive,read('_common/nativeCommand')])new Function(code)
+function checkReviewRows(){
+ const view={reviewRows:new WeakMap(),reviewTabs:new Set()},renders=[],list=[]
+ function Row({model}){
+  this.model=model;this.el={}
+  this.render=()=>{renders.push([this.model.eventId,this.model.storyList.length]);return this}
+ }
+ Row.prototype.parentView=view
+ const col={classList:{toggle(){},contains(){return true}}}
+ const page={getElementsByClassName:k=>k==='scrollInner'?[{appendChild(el){list.push(el)}}]:[col]}
+ const core={doc:{getElementById:()=>page},isScrolled:()=>false,scrollRefresh(){},scrollSet(){}}
+ const add=Function('b','r','t','var '+part(archive,'O=function(a){if(!(1>a.storyList.length))',',r=p.View.extend')+';return O')(core,Row,'1081')
+ const expand=Function('b','m','return ({'+part(archive,'openColumn:function(a){',',prologueStart:')+'}).openColumn')(core,'event')
+ const other={eventId:1199,storyList:[{},{}]}
+ add(other);add({eventId:1081,storyList:[{}]})
+ assert.deepEqual(renders,[[1199,0],[1081,1]])
+ assert.equal(other.storyList.length,2)
+ for(let i=0;i<3;i++)expand.call(view,{preventDefault(){},currentTarget:{parentNode:list[0],dataset:{chapter:'Event1199'}}})
+ assert.deepEqual(renders,[[1199,0],[1081,1],[1199,2]])
+ const rendered=[]
+ const tab=Function('v','ca','h','b','return ({'+part(archive,'reviewTab:function(tab){',',tabScreen:')+'}).reviewTab')(
+  key=>rendered.push(key),()=>[],{getBaseData(){}},{getNativeObj(){},scrollSet(){}})
+ for(const key of ['event','chara','special','chara'])tab.call(view,key)
+ assert.deepEqual(rendered,['chara'])
+}
+checkReviewRows()
 const rendered=[]
 const b={doc:{getElementById:()=>({getElementsByClassName:()=>[{appendChild:n=>rendered.push(n)}]}),
  createElement:()=>({})}}
