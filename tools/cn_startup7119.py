@@ -4,6 +4,11 @@ from hashlib import sha256
 from struct import pack
 
 WAIT = 0x1fdde4
+# The checked prologue copies x0 to x19 at 0x1fddd8. Both versions read
+# scene+0x2e4, allow states 0 and 5 and otherwise return at 0x1fde60.
+CN92_WAIT = bytes.fromhex('68e642b9 1f150071 0419407a 81030054')
+V7119_WAIT = pack('<4I', 0xb942e408, 0x7100011f, 0x7a451904, 0x54000381)
+SKIPPED_WAIT = pack('<I', 0xd503201f) * 4
 REGIONS = (
     # Constructor, update entry and existing single layer transition.
     (0x1fdd10, WAIT, 'd8fd1942df891de53bca4e43459878f681ba4228b173d128e3777d9842d7fc25'),
@@ -20,14 +25,14 @@ def apply_startup(image):
     for lo, hi, digest in REGIONS:
         if sha256(image[lo:hi]).hexdigest() != digest:
             raise ValueError(f'Unexpected CN92 startup code or assets at {lo:#x}')
-    # The offline input replaced four instructions with NOPs. Mirror the
-    # exact state predicate in StartUpSceneLayer::isAnimationFinish. Reuse
-    # the existing return at 0x1fde60 while logos are playing. No timer,
-    # SDK change or extra transition on touch.
-    restored = pack('<4I', 0xb942e408, 0x7100011f, 0x7a451904, 0x54000381)
-    if image[WAIT:WAIT+16] not in (pack('<I', 0xd503201f)*4, restored):
-        raise ValueError('Unexpected CN92 startup animation check')
-    image[WAIT:WAIT+16] = restored
+    # Keep either working check intact. Only the offline build with four
+    # NOPs needs the original CN92 instruction sequence restored.
+    current = image[WAIT:WAIT+16]
+    if current in (CN92_WAIT, V7119_WAIT):
+        return
+    if current != SKIPPED_WAIT:
+        raise ValueError(f'Unexpected CN92 startup animation check at {WAIT:#x}: {current.hex()}')
+    image[WAIT:WAIT+16] = CN92_WAIT
 
 
 def verify_startup(ipa, app):

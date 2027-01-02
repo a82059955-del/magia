@@ -97,21 +97,34 @@ def exercise(image, taps):
 
 
 def check(raw):
+    # Exercise the supplied build before substituting known input variants.
+    image = bytearray(raw)
+    apply_startup(image)
+    assert image[:WAIT] == raw[:WAIT] and image[WAIT+16:] == raw[WAIT+16:]
     for at in [WAIT]+[lo for lo, _, _ in REGIONS]:
-        image = bytearray(raw)
         image[at] ^= 1
         try:
             apply_startup(image)
         except ValueError:
-            continue
-        raise AssertionError(f'unrecognized startup accepted at {at:#x}')
-    image = bytearray(raw)
-    apply_startup(image)
-    assert image[:WAIT] == raw[:WAIT] and image[WAIT+16:] == raw[WAIT+16:]
-    built = stage(raw)
-    assert built[0x1fdd10:0x1fe6b4] == image[0x1fdd10:0x1fe6b4]
-    for taps in product((False, True), repeat=3):
-        exercise(built, taps)
+            image[at] ^= 1
+        else:
+            raise AssertionError(f'unrecognized startup accepted at {at:#x}')
+
+    # Raw little-endian bytes from MagiaCN.patched9, V71.19 and phase4h.
+    original = bytes.fromhex('68e642b9 1f150071 0419407a 81030054')
+    restored = bytes.fromhex('08e442b9 1f010071 0419457a 81030054')
+    skipped = bytes.fromhex('1f2003d5') * 4
+    for source, expected in ((original, original), (restored, restored), (skipped, original)):
+        image[WAIT:WAIT+16] = source
+        built = stage(bytes(image))
+        apply_startup(image)
+        assert image[WAIT:WAIT+16] == expected
+        assert image[:WAIT] == raw[:WAIT] and image[WAIT+16:] == raw[WAIT+16:]
+        assert built[0x1fdd10:0x1fe6b4] == image[0x1fdd10:0x1fe6b4]
+        apply_startup(built)
+        assert built[WAIT:WAIT+16] == expected
+        for taps in product((False, True), repeat=3):
+            exercise(built, taps)
 
 
 if __name__ == '__main__':
@@ -124,4 +137,4 @@ if __name__ == '__main__':
             for i in range(1, 4):
                 logo, = [p for p in ipa.namelist() if p.endswith(f'/package/startup/logo0{i}.png')]
                 assert ipa.read(logo).startswith(b'\x89PNG\r\n\x1a\n')
-    print('CN92 logo sequence: all 8 combinations of taps and auto completion passed')
+    print('CN92 logo sequence: 3 input variants x 8 tap/auto combinations passed')
