@@ -136,7 +136,9 @@ int magiaResourceOpen(const char *path) {
     }
     if ([relative hasPrefix:@"resource/image_web/"]) {
         NSString *gallery=[bundle stringByAppendingPathComponent:@"resource/standalone_collection"];
-        return mgResourceAt(gallery.fileSystemRepresentation,path);
+        fd=mgResourceAt(gallery.fileSystemRepresentation,path);
+        if(fd>=0)return fd;
+        return mgGuideBundle7116(bundle.fileSystemRepresentation,path);
     }
     return -1;
 }

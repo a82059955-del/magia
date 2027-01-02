@@ -145,6 +145,26 @@ static id packRequest(NSDictionary *body) {
     NSString *key=body[@"key"], *op=body[@"op"];
     if (![key isKindOfClass:NSString.class] || ![op isKindOfClass:NSString.class]) return nil;
     if ([key isEqual:@"31"] && [op isEqual:@"story"])return story31(body[@"id"]) ? @1 : @0;
+    if ([key isEqual:@"52"] && [op isEqual:@"groupGuide7116"]) {
+        NSString *ident=body[@"id"];
+        if (![ident isKindOfClass:NSString.class] || ident.length!=4) return nil;
+        int mask=mgGuideMask7116(ident.UTF8String,magiaResourceOpen);
+        return mask<0 ? nil : @(mask);
+    }
+    if ([key isEqual:@"52"] && [op isEqual:@"generalPresent"]) {
+        // An outfit may use the base actor's dialogue. Check the same two
+        // sources as the web host, including installed scenario updates.
+        NSString *ident=body[@"id"];
+        if (![ident isKindOfClass:NSString.class] || ident.length!=6 ||
+            [ident rangeOfString:@"[^0-9]" options:NSRegularExpressionSearch].location!=NSNotFound) return nil;
+        NSString *path=[NSString stringWithFormat:@"resource/scenario/json/general/%@.json",ident];
+        int fd=magiaResourceOpen(path.UTF8String);
+        if (fd<0) fd=mgOpen(NSBundle.mainBundle.resourcePath.fileSystemRepresentation,
+                            [@"offline-web/www/magica/" stringByAppendingString:path].UTF8String,0);
+        if (fd<0) return @(-1);
+        close(fd);
+        return @1;
+    }
     if ([key isEqual:@"23"] && [op isEqual:@"background"]) {
         NSString *name=body[@"name"];
         if (![name isKindOfClass:NSString.class] || name.length>110 ||

@@ -86,10 +86,10 @@ _API = r"""
    const id=tutorialId68()
    return id==='OP010'?'OP020':id
  }
- async function register68(tutorialId,skip=false){
+ async function register68(tutorialId){
    if(blocked||!tutorialId68())throw Error('当前存档不在教学流程中')
    const create=tutorialId==='prologue'
-   const params=create?{userName:'？？？？？',offlineSkipOpening68:skip===true}:{tutorialId}
+   const params=create?{userName:'？？？？？'}:{tutorialId}
    const reply=session.dispatch('POST','/magica/api/'+(create?'gameUser/create':'prologue/register'),JSON.stringify(params))
    if(reply?.status!==200||!reply.body?.user?.tutorialId||reply.body.resultCode==='error')
      throw Error('教学进度不一致，请从上次保存的位置继续')
@@ -127,11 +127,8 @@ async function startTutorial68(){
     let id=game.tutorialId68();
     if(!id.startsWith("OP"))return resume();
     if(id==="OP999")return resume(await game.register68("prologue"));
-    const choice=await window.webkit.messageHandlers.magiaPacks.postMessage({
-      key:"33",op:"menu",title:"新手教学",message:"跳过序章后将从第一章的教学战开始，保留初始角色、自选十连和编队教学。",
-      choices:[id==="OP000"?"开始序章":"继续序章","跳过序章"]});
-    if(!onTop())return;
-    if(choice.index===1)return resume(await game.register68("prologue",true));
+    // The original TopPage sends OP010 once and pushes PrologueSceneLayer.
+    // The native scene owns its own battle and story controls.
     if(id==="OP000")await game.register68("OP010");
     if(!onTop())return;
     let queue=Promise.resolve(),closed=false,failed=false;
@@ -141,23 +138,21 @@ async function startTutorial68(){
       queue=queue.then(async()=>{
         if(!onTop())return;
         const data=await game.register68(step);
+        window.__mgStory18?.("finish","331_saved_"+step,0);
         if(step==="prologue")resume(data);
       });
       queue.catch(()=>{if(onTop()&&!failed){failed=true;fail()}});
     });
     b.setWebView(false);
-    if(!window.__mgDisplay20?.("game:331,"+JSON.stringify({beginningId:game.openingId68()})))fail();
+    const beginningId=game.openingId68();
+    window.__mgStory18?.("requested","331_begin_"+beginningId,0);
+    if(!window.__mgDisplay20?.("game:331,"+JSON.stringify({beginningId})))fail();
   }catch(_){fail()}
 }
 """
 
 
 def _engine(s):
-    s = _once(s, "if(profile.state.user.tutorialId!=='OP080'&&profile.state.user.tutorialId!=='OP999')",
-              """if(params?.offlineSkipOpening68===true&&profile.kind==='new'&&
-           /^OP0[0-8]0$/.test(profile.state.user.tutorialId)&&!profile.scene0Session&&
-           !profile.battleSession&&!profile.state.gameUser.userQuestBattleResultId)marker.skipped=true;
-        else if(profile.state.user.tutorialId!=='OP080'&&profile.state.user.tutorialId!=='OP999')""")
     anchor = "if(prepared){var preparationReply={resultCode:'success',pendingBattle:"
     s = _once(s, anchor, _RESERVATION + '        ' + anchor)
     anchor = '            eventAccomplishSelection.story1027.carry(saved.profile,settled,params,now(),threeAccomplish.owns);'

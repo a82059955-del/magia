@@ -228,6 +228,17 @@ async function homeReturn551(){
 
 async function main(){
  await runtime.ready()
+ // A CN oneShot can keep the native motion when neither model provides
+ // the requested face. The v4 descriptor check must not touch an atlas.
+ let checked=0
+ assert.equal(await ctx.mgLoad44(source,options,refs=>{
+   checked++
+   assert.equal(refs.Moc,'model.moc3')
+   return false
+ }),null)
+ assert.equal(checked,1)
+ assert.equal(requests.size,0)
+ clean()
  for(let i=0;i<5;i++){
   await assert.rejects(ctx.mgLoad44(source,options),/atlas missing/)
   clean()

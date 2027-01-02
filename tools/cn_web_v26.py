@@ -758,8 +758,8 @@ def character38(d,poses52=None):
    target.style.background='none'
    probe.src='/magica/'+files.shift()""")
     # Share the exact costume resolver and archive fallback with QuestBattleSelect.
-    s=once(s,"const mgQuest52=(()=>{", """async function homeModel38(id,tmp,valid){
-   const from=src=>PIXI.live2d.Live2DModel.from(src,{autoInteract:false,motionPreload:'IDLE'})
+    s=once(s,"const mgQuest52=(()=>{", """async function homeModel38(id,tmp,valid,accept){
+   const from=src=>mgLoad44(src,{autoInteract:false,motionPreload:'IDLE'},accept)
    const patched=window.mgPatchedModels43?.has(String(id))
    if(!patched&&mgLocalModels.has(id))try{return await from(mgStagePacks.local(id))}catch{}
    if(valid()&&/^[0-9]{6}$/.test(id)){

@@ -116,7 +116,7 @@ const mgCharacter38=(()=>{
  function cancelMotion(){
    ++playback;clearTimeout(stepTimer)
  }
- async function loadStory42(id){
+ async function loadStory42(id,optional){
    const paths=['/magica/resource/scenario/json/general/']
    if(window.mgGeneral42?.includes(id)){
      // The installed base may already be readable and still lack JS102's
@@ -124,6 +124,14 @@ const mgCharacter38=(()=>{
      const staged='/magica/talk/general42/'
      if(window.mgGeneral50?.has(id))paths.unshift(staged)
      else paths.push(staged)
+   }else if(optional){
+     // A costume such as 305901 can have a model but no general script.
+     // Only skip an optional probe if the installed pack confirms absence.
+     // Older bridges and unindexed extra packs still use the normal loader.
+     try{
+       const bridge=window.webkit?.messageHandlers?.magiaPacks
+       if(bridge&&await bridge.postMessage({key:'52',op:'generalPresent',id})===-1)return {}
+     }catch{}
    }
    for(const path of paths){
      try{
@@ -135,10 +143,10 @@ const mgCharacter38=(()=>{
    }
    return {}
  }
- function script(id){
+ function script(id,optional){
    if(!scripts.has(id)){
      if(scripts.size>=8)scripts.delete(scripts.keys().next().value)
-     const pending=loadStory42(id)
+     const pending=loadStory42(id,optional)
      scripts.set(id,pending)
      pending.then(story=>{
        if(!Object.keys(story).length&&scripts.get(id)===pending)scripts.delete(id)
@@ -154,7 +162,7 @@ const mgCharacter38=(()=>{
    if(!cue||!/^\d{6}$/.test(id)||String(id).slice(0,4)!==cue[1]||typeof advLoad!=='function')return
    const valid=()=>ticket===playback&&location.hash===page&&!document.hidden
    for(const model of new Set([String(id),cue[1]+cue[2],cue[1]+'00'])){
-     const story=await script(model)
+     const story=await script(model,model!==cue[1]+cue[2]&&model!==cue[1]+'00')
      if(!valid())return
      for(const group of Object.values(story)){
        if(!Array.isArray(group))continue
@@ -263,7 +271,7 @@ const mgCharacter38=(()=>{
    const owner=key.slice(8,12),bank=owner+key.slice(13,15)
    for(const id of new Set([model,bank,owner+'00'])){
      if(!/^\d{6}$/.test(id)||!id.startsWith(owner))continue
-     const group=await script(id)
+     const group=await script(id,id!==bank&&id!==owner+'00')
      if(!valid())return
      const actor=findText(group,key)
      if(!actor)continue
@@ -496,7 +504,7 @@ window.mgPages38=mgCharacter38
 
 // Some exported descriptors include trailing texture slots unused by the moc.
 // Never substitute another costume or render with a missing referenced atlas.
-async function mgLoad44(src,options){
+async function mgLoad44(src,options,accept){
  async function from(value){
    const {Live2DModel,Live2DFactory,Live2DLoader,Cubism4ModelSettings}=PIXI.live2d
    if(!Live2DFactory?.setupLive2DModel)return Live2DModel.from(value,options)
@@ -509,6 +517,9 @@ async function mgLoad44(src,options){
      const settings=typeof value==='string'
        ?new Cubism4ModelSettings({...await Live2DLoader.load({url:value,type:'json',target:actor}),url:value})
        :value
+     // A stock actor only needs a second renderer when the descriptor
+     // actually contains the requested pose. Do this before any atlas load.
+     if(accept&&!accept(settings.json.FileReferences))return null
      // params.json is a sibling of the model. It isn't a FileReference
      // and isn't in the legacy collection/ranges.json motion index.
      const framing=mgParams7113(settings.url)
@@ -592,7 +603,7 @@ async function mgLoad44(src,options){
      if(!settings)throw error
      actor=await from(settings)
    }
-   if(settings||preflight)window.__mgStory18?.('loaded',id+'_atlas54',
+   if(actor&&(settings||preflight))window.__mgStory18?.('loaded',id+'_atlas54',
      settings?.textures?.length??settings?.FileReferences?.Textures?.length??actor?.textures?.length??0)
    return actor
  }catch(error){

@@ -123,6 +123,29 @@ function checkRealMocs(){
  return assets.length
 }
 ;(async()=>{
+ // Irina's school outfit 305901 reuses 305900's cues but an installed
+ // costume script, when present, must win over the base actor's poses.
+ const bank='vo_char_3059_00_33',calls=[],poses=[],readScript=c.advLoad
+ c.webkit={messageHandlers:{magiaPacks:{postMessage:async m=>{
+   calls.push([m.op,m.id])
+   return -1
+ }}}}
+ const play=()=>c.mgPages38.animate(bank,'305901',f=>poses.push([f.id,f.motion]),false)
+ await play()
+ assert.deepEqual(calls,[['generalPresent','305901']])
+ assert.deepEqual(seen.splice(0),['/magica/resource/scenario/json/general/305900.json'])
+ assert.deepEqual(poses.splice(0),[[305900,0]])
+ c.webkit.messageHandlers.magiaPacks.postMessage=async()=>1
+ c.advLoad=async url=>{
+   seen.push(url)
+   return {ok:true,json:()=>({story:{group_1:[{chara:[{voice:bank,id:305901,motion:100}]}]}})}
+ }
+ await play()
+ assert.deepEqual(seen.splice(0),['/magica/resource/scenario/json/general/305901.json'])
+ assert.deepEqual(poses.splice(0),[[305901,100]])
+ c.mgPages38.cancelMotion()
+ c.advLoad=readScript
+ delete c.webkit
  for(const id of ['101152','130200','210300','210400','210402']){
    assert(ranges[id][0].FileReferences.Motions.Idle.length)
    assert(source('docs/resource-catalog/ios-resource-call-list.txt').includes('/live2d_v4/'+id+'/params.json'))

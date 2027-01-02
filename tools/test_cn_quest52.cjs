@@ -43,8 +43,8 @@ const ctx={location:{hash:route,origin:'http://localhost'},clearTimeout,setTimeo
     destroy(){assert(this.a.gone);stages--}
   }}}
 ctx.window=ctx
-vm.runInNewContext(script.replace(/const stock26=new Set\(.*\)/,"const stock26=new Set(['100100','100101'])")
- .replace(/const nativePoses=.*/,"const nativePoses={'100100':[[12],[200]],'100101':[[10],[200]]}")+
+vm.runInNewContext(script.replace(/const stock26=new Set\(.*\)/,"const stock26=new Set(['100100','100101','100200'])")
+ .replace(/const nativePoses=.*/,"const nativePoses={'100100':[[12],[200]],'100101':[[10],[200]],'100200':[[10,11,14,21,30,32,42,51,60],[0,1,100,200,201,300,301,400]]}")+
  '\nwindow.send=mgDisplay20;window.questMotion=mgQuest52.motion;window.scenes=mgCharacter38',ctx)
 function clean(){
  assert.deepEqual(root.children,['dialog','buttons'])
@@ -95,6 +95,22 @@ async function main(){
  reply=async()=>cut({...frame,id:100101,face:'mtn_ex_999.exp.json'})
  ctx.send(b);await tick();ctx.send('game:312');clean()
  assert.deepEqual(sent.splice(0),[b,'game:312'])
+ // 103407 requests expression 020. Neither CN92 nor the v4 descriptor
+ // has it, but the motion exists. Keep the original 311 and diagnostics.
+ const loa=ctx.mgLoad44,history=cmd('103407'),actual=files['100200'][0].FileReferences
+ let checks=0
+ ctx.mgLoad44=async (url,options,accept)=>{
+   if(accept(actual))throw Error('020 cannot be replaced by 021')
+   checks++
+   return null
+ }
+ reply=async()=>cut({...frame,id:100200,face:'mtn_ex_020.exp.json'})
+ ctx.send(history);await tick();ctx.send('game:312');clean()
+ assert.equal(checks,1)
+ assert.deepEqual(sent.splice(0),[history,'game:312'])
+ assert(log.some(x=>x[0]==='failed'&&x[1]==='311_quest52_face_100200'&&x[2]===103407))
+ ctx.mgLoad44=loa
+ reply=async()=>cut({...frame,id:100100})
  // The old page must never send a stale native scene or destroy its successor.
  let resume
  reply=()=>new Promise(r=>resume=r)

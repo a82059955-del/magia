@@ -126,7 +126,9 @@ def check_native(path):
     from hashlib import sha256
     before = story.previous(game)
     story.apply(before)
+    from cn_story_items7116 import apply_story_items
     apply_story_text(before)
+    apply_story_items(before)
     staged = story.stage(game)
     assert before[:FRAME] == staged[:FRAME] and before[FRAME+4:] == staged[FRAME+4:]
     assert staged[FRAME:FRAME+4] == bytes.fromhex('e803679e')

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import cn_assets715 as art
-from cn_gacha719 import gacha719
+from cn_gacha719 import BUTTON7112, SELECTABLE7111, gacha719
 from cn_editor711 import stage_editor711
 from cn_split51 import WEB, UP, sha, stage51, verify51
 
@@ -113,7 +113,12 @@ def check(root, source, update):
                 # The old input cache must not mask a newly supplied update.
                 with patch.dict(os.environ, {'MG_CN_UPDATE715': str(update)}):
                     more = art.stage_assets715(web)
-                    assert len(more) == 514 + len(gacha719()) and {IMAGE + k for k in GACHA} <= set(more)
+                    # Selection art and the disabled last-step button also
+                    # arrive with the update, independent of banner history.
+                    files = {**gacha719(), **SELECTABLE7111, **BUTTON7112}
+                    assert len(more) == 514 + len(files) and {IMAGE + k for k in GACHA} <= set(more)
+                    for key, digest in files.items():
+                        assert more[IMAGE + key] == digest, key
                     assert not art.stage_assets715(web)
                     staged.update(more)
             for key, h in banners.items():

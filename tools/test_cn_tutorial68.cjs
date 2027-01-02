@@ -55,9 +55,10 @@ function open(bank=banks(),kind='new'){
   ctx.B=bindings.shift()({each:()=>{}},{},app,{},{})
   vm.runInNewContext(resultPage,ctx)
   const resultView=bindings.shift()({},{},app,{pageModelGet(){}},{},{},{})
-  async function opening(skip){
-    const menu={async postMessage(msg){assert.equal(msg.title,'新手教学');return {index:skip?1:0}}}
-    ctx.webkit={messageHandlers:{magiaPacks:menu}}
+  async function opening(){
+    // A new profile must launch even if there is no iOS menu bridge.
+    assert(!top.includes('跳过序章'))
+    assert(!engine.includes('offlineSkipOpening68'))
     vm.runInNewContext(cut(top,'async function startTutorial68()','var h,e,p=!1,q=!1,z=function()'),ctx)
     await ctx.startTutorial68()
   }
@@ -71,30 +72,45 @@ async function play(){
     await assert.rejects(old.g.register68('prologue',true))
     assert.equal(old.g.tutorialId68(),null)
   }
-  const skip=open()
-  await skip.opening(true)
-  assert.equal(skip.state().user.tutorialId,'TU010')
-  assert.equal(skip.profile().nativePrologue.skipped,true)
-  assert.equal(skip.sent.length,0)
-  assert.equal(skip.profile().tutorialGacha,undefined)
+  const legacy=open()
+  for(const id of ['OP010','OP020','OP030','OP040','OP050','OP060','OP070','OP080','OP999'])
+    await legacy.g.register68(id)
+  await legacy.opening()
+  assert.equal(legacy.state().user.tutorialId,'TU010')
+  assert.equal(legacy.sent.length,0)
+  assert.equal(legacy.profile().tutorialGacha,undefined)
   const bank=banks()
   let run=open(bank)
   assert.equal(run.state().user.tutorialId,'OP000')
   assert.equal(run.post('page/TopPage',{value:['user','gameUser']}).gameUser,undefined)
   await assert.rejects(run.g.register68('OP020'))
   await assert.rejects(run.g.register68('prologue'))
-  await run.opening(false)
+  await run.opening()
   assert.deepEqual(run.sent,['game:331,{"beginningId":"OP020"}'])
   assert(!run.ctx.__mgDisplay20('game:331,{"beginningId":"OP080"}'))
-  for(const t of ['OP020','OP030'])await run.g.register68(t)
-  run=open(bank)
-  await run.opening(false)
-  assert.deepEqual(run.sent,['game:331,{"beginningId":"OP030"}'])
-  const callback=run.events['nativeCallback.opening68']
-  for(const t of ['ignored','OP030','OP040','OP050','OP060','OP070','OP080','prologue','prologue'])callback(null,t)
+  await assert.rejects(run.g.register68('prologue',true))
+  const checkpoints68=[]
+  run.ctx.__mgStory18=(phase,id)=>checkpoints68.push([phase,id])
+  for(const t of ['OP020','OP030'])run.events['nativeCallback.opening68'](null,t)
   await new Promise(done=>setImmediate(done))
+  assert.deepEqual(checkpoints68,[['finish','331_saved_OP020'],['finish','331_saved_OP030']])
+  run=open(bank)
+  await run.opening()
+  assert.deepEqual(run.sent,['game:331,{"beginningId":"OP030"}'])
+  for(const t of ['ignored','OP030','OP040','OP050','OP060','OP070'])run.events['nativeCallback.opening68'](null,t)
+  await new Promise(done=>setImmediate(done))
+  run=open(bank)
+  assert.equal(run.state().user.tutorialId,'OP070')
+  run.ctx.__mgStory18=(phase,id)=>checkpoints68.push([phase,id])
+  await run.opening()
+  assert.deepEqual(run.sent,['game:331,{"beginningId":"OP070"}'])
+  assert.deepEqual(checkpoints68.at(-1),['requested','331_begin_OP070'])
+  const callback=run.events['nativeCallback.opening68']
+  for(const t of ['OP070','OP080','prologue','prologue'])callback(null,t)
+  await new Promise(done=>setImmediate(done))
+  assert.deepEqual(checkpoints68.slice(-2),[['finish','331_saved_OP080'],['finish','331_saved_prologue']])
   assert.equal(run.location.href,'#/QuestBattleSelect/101101/TU010')
-  assert.deepEqual(run.state().userCardList.map(c=>c.cardId),skip.state().userCardList.map(c=>c.cardId))
+  assert.deepEqual(run.state().userCardList.map(c=>c.cardId),legacy.state().userCardList.map(c=>c.cardId))
   assert.equal(run.state().userCardList.length,1)
   const checkpoints=[
     [1011011,'TU020','TU030','TU040','TU110'],
@@ -135,7 +151,7 @@ async function play(){
       assert.equal(interrupted.location.hash,'#/TopPage')
       assert.equal(interrupted.sent.at(-1),'game:272')
       assert(interrupted.g.checkPreparation().preparationOnly)
-      await interrupted.opening(false)
+      await interrupted.opening()
       assert.equal(interrupted.location.href,'#/QuestBattleSelect/101101/TU010')
     }
     const get=()=>run.ctx.__mgBattleAPI(api+'get',body)
@@ -211,6 +227,6 @@ async function play(){
   run=open(bank)
   assert.equal(run.g.tutorialId68(),null)
   assert.equal(run.post('page/MyPage',{value:['user','gameUser']}).user.tutorialId,'TU997')
-  console.log('V68 new slot, opening skip/resume, 5 CN tutorial battles, receipts, draw, formation and home passed')
+  console.log('V68 new slot, direct opening/resume, 5 CN tutorial battles, receipts, draw, formation and home passed')
 }
 play().catch(e=>{console.error(e);process.exitCode=1})

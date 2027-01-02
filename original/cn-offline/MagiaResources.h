@@ -208,6 +208,39 @@ static inline int mg221fallback(const char *base,const char *path){
     }
     return -1;
 }
+static const char mgGuidePrefix7116[]="resource/image_web/regularEvent/groupBattle/";
+// Only the five guide pages, after the installed packs and gallery miss.
+// Use this same fallback for the bridge probe and the subsequent HTTP GET.
+static inline int mgGuideBundle7116(const char *bundle,const char *path){
+    if(!path||strncmp(path,mgGuidePrefix7116,sizeof mgGuidePrefix7116-1))return -1;
+    const char *tail=path+sizeof mgGuidePrefix7116-1;
+    if(strspn(tail,"0123456789")!=4||strncmp(tail+4,"/navi_0",7)||
+       tail[11]<'1'||tail[11]>'5'||strcmp(tail+12,".png"))return -1;
+    const char *folders[]={"offline-web/updates43","offline-web/www/magica"};
+    for(unsigned i=0;i<sizeof folders/sizeof *folders;i++){
+        char relative[160];
+        snprintf(relative,sizeof relative,"%s/%s",folders[i],path);
+        int fd=mgOpen(bundle,relative,0);
+        if(fd<0)continue;
+        off_t size=0;
+        if(mgCheckFile(fd,NULL,&size))return fd;
+        close(fd);
+    }
+    return -1;
+}
+static inline int mgGuideMask7116(const char *ident,int (*resolve)(const char *)){
+    if(!ident||strlen(ident)!=4||strspn(ident,"0123456789")!=4)return -1;
+    unsigned mask=0;
+    for(unsigned page=1;page<=5;page++){
+        char path[128];
+        snprintf(path,sizeof path,"%s%s/navi_%02u.png",mgGuidePrefix7116,ident,page);
+        int fd=resolve(path);
+        if(fd<0)continue;
+        close(fd);
+        mask|=1u<<(page-1);
+    }
+    return (int)mask;
+}
 int magiaResourceOpen(const char *relative);
 void magiaInventoryStart(int changed);
 #endif

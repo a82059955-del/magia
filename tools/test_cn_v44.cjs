@@ -19,10 +19,16 @@ const buffs=[310201103,310221403].map((artId,i)=>({artId,code:'BUFF',target:'SEL
 const skill={memoriaId:1502113,type:'SKILL',artList:buffs.map(a=>a.artId)}
 const data={playerList:[{...unit,align:'WATER',memoriaList:[1502113]}],artList:buffs,memoriaList:[skill]}
 const result=ctx.questEffects32(data,1011011)
-assert.equal(result.artList.length,1)
-assert.equal(result.artList[0].effect,200)
-assert.equal(result.artList[0].artId,310201103)
-assert.equal(result.memoriaList[0].artList[0],310201103)
+// Since V66 the native accumulator applies elemental growth separately
+// from the normal attack cap. Merging these IDs would lose that distinction.
+assert.deepEqual(Array.from(result.artList,a=>a.artId),[310201103,310221403])
+assert.deepEqual(Array.from(result.memoriaList[0].artList),[310201103,310221403])
+assert(result.artList.every(a=>a.effect===100&&a.sub==='ATTACK'&&a.growPoint===25))
+assert.equal(result.artList.reduce((sum,a)=>sum+a.effect,0),200)
+assert.equal(data.artList[1].sub,'ATTACK_WATER')
+const fire=ctx.questEffects32({...data,playerList:[{...data.playerList[0],align:'FIRE'}]},1011011)
+assert.deepEqual(Array.from(fire.memoriaList[0].artList),[310201103])
+assert.deepEqual(Array.from(fire.artList,a=>a.artId),[310201103])
 assert.equal(data.artList[0].effect,100)
 const styled=ctx.rich44('甲[textRed:乙丙]丁',['甲乙','丙丁'])
 assert.equal(styled[0][1].color,styled[1][0].color)
@@ -38,5 +44,5 @@ ctx.PIXI={live2d:{Live2DModel:{from(x){if(typeof x==='string')throw Error('404')
  indices=[0,1]
  await assert.rejects(ctx.mgLoad44(src))
  assert.equal(freed,4)
- console.log('V44 receipt binding, rates, skill merge, caption runs and texture checks passed')
+ console.log('V44 receipt binding, rates, elemental targeting, caption runs and texture checks passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

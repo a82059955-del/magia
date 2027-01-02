@@ -114,9 +114,19 @@ const mgQuest52=(()=>{
        const hasMotion=!Number.isInteger(frame.motion)||poses[1].includes(frame.motion)
        if(hasFace&&hasMotion)return fallback()
      }
-     actor=await homeModel38(id,urls,valid)
+     // Some oneShots (103405 and 103407, for example) reference an
+     // expression missing in both model formats. Preserve the native
+     // motion and report the missing part, without guessing a face.
+     let missing
+     const accept=old?refs=>{
+       const choice=lookup(refs,frame)
+       missing=frame.face&&!(choice.face>=0)?'face':
+               Number.isInteger(frame.motion)&&choice.i<0?'motion':null
+       return !missing
+     }:null
+     actor=await homeModel38(id,urls,valid,accept)
      if(!valid())return
-     if(!actor)return fallback('model')
+     if(!actor)return fallback(missing||'model')
      const selected=lookup(actor.internalModel.settings.json.FileReferences,frame)
      // If neither format has a complete pose, leave native actors on CN.
      // A v4-only actor still has its own idle and all available expressions.

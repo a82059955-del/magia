@@ -113,6 +113,10 @@ def stage_pages(web):
     stage_actors7113(web)
     stage_movies7113(web)
     stage_locale7113(web)
+    from cn_character7116 import stage_character7116
+    from cn_group_guide7116 import stage_group_guide7116
+    stage_character7116(web)
+    stage_group_guide7116(web)
 
 
 def main():
